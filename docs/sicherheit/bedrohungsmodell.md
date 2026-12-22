@@ -15,9 +15,10 @@
 | B7 | Falsche Uhr oder Frist löscht zu viel | Uhrenvergleich, Frist wirkt nicht rückwirkend | 0.7 |
 | B8 | Personendaten gelangen über Fehlermeldungen ins Log | Datenbankfehler werden gefiltert | 0.4 |
 | B9 | Manipuliertes Paket in der Lieferkette | Lockdatei, sieben Tage Wartefrist für neue Versionen, keine ungeprüften Installationsskripte, Actions auf Commit-Hash fixiert | 0.8, `tests/security/workflows.test.ts` |
-| B10 | Zugangsdaten landen im Repo | Suche vor dem Push und bei jedem Pull Request | 0.8, `tests/security/pre-push.test.ts` |
+| B10 | Zugangsdaten landen im Repo | Suche vor dem Push und bei jedem Pull Request | 0.8, `tests/security/pre-push.test.ts`, `tests/security/secret-scan.test.ts` |
 | B11 | Massenhaft Events oder Antworten | Obergrenze pro Event ab 0.7. **Offen:** Limits pro Absender, spätestens Etappe 2 | offen |
 | B12 | Einladung dient als Phishing-Seite | **Offen:** Meldeknopf und Sperre, Etappe 2 | offen |
-| B13 | Fremder Pull Request missbraucht die Rechte eines Workflows | Kein `pull_request_target`, Standard `contents: read`, weitere Rechte nur pro Job | 0.8, `tests/security/workflows.test.ts` |
+| B13 | Fremder Pull Request missbraucht die Rechte eines Workflows | Kein `pull_request_target` und kein `workflow_run`, Standard `contents: read`, weitere Rechte nur pro Job | 0.8, `tests/security/workflows.test.ts` |
+| B14 | Fremder Zweig führt beim lokalen Auschecken eigene Git-Hooks aus | Der Hook liegt als Kopie im Git-Ordner, Git führt nichts aus `.githooks/` aus. **Grenze:** `pnpm install` und andere Befehle auf einem fremden Zweig führen dessen Code aus. Darum fremde Zweige zuerst auf GitHub lesen | 0.8, `tests/security/install-hooks.test.ts` |
 
 B11 und B12 müssen vor dem öffentlichen Gratisdienst geschlossen sein.

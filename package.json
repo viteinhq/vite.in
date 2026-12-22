@@ -12,7 +12,7 @@
     "#lib/*": "./src/lib/*"
   },
   "scripts": {
-    "prepare": "git config core.hooksPath .githooks || true",
+    "prepare": "node scripts/install-hooks.ts || true",
     "dev": "vite dev",
     "build": "vite build",
     "format": "prettier --write .",
