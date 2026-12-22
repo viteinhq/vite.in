@@ -20,15 +20,56 @@ test.each([
   expect(findEnvVariables(source, file)).toEqual({ names: ['ORIGIN'], dynamic: [] });
 });
 
-test.each(['// process.env.ORIGIN', 'import.meta.env.DEV', 'config.ORIGIN', 'process.env'])(
-  'finds no variable in %s',
-  (source) => {
-    expect(findEnvVariables(source, 'a.ts')).toEqual({ names: [], dynamic: [] });
-  }
-);
+test.each([
+  ['const e = process.env; e.ORIGIN;', 'a.ts'],
+  ['const e = process.env as Env; const f = e; f.ORIGIN;', 'a.ts'],
+  ['let e; e = process.env; e.ORIGIN;', 'a.ts'],
+  ["const { ORIGIN } = process['env'];", 'a.ts'],
+  ["process['env'].ORIGIN", 'a.ts'],
+  ['const { env: e } = process; e.ORIGIN;', 'a.ts'],
+  ['const { env: { ORIGIN } } = process;', 'a.ts'],
+  ['const { NODE, ...rest } = config; const { ...e } = process.env; e.ORIGIN;', 'a.ts'],
+  ['function load({ ORIGIN } = process.env) {}', 'a.ts'],
+  ["const { ['ORIGIN']: origin } = process.env;", 'a.ts'],
+  ["import * as e from '$app/env/private'; e.ORIGIN;", 'a.ts'],
+  ["import { env as e } from '$env/dynamic/private'; e.ORIGIN;", 'a.ts'],
+  ["import { env as e } from 'node:process'; e.ORIGIN;", 'a.ts'],
+  ['<p>{env.ORIGIN}</p>', 'a.svelte'],
+  ['<a href="x{env.ORIGIN}">a</a>', 'a.svelte'],
+  ['{#if a}{@const { ORIGIN } = env}{ORIGIN}{/if}', 'a.svelte'],
+  ['<script lang="ts"></script>{#snippet row(a: string = env.ORIGIN)}{a}{/snippet}', 'a.svelte'],
+  ['<script lang="ts">const e = process.env;</script>\n<p>{e.ORIGIN as string}</p>', 'a.svelte'],
+  ["<script module>import * as e from '$app/env/public';</script>\n<p>{e.ORIGIN}</p>", 'a.svelte']
+])('finds the variable behind another spelling in %s', (source, file) => {
+  expect(findEnvVariables(source, file)).toEqual({ names: ['ORIGIN'], dynamic: [] });
+});
+
+test.each([
+  '// process.env.ORIGIN',
+  'import.meta.env.DEV',
+  "import.meta['env'].DEV",
+  'config.ORIGIN',
+  'process.env'
+])('finds no variable in %s', (source) => {
+  expect(findEnvVariables(source, 'a.ts')).toEqual({ names: [], dynamic: [] });
+});
 
 test('reports computed names, because they cannot be checked', () => {
   expect(findEnvVariables('process.env[name]', 'a.ts').dynamic).toEqual(['process.env[name]']);
+});
+
+test.each([
+  ['const { [k]: v } = process.env;', 'a.ts', '[k]: v'],
+  ['const e = process.env; e[name];', 'a.ts', 'e[name]'],
+  ["process['env'][name]", 'a.ts', "process['env'][name]"],
+  ['<p>{env[name]}</p>', 'a.svelte', 'env[name]']
+])('reports the computed name in %s', (source, file, access) => {
+  expect(findEnvVariables(source, file)).toEqual({ names: [], dynamic: [access] });
+});
+
+test('markup without environment access yields nothing', () => {
+  const source = '<script>let a = 1;</script>\n<p title="env.ORIGIN">{a} env.ORIGIN</p>';
+  expect(findEnvVariables(source, 'a.svelte')).toEqual({ names: [], dynamic: [] });
 });
 
 test('a variable is documented only under its full name', () => {
