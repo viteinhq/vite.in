@@ -42,6 +42,15 @@ export default defineConfig({
           // The first run may have to pull the Postgres image.
           hookTimeout: 180_000
         }
+      },
+      {
+        extends: true,
+        test: {
+          name: 'image',
+          environment: 'node',
+          include: ['tests/image/**/*.test.ts'],
+          testTimeout: 60_000
+        }
       }
     ]
   }

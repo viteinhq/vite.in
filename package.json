@@ -18,7 +18,7 @@
     "db:generate": "drizzle-kit generate",
     "format": "prettier --write .",
     "check:quick": "pnpm check:format && pnpm check:sync && pnpm check:lint && pnpm check:types && pnpm test:unit",
-    "check": "pnpm check:docker && pnpm check:quick && pnpm check:licenses && pnpm check:workflows && pnpm check:docs && pnpm build && pnpm test:security && pnpm test:db && pnpm test:e2e",
+    "check": "pnpm check:docker && pnpm check:quick && pnpm check:licenses && pnpm check:workflows && pnpm check:docs && pnpm build && pnpm test:security && pnpm test:db && pnpm test:e2e && pnpm test:image",
     "check:docker": "node scripts/check-docker.ts",
     "check:format": "prettier --check .",
     "check:sync": "svelte-kit sync",
@@ -30,7 +30,8 @@
     "test:unit": "vitest run --project unit",
     "test:security": "vitest run --project security",
     "test:db": "vitest run --project db",
-    "test:e2e": "playwright install chromium && playwright test"
+    "test:e2e": "playwright install chromium && playwright test",
+    "test:image": "playwright install chromium && vitest run --project image"
   },
   "dependencies": {
     "drizzle-orm": "1.0.0-rc.6",
