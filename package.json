@@ -15,6 +15,7 @@
     "prepare": "node scripts/install-hooks.ts || true",
     "dev": "vite dev",
     "build": "vite build",
+    "db:generate": "drizzle-kit generate",
     "format": "prettier --write .",
     "check:quick": "pnpm check:format && pnpm check:sync && pnpm check:lint && pnpm check:types && pnpm test:unit",
     "check": "pnpm check:docker && pnpm check:quick && pnpm check:licenses && pnpm check:workflows && pnpm check:docs && pnpm build && pnpm test:security && pnpm test:db && pnpm test:e2e",
@@ -31,6 +32,10 @@
     "test:db": "vitest run --project db",
     "test:e2e": "playwright install chromium && playwright test"
   },
+  "dependencies": {
+    "drizzle-orm": "1.0.0-rc.6",
+    "pg": "^8.23.1"
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
@@ -40,11 +45,11 @@
     "@testcontainers/postgresql": "^12.2.3",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
+    "drizzle-kit": "1.0.0-rc.6",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-svelte": "^3.24.1",
     "globals": "^17.15.0",
-    "pg": "^8.23.1",
     "prettier": "^3.10.3",
     "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.61.1",
