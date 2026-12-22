@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { chromium, type Browser } from '@playwright/test';
+import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { freePort } from '../app.ts';
 import { request, submit } from '../http.ts';
@@ -47,7 +47,7 @@ async function start(name: string): Promise<Instance> {
 }
 
 beforeAll(async () => {
-  // The app has no form and no link yet. So the image is built from a copy with one more page.
+  // The app has no invitation yet. So the image is built from a copy with a few more pages.
   // Dockerfile, .dockerignore and everything else are the real ones.
   context = mkdtempSync(path.join(tmpdir(), 'vitein-image-'));
   for (const name of [
@@ -55,9 +55,11 @@ beforeAll(async () => {
     '.npmrc',
     'Dockerfile',
     'drizzle',
+    'messages',
     'package.json',
     'pnpm-lock.yaml',
     'pnpm-workspace.yaml',
+    'project.inlang',
     'src',
     'tsconfig.json',
     'vite.config.ts'
@@ -68,7 +70,9 @@ beforeAll(async () => {
   for (const [from, to] of [
     ['page.server.ts', '+page.server.ts'],
     ['page.svelte', '+page.svelte'],
-    ['slow.ts', 'slow/+server.ts']
+    ['slow.ts', 'slow/+server.ts'],
+    ['invitation.server.ts', '../e/[publicId]/+page.server.ts'],
+    ['invitation.svelte', '../e/[publicId]/+page.svelte']
   ] as const) {
     cpSync(
       path.join(import.meta.dirname, 'probe', from),
@@ -141,7 +145,7 @@ describe('one image on two domains', () => {
         }
         expect(await page.getByTestId('link').textContent()).toBe(`${origin}/e/example`);
         await page.getByLabel('name').fill('Ada');
-        await page.getByRole('button').click();
+        await page.getByRole('button', { name: 'send' }).click();
         await page.getByText('3', { exact: true }).waitFor();
         expect([...contacted]).toEqual([origin]);
       } finally {
@@ -179,6 +183,105 @@ describe('one image on two domains', () => {
     expect(accepted.status).toBe(200);
     expect(accepted.body).toContain(String(11 * 1024 * 1024));
     expect((await send(12 * 1024 * 1024)).status).toBe(413);
+  });
+});
+
+describe('the language of an invitation', () => {
+  const EVENTS = { german: 'de', english: 'en', french: 'fr' };
+
+  beforeAll(async () => {
+    const values = Object.entries(EVENTS).map(
+      ([id, locale]) =>
+        `('${id}', 'Party', 'plain', '${locale}', '2027-03-27T17:00:00Z', 'Europe/Zurich', 'Ada', now())`
+    );
+    await docker([
+      ...['exec', db, 'psql', '--host=127.0.0.1', '--username=postgres', '--dbname=a', '--command'],
+      `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after) values ${values.join()}`
+    ]);
+  });
+
+  const german = { lang: 'de-CH', text: 'Samstag, 27. März 2027 18:00 1 Gast 2 Gäste' };
+  const english = { lang: 'en-GB', text: 'Saturday, 27 March 2027 18:00 1 guest 2 guests' };
+
+  describe.each([true, false])('with JavaScript: %s', (javaScriptEnabled) => {
+    /** Opens a browser with its own cookies. */
+    const visit = async (locale: string, run: (page: Page) => Promise<void>) => {
+      const context = await browser.newContext({
+        baseURL: instance(0).origin,
+        javaScriptEnabled,
+        locale
+      });
+      try {
+        await run(await context.newPage());
+      } finally {
+        await context.close();
+      }
+    };
+    const shows = async (page: Page, { lang, text }: typeof german) => {
+      await expect.poll(() => page.locator('html').getAttribute('lang')).toBe(lang);
+      await expect
+        .poll(async () => (await page.getByTestId('frame').innerText()).replace(/\s+/g, ' '))
+        .toBe(text);
+    };
+    const choose = (page: Page, name: string) => page.getByRole('button', { name }).click();
+
+    test('an English browser shows a German event in German first', async () => {
+      expect.hasAssertions();
+      await visit('en-US', async (page) => {
+        await page.goto('/e/german');
+        await shows(page, german);
+      });
+    });
+
+    test('a guest switches one invitation, also for the next visit', async () => {
+      expect.hasAssertions();
+      await visit('en-US', async (page) => {
+        await page.goto('/e/german?a=b');
+        await choose(page, 'English');
+        await shows(page, english);
+        expect(page.url()).toBe(`${instance(0).origin}/e/german?a=b`);
+
+        const next = await page.context().newPage();
+        await next.goto('/e/german');
+        await shows(next, english);
+        expect(await next.getByRole('heading').innerText()).toBe('Party');
+        await next.goto('/probe');
+        await choose(next, 'Deutsch');
+        await next.goto('/e/english');
+        await shows(next, english);
+      });
+    });
+
+    test('an event in a language without translation follows the browser', async () => {
+      expect.hasAssertions();
+      await visit('de-AT', async (page) => {
+        await page.goto('/e/french');
+        await shows(page, german);
+      });
+    });
+
+    // Without JavaScript, every link simply loads the next page.
+    if (!javaScriptEnabled) return;
+    test('a link to an event in another language changes all texts', async () => {
+      expect.hasAssertions();
+      await visit('de-DE', async (page) => {
+        await page.goto('/e/english', { waitUntil: 'networkidle' });
+        await shows(page, english);
+        // No page of the app contains such a link yet.
+        await page.evaluate(() => {
+          const link = document.createElement('a');
+          link.href = '/e/german';
+          link.textContent = 'next';
+          document.body.append(link);
+          Object.assign(window, { samePage: true });
+        });
+        await page.getByRole('link').click();
+        await page.waitForURL('**/e/german');
+        await shows(page, german);
+        await expect.poll(() => page.getByRole('form').getAttribute('aria-label')).toBe('Sprache');
+        expect(await page.evaluate(() => 'samePage' in window)).toBe(true);
+      });
+    });
   });
 });
 
