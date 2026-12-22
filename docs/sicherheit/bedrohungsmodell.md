@@ -14,9 +14,10 @@
 | B6 | Gästedaten bleiben nach der Frist liegen | Tägliche Löschung, Lauf bei jedem Start | 0.7 |
 | B7 | Falsche Uhr oder Frist löscht zu viel | Uhrenvergleich, Frist wirkt nicht rückwirkend | 0.7 |
 | B8 | Personendaten gelangen über Fehlermeldungen ins Log | Datenbankfehler werden gefiltert | 0.4 |
-| B9 | Manipuliertes Paket in der Lieferkette | Lockdatei, Wartefrist für neue Versionen, keine ungeprüften Installationsskripte | 0.8 |
-| B10 | Zugangsdaten landen im Repo | Suche vor dem Push und bei jedem Pull Request | 0.8 |
+| B9 | Manipuliertes Paket in der Lieferkette | Lockdatei, sieben Tage Wartefrist für neue Versionen, keine ungeprüften Installationsskripte, Actions auf Commit-Hash fixiert | 0.8, `tests/security/workflows.test.ts` |
+| B10 | Zugangsdaten landen im Repo | Suche vor dem Push und bei jedem Pull Request | 0.8, `tests/security/pre-push.test.ts` |
 | B11 | Massenhaft Events oder Antworten | Obergrenze pro Event ab 0.7. **Offen:** Limits pro Absender, spätestens Etappe 2 | offen |
 | B12 | Einladung dient als Phishing-Seite | **Offen:** Meldeknopf und Sperre, Etappe 2 | offen |
+| B13 | Fremder Pull Request missbraucht die Rechte eines Workflows | Kein `pull_request_target`, Standard `contents: read`, weitere Rechte nur pro Job | 0.8, `tests/security/workflows.test.ts` |
 
 B11 und B12 müssen vor dem öffentlichen Gratisdienst geschlossen sein.

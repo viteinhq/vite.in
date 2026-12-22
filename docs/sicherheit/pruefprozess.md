@@ -19,5 +19,18 @@ Kein einzelner Schritt genügt. Jede Stufe fängt andere Fehler.
 - Ausnahmen stehen mit Grund und Ablaufdatum in `docs/sicherheit/ausnahmen.md`.
 - Ein ausnutzbarer Fehler in einer veröffentlichten Version kommt nie in ein öffentliches Issue, sondern in eine private Sicherheitsmeldung auf GitHub.
 
+## Dringende Sicherheitskorrekturen
+Neue Versionen installiert pnpm erst nach sieben Tagen. Behebt eine jüngere Version eine Lücke, die uns betrifft, kommt genau diese Version mit einem Kommentar in `pnpm-workspace.yaml`:
+
+```yaml
+minimumReleaseAgeExclude:
+  - paket@1.2.3
+```
+
+`pnpm audit --fix` trägt solche Versionen selbst ein. Den Eintrag nach Ablauf der sieben Tage wieder entfernen. Nie einen Paketnamen ohne Version eintragen.
+
+## Einstellungen auf GitHub
+Schutz von `main` und Sicherheitsfunktionen: [github-einstellungen.md](github-einstellungen.md).
+
 ## Grenze
 `/security-review` ist eine KI-Prüfung. Sie findet viel, beweist aber nichts. Darum gibt es die Stufen 2, 4 und 6.

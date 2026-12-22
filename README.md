@@ -6,16 +6,18 @@ Invitations without accounts. Self-hostable, no tracking, guest data deletes its
 
 ## Development
 
-Requires Node 24, pnpm and, for the full check, a running Docker.
+Requires Node 24, pnpm and, for the full check, a running Docker. Pushing requires [gitleaks](https://github.com/gitleaks/gitleaks).
 
 ```sh
 pnpm install
 pnpm dev          # start the app locally
 pnpm check:quick  # format, lint, types, unit tests
-pnpm check        # everything, including build, licenses, database and browser tests
+pnpm check        # everything, including build, licenses, workflows, docs, database and browser tests
 ```
 
 The first `pnpm check` downloads a browser and a Postgres image.
+
+`pnpm install` also sets up a Git hook that searches for secrets before every push. If `git config core.hooksPath` does not print `.githooks`, run `pnpm run prepare`.
 
 ## Documentation
 
