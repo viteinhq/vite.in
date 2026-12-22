@@ -5,7 +5,7 @@ Einladungen ohne Konto, selbst hostbar. Produkt: @docs/product.md
 ## Befehle
 - Installieren: `pnpm install`
 - Schnellprüfung (Format, Lint, Typen, Unit-Tests): `pnpm check:quick`
-- Alles, inklusive Datenbank- und Browser-Tests: `pnpm check`
+- Alles, inklusive Datenbank-, Browser- und Image-Tests: `pnpm check`
 - Einzelne Testdatei: `pnpm vitest run pfad/zur/datei.test.ts`
 
 ## Arbeitsweise

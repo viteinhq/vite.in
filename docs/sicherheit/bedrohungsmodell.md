@@ -9,8 +9,8 @@
 | B1 | Fremder rät oder findet einen geheimen Link | 256 Bit Zufall, nur Hash gespeichert, keine Tokens im Log | 0.4 |
 | B2 | Gastgeber A greift auf Event B zu | Recht hängt am Token, Prüfung bei jeder Anfrage | 0.4 |
 | B3 | Gast schleust Code in Name oder Notiz ein | Ausgabe nur als Text, Content-Security-Policy | 0.4 |
-| B4 | Fremde Website sendet Formulare ab | Prüfung der Herkunft, `SameSite=Lax` | 0.2 |
-| B5 | Gefälschter Host-Header verändert Links | Adresse kommt nur aus `ORIGIN` | 0.2 |
+| B4 | Fremde Website sendet Formulare ab | Prüfung der Herkunft gegen `ORIGIN`, `SameSite=Lax` | 0.2, `tests/security/origin.test.ts`, `tests/image/image.test.ts`. `SameSite` folgt mit den ersten Cookies |
+| B5 | Gefälschter Host-Header verändert Links | Adresse kommt nur aus `ORIGIN`, ohne diese Angabe startet die App nicht | 0.2, `tests/security/origin.test.ts`, `tests/image/image.test.ts` |
 | B6 | Gästedaten bleiben nach der Frist liegen | Tägliche Löschung, Lauf bei jedem Start | 0.7 |
 | B7 | Falsche Uhr oder Frist löscht zu viel | Uhrenvergleich, Frist wirkt nicht rückwirkend | 0.7 |
 | B8 | Personendaten gelangen über Fehlermeldungen ins Log | Datenbankfehler werden gefiltert | 0.4 |
@@ -21,5 +21,8 @@
 | B13 | Fremder Pull Request missbraucht die Rechte eines Workflows | Kein `pull_request_target` und kein `workflow_run`, Standard `contents: read`, weitere Rechte nur pro Job | 0.8, `tests/security/workflows.test.ts` |
 | B14 | Fremder Zweig führt beim lokalen Auschecken eigene Git-Hooks aus | Der Hook liegt als Kopie im Git-Ordner, Git führt nichts aus `.githooks/` aus. **Grenze:** `pnpm install` und andere Befehle auf einem fremden Zweig führen dessen Code aus. Darum fremde Zweige zuerst auf GitHub lesen | 0.8, `tests/security/install-hooks.test.ts` |
 | B15 | Passwort der Datenbank oder Gästedaten gelangen beim Start ins Log | Meldungen nennen nie den Wert von `DATABASE_URL`, von Datenbankfehlern nur Code, Tabelle und Regel | 0.3, `tests/security/start-errors.test.ts`, `src/lib/server/db/migrate.test.ts` |
+| B16 | `/healthz` verrät Fremden Interna oder blockiert bei hängender Datenbank | Antwort nur `ok` oder `unavailable`, Zeitlimit pro Abfrage | 0.2, `tests/security/origin.test.ts`, `tests/image/image.test.ts` |
+| B17 | Angreifer führt Code in der App aus und übernimmt den Container | Kein Root, keine Shell, Code nicht beschreibbar. `compose.yaml` entzieht zusätzlich alle Sonderrechte und macht das Dateisystem schreibgeschützt | 0.2, `tests/image/image.test.ts` |
+| B18 | Datenbank eines Betreibers ist mit einem bekannten Passwort oder direkt aus dem Internet erreichbar | Kein Standardpasswort, `compose.yaml` veröffentlicht den Port von Postgres nicht und den der App nur lokal | 0.2, `tests/image/compose.test.ts` |
 
 B11 und B12 müssen vor dem öffentlichen Gratisdienst geschlossen sein.

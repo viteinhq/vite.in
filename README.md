@@ -4,6 +4,14 @@ Invitations without accounts. Self-hostable, no tracking, guest data deletes its
 
 **Status:** under development, not ready for use.
 
+## Run it
+
+Requires Docker. Set `ORIGIN` and `POSTGRES_PASSWORD` as described in [docs/betrieb.md](docs/betrieb.md), then:
+
+```sh
+docker compose up --detach --wait
+```
+
 ## Development
 
 Requires Node 24, pnpm and, for the full check, a running Docker. The full check and pushing also require [gitleaks](https://github.com/gitleaks/gitleaks).
@@ -13,10 +21,10 @@ pnpm install
 pnpm dev          # start the app locally, needs Postgres (see below)
 pnpm db:generate  # create a migration after a change to src/lib/server/db/schema.ts
 pnpm check:quick  # format, lint, types, unit tests
-pnpm check        # everything, including build, licenses, workflows, docs, database and browser tests
+pnpm check        # everything, including build, licenses, workflows, docs, database, browser and image tests
 ```
 
-The first `pnpm check` downloads a browser and two Postgres images.
+The first `pnpm check` downloads a browser, two Postgres images and the base images of the Docker image.
 
 The app needs a Postgres database, for example a temporary one:
 

@@ -2,6 +2,30 @@
 
 Alles für Betreiber: Start, Einstellungen, Betrieb.
 
+## Start mit Docker Compose
+
+`compose.yaml` startet die App und Postgres. Solange es kein veröffentlichtes Image gibt, baut Docker es beim ersten Start aus diesem Ordner.
+
+1. Im Ordner von `compose.yaml` eine Datei `.env` anlegen:
+
+   ```sh
+   ORIGIN=https://example.com
+   POSTGRES_PASSWORD=
+   ```
+
+2. Als `POSTGRES_PASSWORD` die Ausgabe von `openssl rand -hex 32` eintragen. Es gibt keinen Standardwert. Das Passwort wird Teil einer Adresse, darum nur Buchstaben und Ziffern verwenden. Postgres übernimmt es beim ersten Start, eine spätere Änderung in `.env` allein genügt nicht.
+3. `docker compose up --detach --wait` ausführen. Der Befehl endet, sobald beide Dienste bereit sind.
+
+Die App ist danach nur auf demselben Rechner erreichbar, unter `127.0.0.1:3000`. Ein Proxy davor übernimmt HTTPS. In `.env` ändert `PORT` den Port auf dem Rechner, im Container bleibt es 3000. `RETENTION_DAYS` und `BODY_SIZE_LIMIT` lassen sich dort ebenfalls setzen, `DATABASE_URL` setzt `compose.yaml` selbst.
+
+## Image
+
+- `docker build --tag vitein .` baut das Image. Es läuft ohne Root-Rechte (Benutzer 65532) und enthält weder Shell noch Entwicklungswerkzeuge.
+- Dauerhafte Dateien liegen nur unter `/data`. Ein dort eingebundener Ordner des Rechners muss dem Benutzer 65532 gehören. Derzeit speichert die App noch keine Dateien.
+- Sonst schreibt der Container nirgends und läuft darum auch mit `--read-only`.
+- Das Image prüft `/healthz` selbst, `docker ps` zeigt das Ergebnis.
+- Ohne Compose `--init` angeben, damit der Container auch während des Starts auf SIGTERM reagiert.
+
 ## Einstellungen
 
 Alle Einstellungen kommen beim Start aus Umgebungsvariablen. Fehlt eine Pflichtangabe oder ist ein Wert ungültig, startet die App nicht und nennt Variable, Grund und ein Beispiel.
@@ -26,7 +50,7 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 
 ## Beenden
 
-Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden innert höchstens 30 Sekunden und schliesst dann die Verbindungen zur Datenbank. Docker bricht von sich aus schon nach 10 Sekunden ab, darum `docker stop --timeout 35` verwenden.
+Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden innert höchstens 30 Sekunden und schliesst dann die Verbindungen zur Datenbank. Docker bricht von sich aus schon nach 10 Sekunden ab, darum ohne Compose `docker stop --timeout 35` verwenden. `compose.yaml` wartet lange genug.
 
 ## Datenbank
 
