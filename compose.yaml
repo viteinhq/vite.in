@@ -1,0 +1,47 @@
+# Starts vite.in with its own Postgres. Needs ORIGIN and POSTGRES_PASSWORD, see docs/betrieb.md.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    # Passes signals on while the app is still starting.
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ORIGIN: ${ORIGIN:?ORIGIN is missing, see docs/betrieb.md}
+      DATABASE_URL: postgres://vitein:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing, see docs/betrieb.md}@db:5432/vitein
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-12M}
+    # Only this computer can reach the port. A proxy on it adds HTTPS and faces the internet.
+    ports:
+      - 127.0.0.1:${PORT:-3000}:3000
+    volumes:
+      - files:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # Longer than the 30 seconds that running requests get to finish.
+    stop_grace_period: 35s
+
+  db:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vitein
+      POSTGRES_DB: vitein
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing, see docs/betrieb.md}
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because Postgres only listens there once its first setup is complete.
+      test: ['CMD', 'pg_isready', '--host=127.0.0.1', '--username=vitein', '--dbname=vitein']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+
+volumes:
+  database:
+  files:
