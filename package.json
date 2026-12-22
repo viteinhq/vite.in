@@ -12,17 +12,20 @@
     "#lib/*": "./src/lib/*"
   },
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "dev": "vite dev",
     "build": "vite build",
     "format": "prettier --write .",
     "check:quick": "pnpm check:format && pnpm check:sync && pnpm check:lint && pnpm check:types && pnpm test:unit",
-    "check": "pnpm check:docker && pnpm check:quick && pnpm check:licenses && pnpm build && pnpm test:security && pnpm test:db && pnpm test:e2e",
+    "check": "pnpm check:docker && pnpm check:quick && pnpm check:licenses && pnpm check:workflows && pnpm check:docs && pnpm build && pnpm test:security && pnpm test:db && pnpm test:e2e",
     "check:docker": "node scripts/check-docker.ts",
     "check:format": "prettier --check .",
     "check:sync": "svelte-kit sync",
     "check:lint": "eslint --max-warnings 0 .",
     "check:types": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "check:licenses": "node scripts/check-licenses.ts",
+    "check:workflows": "node scripts/check-workflows.ts",
+    "check:docs": "node scripts/check-docs.ts",
     "test:unit": "vitest run --project unit",
     "test:security": "vitest run --project security",
     "test:db": "vitest run --project db",
@@ -49,6 +52,7 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",
     "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }
