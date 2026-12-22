@@ -40,6 +40,18 @@ export async function createEvent(
 }
 
 /** Returns undefined when the event does not exist. */
+export async function findEventLocale(
+  db: NodePgDatabase,
+  publicId: string
+): Promise<string | undefined> {
+  const [found] = await db
+    .select({ locale: event.locale })
+    .from(event)
+    .where(eq(event.publicId, publicId));
+  return found?.locale;
+}
+
+/** Returns undefined when the event does not exist. */
 export async function updateEvent(
   db: NodePgDatabase,
   id: string,
