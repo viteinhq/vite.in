@@ -8,8 +8,6 @@ Einladungen ohne Konto, selbst hostbar. Produkt: @docs/product.md
 - Alles, inklusive Datenbank- und Browser-Tests: `pnpm check`
 - Einzelne Testdatei: `pnpm vitest run pfad/zur/datei.test.ts`
 
-Die Befehle entstehen mit Spezifikation 0.1.
-
 ## Arbeitsweise
 - Ablauf und Dokumentation: `docs/ablauf.md`. Immer auf einem Zweig arbeiten und einen Pull Request öffnen. Nie auf `main` pushen, nie selbst zusammenführen.
 - Bei neuen Eingaben, Rechten oder Schnittstellen `docs/sicherheit/bedrohungsmodell.md` und `tests/security/` ergänzen.
