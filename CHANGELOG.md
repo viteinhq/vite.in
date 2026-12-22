@@ -8,3 +8,4 @@
 - A Git hook searches for secrets before every push. It needs gitleaks. It is installed as a copy, so that a checked-out branch cannot run its own hooks.
 - New dependency versions are installed only after seven days.
 - `pnpm check` verifies that workflows follow the security rules and that the documentation matches the code.
+- The app needs Postgres and `DATABASE_URL`. It creates and updates the database schema at every start, and does not start if that fails.

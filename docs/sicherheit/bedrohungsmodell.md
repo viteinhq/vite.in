@@ -20,5 +20,6 @@
 | B12 | Einladung dient als Phishing-Seite | **Offen:** Meldeknopf und Sperre, Etappe 2 | offen |
 | B13 | Fremder Pull Request missbraucht die Rechte eines Workflows | Kein `pull_request_target` und kein `workflow_run`, Standard `contents: read`, weitere Rechte nur pro Job | 0.8, `tests/security/workflows.test.ts` |
 | B14 | Fremder Zweig führt beim lokalen Auschecken eigene Git-Hooks aus | Der Hook liegt als Kopie im Git-Ordner, Git führt nichts aus `.githooks/` aus. **Grenze:** `pnpm install` und andere Befehle auf einem fremden Zweig führen dessen Code aus. Darum fremde Zweige zuerst auf GitHub lesen | 0.8, `tests/security/install-hooks.test.ts` |
+| B15 | Passwort der Datenbank oder Gästedaten gelangen beim Start ins Log | Meldungen nennen nie den Wert von `DATABASE_URL`, von Datenbankfehlern nur Code, Tabelle und Regel | 0.3, `tests/security/start-errors.test.ts`, `src/lib/server/db/migrate.test.ts` |
 
 B11 und B12 müssen vor dem öffentlichen Gratisdienst geschlossen sein.
