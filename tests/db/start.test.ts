@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { Client } from 'pg';
 import { MIGRATION_LOCK } from '#lib/server/db/migrate.ts';
-import { startApp } from '../app.ts';
+import { freePort, startApp } from '../app.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const TABLES = ['companion', 'event', 'host_link', 'response'];
@@ -12,8 +12,13 @@ describe.each(POSTGRES_VERSIONS)(
   (version) => {
     const postgres = usePostgres(version);
     const apps: ReturnType<typeof startApp>[] = [];
-    const start = (url: string) => {
-      const app = startApp(url);
+    const start = async (url: string) => {
+      const port = await freePort();
+      const app = startApp({
+        ORIGIN: `http://localhost:${port}`,
+        PORT: String(port),
+        DATABASE_URL: url
+      });
       apps.push(app);
       return app;
     };
@@ -51,7 +56,7 @@ describe.each(POSTGRES_VERSIONS)(
 
     test('an empty database gets the schema, a second start changes nothing', async () => {
       const url = await postgres.createDatabase();
-      const first = start(url);
+      const first = await start(url);
       await first.listening;
       await first.stop();
       expect(await tables(url)).toEqual(TABLES);
@@ -64,7 +69,9 @@ describe.each(POSTGRES_VERSIONS)(
       expect(before.migrations).toHaveLength(1);
       expect(before.events).toHaveLength(1);
 
-      await start(url).listening;
+      await (
+        await start(url)
+      ).listening;
       expect(await state(url)).toEqual(before);
     });
 
@@ -75,7 +82,7 @@ describe.each(POSTGRES_VERSIONS)(
       try {
         // Holding the lock makes sure that both apps really arrive at the same time.
         await blocker.query('select pg_advisory_lock($1)', [MIGRATION_LOCK]);
-        const both = [start(url), start(url)];
+        const both = [await start(url), await start(url)];
         await expect
           .poll(
             () =>
@@ -101,7 +108,7 @@ describe.each(POSTGRES_VERSIONS)(
       const url = await postgres.createDatabase();
       // The migration creates the tables in alphabetical order, so "companion" succeeds first.
       await postgres.run(url, 'create table event (id int)');
-      const app = start(url);
+      const app = await start(url);
 
       expect(await app.exited).toBe(1);
       expect(app.output()).not.toContain('Listening on');
