@@ -1,0 +1,149 @@
+name: Security
+
+on:
+  pull_request:
+  schedule:
+    # Mondays. Scheduled runs always use the default branch.
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      # HEAD covers every commit of the branch, not only its final state.
+      # --remerge-diff also shows what was changed by hand inside a merge commit.
+      - name: Search all commits
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --verbose \
+            --log-opts="--remerge-diff HEAD" .
+
+  dependencies:
+    name: Dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm audit --audit-level high
+
+  static-analysis:
+    name: Static analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: javascript-typescript, actions
+          build-mode: none
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      # CodeQL only reports. This step blocks. The log is public, so it shows links without details.
+      - name: Fail on open alerts of high or critical severity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          alerts=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/code-scanning/alerts" \
+            -f ref="$GITHUB_REF" -f state=open -f per_page=100 \
+            --jq '.[] | select(.rule.security_severity_level | IN("high", "critical")) | .html_url')
+          if [ -n "$alerts" ]; then
+            echo "Open alerts of high or critical severity:"
+            echo "$alerts"
+            exit 1
+          fi
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Spec 0.2 adds the Dockerfile. From then on the scan runs without further changes.
+      - name: Note that there is no image yet
+        if: hashFiles('Dockerfile') == ''
+        run: echo "::notice::No Dockerfile yet, nothing was scanned."
+      - name: Install Trivy
+        if: hashFiles('Dockerfile') != ''
+        env:
+          VERSION: 0.77.0
+          SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tar.gz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
+      - name: Build and scan the image
+        if: hashFiles('Dockerfile') != ''
+        run: |
+          docker build --tag vitein:scan .
+          "$RUNNER_TEMP/trivy" image --scanners vuln --severity HIGH,CRITICAL \
+            --ignore-unfixed --exit-code 1 vitein:scan
+
+  report:
+    name: Report weekly findings
+    needs: [secrets, dependencies, static-analysis, image]
+    # A job that timed out or broke is reported as well. Silence must mean "all clear".
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # The issue is public, so it names the failed checks and leaves the details to the run.
+      - name: Open an issue or add to the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTS: |
+            - Secrets: ${{ needs.secrets.result }}
+            - Dependencies: ${{ needs.dependencies.result }}
+            - Static analysis: ${{ needs.static-analysis.result }}
+            - Docker image: ${{ needs.image.result }}
+        run: |
+          title="Weekly security check failed"
+          body="$RESULTS
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          Do not post details of an exploitable vulnerability here. See SECURITY.md."
+          issue=$(gh issue list --state open --app github-actions --limit 100 \
+            --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
