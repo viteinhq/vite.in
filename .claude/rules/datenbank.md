@@ -1,0 +1,11 @@
+---
+paths:
+  - "src/lib/server/db/**"
+  - "drizzle/**"
+  - "tests/db/**"
+---
+- Verbindlich ist `docs/specs/0.3-datenbank.md`, solange keine neuere Spezifikation etwas ändert.
+- Eingecheckte Migrationen nie bearbeiten. Schema ändern und eine neue Migration erzeugen.
+- Jede neue Tabelle mit Gäste- oder Eventdaten muss mit dem Event gelöscht werden. Dazu gehört ein Test.
+- Datenbank-Tests laufen gegen echtes Postgres, nie gegen einen Ersatz.
+- Fehler von Drizzle nie ungefiltert loggen. Sie enthalten alle Parameter, also auch Gästedaten.

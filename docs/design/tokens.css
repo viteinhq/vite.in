@@ -1,0 +1,151 @@
+/* Single source for all design values. See docs/specs/0.5-gestaltungssystem.md */
+
+:root {
+	color-scheme: light dark;
+
+	/* Type */
+	--font-ui: 'Archivo Variable', Archivo, Helvetica, Arial, sans-serif;
+	--text-xs: 0.8125rem; /* 13 */
+	--text-sm: 0.9375rem; /* 15 */
+	--text-md: 1.0625rem; /* 17 */
+	--text-lg: 1.25rem; /* 20 */
+	--text-xl: 1.625rem; /* 26 */
+	--text-2xl: 2.75rem; /* 44 */
+	--text-figure: 5.5rem; /* 88 */
+	--leading-tight: 0.95;
+	--leading-heading: 1.2;
+	--leading-body: 1.45;
+	--weight-body: 500;
+	--weight-strong: 700;
+	--weight-heading: 800;
+	--weight-display: 900;
+	--width-display: 78%;
+	--tracking-display: -0.03em;
+
+	/* Space, based on 4 px */
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 0.75rem;
+	--space-4: 1rem;
+	--space-5: 1.25rem;
+	--space-6: 1.5rem;
+	--space-8: 2rem;
+	--space-12: 3rem;
+
+	/* Shape */
+	--radius: 0;
+	--border: 1px;
+	--border-strong: 2px;
+	--rule: 4px;
+	--target: 2.75rem; /* 44, smallest touch target */
+	--control: 3.25rem; /* 52, buttons and fields */
+
+	/* Motion */
+	--duration: 140ms;
+	--ease: cubic-bezier(0.2, 0, 0, 1);
+
+	/* Surface, light */
+	--color-bg: #ffffff;
+	--color-text: #111111;
+	--color-text-muted: #555555;
+	--color-line: #cfcfcf;
+	--color-field-border: #767676;
+	--color-brand: #ffd60a;
+	--color-on-brand: #111111;
+	--color-action: #1230c4;
+	--color-action-hover: #0b1d7a;
+	--color-on-action: #ffffff;
+	--color-danger: #b3261e;
+	--color-on-danger: #ffffff;
+	--color-success: #17663a;
+	--color-focus: #1230c4;
+	--color-focus-on-brand: #1230c4; /* both modes, the brand yellow never changes */
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--color-bg: #111111;
+		--color-text: #ffffff;
+		--color-text-muted: #c9c9c9;
+		--color-line: #5a5a5a;
+		--color-field-border: #8c8c8c;
+		--color-action: #a9b8ff;
+		--color-action-hover: #cdd6ff;
+		--color-on-action: #111111;
+		--color-danger: #ff9a92;
+		--color-on-danger: #111111;
+		--color-success: #7bd6a0;
+		--color-focus: #ffd60a;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--duration: 0ms;
+	}
+}
+
+/* Invitation themes: same names, own values, independent of dark mode. */
+
+[data-theme='plakat'] {
+	color-scheme: light;
+	--invite-font-display: var(--font-ui);
+	--invite-font-body: var(--font-ui);
+	--invite-bg: #ffd60a;
+	--invite-text: #111111;
+	--invite-form-bg: #111111;
+	--invite-form-text: #ffffff;
+	--invite-form-muted: #c9c9c9;
+	--invite-field-bg: #ffffff;
+	--invite-field-text: #111111;
+	--invite-accent: #1230c4;
+	--invite-action: #ffd60a;
+	--invite-on-action: #111111;
+	--invite-selected: #ffd60a;
+	--invite-on-selected: #111111;
+	--invite-focus: #1230c4;
+	--invite-form-focus: #ffffff;
+	--invite-radius: 0;
+}
+
+[data-theme='papiergarten'] {
+	color-scheme: light;
+	--invite-font-display: 'Bricolage Grotesque Variable', 'Trebuchet MS', sans-serif;
+	--invite-font-body: 'Bricolage Grotesque Variable', 'Trebuchet MS', sans-serif;
+	--invite-bg: #0b3b2e;
+	--invite-text: #ffffff;
+	--invite-form-bg: #fff4d6;
+	--invite-form-text: #0b3b2e;
+	--invite-form-muted: #3c5a4e;
+	--invite-field-bg: #ffffff;
+	--invite-field-text: #0b3b2e;
+	--invite-accent: #ffe9a8;
+	--invite-action: #c2185b;
+	--invite-on-action: #ffffff;
+	--invite-selected: #0b3b2e;
+	--invite-on-selected: #ffffff;
+	--invite-focus: #ffe9a8;
+	--invite-form-focus: #c2185b;
+	--invite-radius: 28px;
+}
+
+[data-theme='briefkarte'] {
+	color-scheme: light;
+	--invite-font-display: 'Bodoni Moda Variable', Didot, serif;
+	--invite-font-body: 'Instrument Sans Variable', Helvetica, Arial, sans-serif;
+	--invite-bg: #fbfcfe;
+	--invite-text: #1b2a4a;
+	--invite-form-bg: #c9d6e6;
+	--invite-form-text: #1b2a4a;
+	--invite-form-muted: #34425f;
+	--invite-field-bg: #fbfcfe;
+	--invite-field-text: #1b2a4a;
+	--invite-accent: #8a1f3d;
+	--invite-action: #8a1f3d;
+	--invite-on-action: #ffffff;
+	--invite-selected: #1b2a4a;
+	--invite-on-selected: #ffffff;
+	--invite-focus: #8a1f3d;
+	--invite-form-focus: #8a1f3d;
+	--invite-radius: 0;
+}

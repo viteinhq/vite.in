@@ -1,0 +1,10 @@
+node_modules/
+.svelte-kit/
+build/
+.env
+.env.local
+secrets/
+CLAUDE.local.md
+.claude/settings.local.json
+test-results/
+playwright-report/
