@@ -1,0 +1,43 @@
+import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { Client } from 'pg';
+import { afterAll, beforeAll } from 'vitest';
+
+/** The oldest and the newest major version that the Postgres project still maintains. */
+export const POSTGRES_VERSIONS = [15, 19];
+
+/** Starts one server for the surrounding describe block. */
+export function usePostgres(version: number) {
+  let container: Awaited<ReturnType<PostgreSqlContainer['start']>> | undefined;
+  let databases = 0;
+
+  const run = async (url: string, query: string) => {
+    const client = new Client({ connectionString: url });
+    await client.connect();
+    try {
+      return await client.query<Record<string, unknown>>(query);
+    } finally {
+      await client.end();
+    }
+  };
+
+  beforeAll(async () => {
+    container = await new PostgreSqlContainer(`postgres:${version}-alpine`).start();
+  });
+
+  afterAll(async () => {
+    await container?.stop();
+  });
+
+  return {
+    /** Creates an empty database and returns its address. */
+    async createDatabase(): Promise<string> {
+      if (!container) throw new Error('Postgres is not running');
+      const name = `test_${++databases}`;
+      await run(container.getConnectionUri(), `create database ${name}`);
+      const url = new URL(container.getConnectionUri());
+      url.pathname = name;
+      return url.href;
+    },
+    run
+  };
+}

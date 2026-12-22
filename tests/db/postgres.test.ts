@@ -1,24 +1,14 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { Client } from 'pg';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
+import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
-let container: StartedPostgreSqlContainer | undefined;
+describe.each(POSTGRES_VERSIONS)('Postgres %i', (version) => {
+  const postgres = usePostgres(version);
 
-beforeAll(async () => {
-  container = await new PostgreSqlContainer('postgres:19-alpine').start();
-});
-
-afterAll(async () => {
-  await container?.stop();
-});
-
-test('a real Postgres answers a query', async () => {
-  const client = new Client({ connectionString: container?.getConnectionUri() });
-  await client.connect();
-  try {
-    const result = await client.query<{ answer: number }>('select 1 as answer');
-    expect(result.rows).toEqual([{ answer: 1 }]);
-  } finally {
-    await client.end();
-  }
+  test('a real Postgres of this version answers a query', async () => {
+    const result = await postgres.run(
+      await postgres.createDatabase(),
+      "select 1 as answer, current_setting('server_version_num')::int / 10000 as version"
+    );
+    expect(result.rows).toEqual([{ answer: 1, version }]);
+  });
 });

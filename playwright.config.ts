@@ -13,9 +13,13 @@ export default defineConfig({
   ],
   // Tests run against the production build, the same code the image will ship.
   webServer: {
-    command: 'node build/index.js',
+    command: 'node tests/e2e/server.ts',
     env: { PORT: String(port), ORIGIN: origin },
     url: origin,
+    // The first run may have to pull the Postgres image.
+    timeout: 180_000,
+    // Leaves time to stop Postgres.
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 20_000 },
     reuseExistingServer: false
   }
 });
