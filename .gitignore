@@ -2,7 +2,8 @@ node_modules/
 .svelte-kit/
 build/
 src/lib/paraglide/
-project.inlang/cache/
+project.inlang/*
+!project.inlang/settings.json
 .env
 .env.local
 secrets/

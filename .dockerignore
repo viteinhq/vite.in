@@ -8,7 +8,6 @@
 !vite.config.ts
 !drizzle
 !messages
-!project.inlang
+!project.inlang/settings.json
 !src
-project.inlang/cache
 **/*.test.ts
