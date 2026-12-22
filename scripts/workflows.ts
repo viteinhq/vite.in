@@ -4,6 +4,9 @@ const PINNED_ACTION = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/;
 const PINNED_IMAGE = /^docker:\/\/[^@\s]+@sha256:[0-9a-f]{64}$/;
 const LOCAL_ACTION = /^\.\/\.github\/(?!.*\.\.)/;
 
+/** Both run with the rights and secrets of the main branch, even for a pull request from a fork. */
+const FORBIDDEN_TRIGGERS = ['pull_request_target', 'workflow_run'];
+
 type YamlMap = Record<string, unknown>;
 
 function isMap(value: unknown): value is YamlMap {
@@ -40,8 +43,9 @@ export function checkWorkflow(source: string): string[] {
   if (!isMap(workflow)) return ['not a workflow'];
   const problems = findUnpinnedActions(source);
 
-  if (triggers(workflow.on).includes('pull_request_target')) {
-    problems.push('pull_request_target gives foreign code access to secrets and must not be used');
+  const used = triggers(workflow.on);
+  for (const trigger of FORBIDDEN_TRIGGERS.filter((name) => used.includes(name))) {
+    problems.push(`${trigger} gives foreign code access to secrets and must not be used`);
   }
 
   const { permissions } = workflow;

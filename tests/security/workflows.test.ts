@@ -42,12 +42,12 @@ test('rejects an unpinned reusable workflow', () => {
   expect(checkWorkflow(source)).toEqual([expect.stringContaining('not pinned')]);
 });
 
-test.each(['pull_request_target', '[push, pull_request_target]', '{ pull_request_target: {} }'])(
-  'rejects the trigger %s',
-  (on) => {
-    expect(checkWorkflow(workflow({ on }))).toEqual([
-      expect.stringContaining('pull_request_target')
-    ]);
+test.each(['pull_request_target', 'workflow_run'])(
+  'rejects the trigger %s, which runs with the rights of the main branch',
+  (trigger) => {
+    for (const on of [trigger, `[push, ${trigger}]`, `{ ${trigger}: {} }`]) {
+      expect(checkWorkflow(workflow({ on }))).toEqual([expect.stringContaining(trigger)]);
+    }
   }
 );
 
