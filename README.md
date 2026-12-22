@@ -22,7 +22,7 @@ The app needs a Postgres database, for example a temporary one:
 
 ```sh
 docker run --rm -d --name vitein-db -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:19-alpine
-DATABASE_URL=postgres://postgres@localhost:5432/postgres pnpm dev
+ORIGIN=http://localhost:5173 DATABASE_URL=postgres://postgres@localhost:5432/postgres pnpm dev
 ```
 
 It creates the schema at the start. All settings are described in [docs/betrieb.md](docs/betrieb.md).
