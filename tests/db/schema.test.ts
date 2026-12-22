@@ -1,0 +1,275 @@
+import { eq } from 'drizzle-orm';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { formatEventTime } from '#lib/event-time.ts';
+import { createEvent, updateEvent, type NewEvent } from '#lib/server/db/events.ts';
+import { migrateDatabase } from '#lib/server/db/migrate.ts';
+import { companion, event, hostLink, response } from '#lib/server/db/schema.ts';
+import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
+
+const DAY = 24 * 60 * 60 * 1000;
+const RETENTION_DAYS = 30;
+const startsAt = new Date('2027-06-12T16:00:00Z');
+const after = (date: Date, days: number) => new Date(date.getTime() + days * DAY);
+
+const party: NewEvent = {
+  title: 'Party',
+  theme: 'plain',
+  locale: 'de',
+  startsAt,
+  timezone: 'Europe/Zurich',
+  hostName: 'Kim',
+  status: 'published'
+};
+
+describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
+  const postgres = usePostgres(version);
+  let pool: Pool;
+  let db: NodePgDatabase;
+
+  beforeAll(async () => {
+    const url = await postgres.createDatabase();
+    await migrateDatabase(url);
+    pool = new Pool({ connectionString: url });
+    db = drizzle({ client: pool });
+  });
+
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  let links = 0;
+  const newEvent = (values: Partial<NewEvent> = {}) =>
+    createEvent(db, { ...party, ...values }, RETENTION_DAYS);
+  const newLink = (eventId: string, values: Partial<typeof hostLink.$inferInsert> = {}) =>
+    db.insert(hostLink).values({ eventId, tokenHash: `hash ${++links}`, ...values });
+  const newResponse = async (
+    eventId: string,
+    values: Partial<typeof response.$inferInsert> = {}
+  ) => {
+    const [row] = await db
+      .insert(response)
+      .values({
+        eventId,
+        guestName: 'Ada',
+        status: 'yes',
+        editTokenHash: `hash ${++links}`,
+        ...values
+      })
+      .returning();
+    if (!row) throw new Error('No response was created');
+    return row;
+  };
+
+  const CHECK = '23514';
+  const TOO_LONG = '22001';
+  const NOT_NULL = '23502';
+  const UNIQUE = '23505';
+  const FOREIGN_KEY = '23503';
+  const rejects = (query: PromiseLike<unknown>, code: string, constraint?: string) =>
+    expect(query).rejects.toMatchObject({
+      cause: expect.objectContaining(constraint ? { code, constraint } : { code }) as unknown
+    });
+
+  describe('the database rejects', () => {
+    test('an unknown event status', () =>
+      rejects(newEvent({ status: 'open' as 'draft' }), CHECK, 'event_status_check'));
+
+    test('an unknown meaning of silence', () =>
+      rejects(newEvent({ silenceMeans: 'yes' as 'no' }), CHECK, 'event_silence_means_check'));
+
+    test('an end before the start', () =>
+      rejects(
+        newEvent({ endsAt: new Date(startsAt.getTime() - 1) }),
+        CHECK,
+        'event_ends_after_start_check'
+      ));
+
+    test('an end more than 30 days after the start', () =>
+      rejects(
+        newEvent({ endsAt: new Date(after(startsAt, 30).getTime() + 1) }),
+        CHECK,
+        'event_max_duration_check'
+      ));
+
+    test('an event without a start', async () => {
+      const { id } = await newEvent();
+      await rejects(
+        db
+          .update(event)
+          .set({ startsAt: null as unknown as Date })
+          .where(eq(event.id, id)),
+        NOT_NULL
+      );
+    });
+
+    test.each([-1, 11])('%i companions', (maxCompanions) =>
+      rejects(newEvent({ maxCompanions }), CHECK, 'event_max_companions_check')
+    );
+
+    test('an unknown response status', async () => {
+      const { id } = await newEvent();
+      await rejects(newResponse(id, { status: 'late' as 'yes' }), CHECK, 'response_status_check');
+    });
+
+    test.each([
+      ['title', 121],
+      ['hostName', 81],
+      ['locationName', 81],
+      ['description', 4001],
+      ['address', 501],
+      ['theme', 51],
+      ['locale', 36],
+      ['timezone', 65]
+    ])('an event whose %s has %i characters', (field, length) =>
+      rejects(newEvent({ [field]: 'x'.repeat(length) }), TOO_LONG)
+    );
+
+    test('a label, guest name, note or companion name that is too long', async () => {
+      const { id } = await newEvent();
+      await rejects(newLink(id, { label: 'x'.repeat(81) }), TOO_LONG);
+      await rejects(newResponse(id, { guestName: 'x'.repeat(81) }), TOO_LONG);
+      await rejects(newResponse(id, { note: 'x'.repeat(501) }), TOO_LONG);
+      const { id: responseId } = await newResponse(id);
+      await rejects(db.insert(companion).values({ responseId, name: 'x'.repeat(81) }), TOO_LONG);
+    });
+
+    test('a public ID or token hash that already exists', async () => {
+      const { id, publicId } = await newEvent();
+      const other = await newEvent();
+      await rejects(db.update(event).set({ publicId }).where(eq(event.id, other.id)), UNIQUE);
+      await newLink(id, { tokenHash: 'same' });
+      await rejects(newLink(other.id, { tokenHash: 'same' }), UNIQUE);
+      await newResponse(id, { editTokenHash: 'same' });
+      await rejects(newResponse(other.id, { editTokenHash: 'same' }), UNIQUE);
+    });
+
+    test('rows that belong to nothing', async () => {
+      const missing = '00000000-0000-4000-8000-000000000000';
+      await rejects(newLink(missing), FOREIGN_KEY);
+      await rejects(newResponse(missing), FOREIGN_KEY);
+      await rejects(db.insert(companion).values({ responseId: missing }), FOREIGN_KEY);
+    });
+  });
+
+  test('values exactly at the limits are accepted', async () => {
+    const limits = {
+      title: 'ä'.repeat(120),
+      hostName: 'ä'.repeat(80),
+      description: 'ä'.repeat(4000),
+      maxCompanions: 10,
+      endsAt: after(startsAt, 30)
+    };
+    const created = await newEvent(limits);
+    expect(created).toMatchObject(limits);
+    const answer = { guestName: 'ä'.repeat(80), note: 'ä'.repeat(500) };
+    expect(await newResponse(created.id, answer)).toMatchObject(answer);
+    expect(await newEvent({ maxCompanions: 0, endsAt: startsAt })).toMatchObject({
+      endsAt: startsAt,
+      silenceMeans: 'open'
+    });
+  });
+
+  test('every event gets its own public ID with 128 bits', async () => {
+    const ids = [(await newEvent()).publicId, (await newEvent()).publicId];
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) {
+      expect(id).toMatch(/^[\w-]{22}$/);
+      expect(Buffer.from(id, 'base64url')).toHaveLength(16);
+    }
+  });
+
+  test('deleting an event leaves no rows behind in any table', async () => {
+    const fill = async () => {
+      const { id } = await newEvent();
+      await newLink(id);
+      const { id: responseId } = await newResponse(id);
+      await db.insert(companion).values({ responseId, name: 'Bob' });
+      return id;
+    };
+    // Counts every table of the schema, so that a new table cannot be forgotten here.
+    const count = async () => {
+      const { rows } = await pool.query<{ name: string; rows: number }>(
+        "select table_name as name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I', table_name), false, true, '')))[1]::text::int as rows from information_schema.tables where table_schema = 'public' order by 1"
+      );
+      return Object.fromEntries(rows.map((row) => [row.name, row.rows]));
+    };
+
+    await db.delete(event);
+    const kept = await fill();
+    const one = await count();
+    expect(one).toEqual({ companion: 1, event: 1, host_link: 1, response: 1 });
+
+    const removed = await fill();
+    expect(await count()).toEqual({ companion: 2, event: 2, host_link: 2, response: 2 });
+    await db.delete(event).where(eq(event.id, removed));
+    expect(await count()).toEqual(one);
+    expect(await db.select({ id: event.id }).from(event)).toEqual([{ id: kept }]);
+  });
+
+  describe('delete_after', () => {
+    test('counts from the end, or from the start if there is no end', async () => {
+      const endsAt = after(startsAt, 2);
+      expect((await newEvent({ endsAt })).deleteAfter).toEqual(after(endsAt, RETENTION_DAYS));
+      expect((await newEvent()).deleteAfter).toEqual(after(startsAt, RETENTION_DAYS));
+    });
+
+    test('is 14 days after the last change for a draft', async () => {
+      const draft = await newEvent({ status: 'draft' });
+      expect(draft.deleteAfter).toEqual(after(draft.updatedAt, 14));
+
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const changed = await updateEvent(db, draft.id, { title: 'Summer' }, RETENTION_DAYS);
+      expect(changed?.updatedAt.getTime()).toBeGreaterThan(draft.updatedAt.getTime());
+      expect(changed?.deleteAfter).toEqual(after(changed?.updatedAt ?? startsAt, 14));
+    });
+
+    test('follows every change of date or status', async () => {
+      const { id } = await newEvent({ status: 'draft' });
+      const update = async (changes: Partial<NewEvent>) =>
+        (await updateEvent(db, id, changes, RETENTION_DAYS))?.deleteAfter;
+      const later = after(startsAt, 5);
+
+      expect(await update({ status: 'published' })).toEqual(after(startsAt, RETENTION_DAYS));
+      expect(await update({ startsAt: later })).toEqual(after(later, RETENTION_DAYS));
+      expect(await update({ endsAt: after(later, 1) })).toEqual(after(later, 1 + RETENTION_DAYS));
+      expect(await update({ endsAt: null })).toEqual(after(later, RETENTION_DAYS));
+      expect(await update({ status: 'cancelled' })).toEqual(after(later, RETENTION_DAYS));
+    });
+
+    test('keeps the announced date when neither date nor status change', async () => {
+      const { id, deleteAfter } = await newEvent();
+      const same = await updateEvent(db, id, { title: 'Summer', startsAt }, 1);
+      expect(same).toMatchObject({ title: 'Summer', deleteAfter });
+      const cancelled = await updateEvent(db, id, { status: 'cancelled' }, 1);
+      expect(cancelled?.deleteAfter).toEqual(after(startsAt, 1));
+    });
+
+    test('is not set for an event that does not exist', async () => {
+      const missing = '00000000-0000-4000-8000-000000000000';
+      expect(await updateEvent(db, missing, { title: 'Summer' }, RETENTION_DAYS)).toBeUndefined();
+    });
+  });
+
+  test('18:00 in Zurich is shown as 18:00 before and after the clocks change', async () => {
+    const client = await pool.connect();
+    try {
+      // The result must not depend on the time zone of the connection.
+      await client.query("set time zone 'Asia/Tokyo'");
+      const tx = drizzle({ client });
+      for (const local of [
+        '2027-03-27T18:00:00+01:00',
+        '2027-03-28T18:00:00+02:00',
+        '2027-10-30T18:00:00+02:00',
+        '2027-10-31T18:00:00+01:00'
+      ]) {
+        const { id } = await createEvent(tx, { ...party, startsAt: new Date(local) }, 30);
+        const [stored] = await tx.select().from(event).where(eq(event.id, id));
+        expect(stored && formatEventTime(stored.startsAt, stored.timezone, 'de-CH')).toBe('18:00');
+      }
+    } finally {
+      client.release(true);
+    }
+  });
+});
