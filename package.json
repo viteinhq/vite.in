@@ -21,7 +21,7 @@
     "check": "pnpm check:docker && pnpm check:quick && pnpm check:licenses && pnpm check:workflows && pnpm check:docs && pnpm build && pnpm test:security && pnpm test:db && pnpm test:e2e && pnpm test:image",
     "check:docker": "node scripts/check-docker.ts",
     "check:format": "prettier --check .",
-    "check:sync": "svelte-kit sync",
+    "check:sync": "paraglide-js compile --silent --outdir ./src/lib/paraglide && svelte-kit sync",
     "check:lint": "eslint --max-warnings 0 .",
     "check:types": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "check:licenses": "node scripts/check-licenses.ts",
@@ -39,6 +39,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@inlang/paraglide-js": "^3.5.1",
+    "@inlang/plugin-message-format": "^4.6.4",
     "@playwright/test": "^1.66.0",
     "@sveltejs/adapter-node": "^6.0.7",
     "@sveltejs/kit": "^3.5.3",

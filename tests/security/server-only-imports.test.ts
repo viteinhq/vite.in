@@ -9,7 +9,14 @@ let project: string;
 
 beforeEach(() => {
   project = mkdtempSync(path.join(tmpdir(), 'vitein-'));
-  for (const name of ['package.json', 'tsconfig.json', 'vite.config.ts', 'src']) {
+  for (const name of [
+    'messages',
+    'package.json',
+    'project.inlang',
+    'src',
+    'tsconfig.json',
+    'vite.config.ts'
+  ]) {
     cpSync(path.join(root, name), path.join(project, name), { recursive: true });
   }
   symlinkSync(path.join(root, 'node_modules'), path.join(project, 'node_modules'));

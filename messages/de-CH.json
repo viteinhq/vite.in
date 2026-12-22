@@ -1,0 +1,17 @@
+{
+  "guest_count": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "{number} Gast",
+        "plural=other": "{number} Gäste"
+      }
+    }
+  ],
+  "language_label": "Sprache"
+}
