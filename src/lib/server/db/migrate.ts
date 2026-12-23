@@ -31,20 +31,25 @@ export function describeDatabaseError(error: unknown): string {
  */
 export async function migrateDatabase(databaseUrl: string): Promise<void> {
   let client: Client | undefined;
+  let connecting = false;
   let connectionLost = false;
   try {
     client = new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 10_000 });
     // Comes in addition to the error of the running query. Without a listener it would end the app.
     client.on('error', () => (connectionLost = true));
+    connecting = true;
     await client.connect();
+    connecting = false;
     // Belongs to this connection. Postgres releases it when the connection ends, even after a crash.
     await client.query('select pg_advisory_lock($1)', [MIGRATION_LOCK]);
     await migrate(drizzle({ client }), { migrationsFolder: MIGRATIONS_FOLDER });
   } catch (error) {
     const details = describeDatabaseError(error);
-    const reason = connectionLost
-      ? `the connection was lost, ${details}`.replace(`, ${UNKNOWN}`, '')
-      : details;
+    let reason = details;
+    if (connecting && details === UNKNOWN) reason = 'no connection to the database';
+    else if (connectionLost) {
+      reason = `the connection was lost, ${details}`.replace(`, ${UNKNOWN}`, '');
+    }
     // The original error is left out on purpose, see describeDatabaseError.
     // eslint-disable-next-line preserve-caught-error
     throw new Error(`The database could not be migrated (${reason})`);

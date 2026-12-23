@@ -74,7 +74,7 @@ function checkSocketActivation(pid = '0', sockets = '0'): void {
   if (parseInt(sockets) > 1) throw invalid('LISTEN_FDS', 'must be 0 or 1', '1');
 }
 
-/** Reads and checks all settings in one place. Throws an error that is safe to log. */
+/** Reads and checks the settings in one place. Throws an error that is safe to log. */
 export function readConfig(env: Env = process.env): Config {
   checkPort(env.PORT);
   checkBodySizeLimit(env.BODY_SIZE_LIMIT);

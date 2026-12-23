@@ -1,6 +1,12 @@
+import { once } from 'node:events';
+import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
-import { expect, test } from 'vitest';
-import { describeDatabaseError } from '#lib/server/db/migrate.ts';
+import { afterEach, expect, test, vi } from 'vitest';
+import { describeDatabaseError, migrateDatabase } from '#lib/server/db/migrate.ts';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 test('names code, table and constraint, but no guest data', () => {
   const cause = Object.assign(new Error('Ada'), {
@@ -32,3 +38,26 @@ test.each([
 ])('hides an unknown error (%#)', (error) => {
   expect(describeDatabaseError(error)).toBe('unknown error');
 });
+
+test.each(['closes the connection', 'does not answer'])(
+  'reports that there is no connection when the other side %s',
+  async (reaction) => {
+    const sockets: Socket[] = [];
+    const server = createServer((socket) => {
+      sockets.push(socket.on('error', () => {}));
+      if (reaction === 'closes the connection') socket.end();
+      else vi.advanceTimersByTime(10_000);
+    });
+    await once(server.listen(0, '127.0.0.1'), 'listening');
+    const { port } = server.address() as AddressInfo;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await expect(migrateDatabase(`postgres://app:Ada@127.0.0.1:${port}/vitein`)).rejects.toThrow(
+        /^The database could not be migrated \(no connection to the database\)$/
+      );
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+    }
+  }
+);
