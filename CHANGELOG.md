@@ -22,3 +22,7 @@
 - The Git hook stops the push when Git cannot read the commits, and works with coloured Git output. Run `pnpm run prepare` to update the hook.
 - The checks also report visible text in the properties of components and settings that are read in unusual ways.
 - The license check accepts `Apache-2.0 WITH LLVM-exception`. Other license exceptions are still rejected.
+- A design system: components, colours for light and dark mode, and three templates for invitations. The app delivers all fonts itself, an invitation loads only those of its template. The image contains the font licenses.
+- `pnpm check:quick` reports colours outside of `src/lib/ui/tokens.css`, and the tests calculate the contrast of all colours.
+- During development, `/dev/ui` shows all components. It is not part of the image.
+- The license check accepts `OFL-1.1` for the four fonts of the app, and for nothing else.

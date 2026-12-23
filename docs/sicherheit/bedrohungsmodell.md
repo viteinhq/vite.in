@@ -26,5 +26,7 @@
 | B18 | Datenbank eines Betreibers ist mit einem bekannten Passwort oder direkt aus dem Internet erreichbar | Kein Standardpasswort, `compose.yaml` veröffentlicht den Port von Postgres nicht und den der App nur lokal | 0.2, `tests/image/compose.test.ts` |
 | B19 | Die Sprachwahl unter `/locale` leitet auf eine fremde Website weiter | Das Ziel muss zur eigenen Adresse gehören, weitergeleitet wird immer auf die vollständige Adresse | 0.6, `tests/security/language.test.ts` |
 | B20 | Gefälschte Sprachangabe in Cookie, Formular oder `Accept-Language` schleust Code in die Seite ein | Nur bekannte Sprachen gelangen in die Seite. Die Cookies sind `HttpOnly` und enthalten nur die Sprache | 0.6, `tests/security/language.test.ts` |
+| B21 | Seite für die Entwicklung ist beim Betreiber erreichbar | Die Musterseite unter `src/routes/dev/` gelangt nicht in den Build des Images | 0.5, `tests/image/image.test.ts` |
+| B22 | Schriften oder andere Teile einer Einladung verraten Gäste an fremde Server | Der eigene Server liefert alles aus | 0.5, `tests/e2e/ui.test.ts`, `tests/image/image.test.ts` |
 
 B11 und B12 müssen vor dem öffentlichen Gratisdienst geschlossen sein.
