@@ -12,6 +12,8 @@ const DELETION = 'delete-expired-events';
 const DAILY = '17 3 * * *';
 /** How often the app looks for a job, in seconds. */
 const POLLING_INTERVAL = 30;
+/** For work on jobs that wait for others. This app has none, so once an hour is enough. */
+const UNUSED = 60 * 60;
 /** The longest pause between two attempts to reach pg-boss, in seconds. */
 const MAX_PAUSE = 60;
 
@@ -35,7 +37,7 @@ export function startJobs(databaseUrl: string): void {
     executeSql: (text, values) => pool.query(text, values)
   };
   // The list of instances would only repeat what the operator knows.
-  const boss = new PgBoss({ db, registerInstance: false });
+  const boss = new PgBoss({ db, registerInstance: false, flowIntervalSeconds: UNUSED });
   const report = (error: unknown) => {
     if (!signal.aborted) console.error(`A background job failed (${describeDatabaseError(error)})`);
   };
