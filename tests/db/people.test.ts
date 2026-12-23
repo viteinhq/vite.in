@@ -143,6 +143,7 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       );
 
     test('holds when many guests respond at the same moment', async () => {
+      expect(MAX_RESPONSES).toBe(500);
       const { id, publicId } = await create();
       await fill(id, MAX_RESPONSES - 3);
       // Opens all connections first, so that the guests really arrive together.

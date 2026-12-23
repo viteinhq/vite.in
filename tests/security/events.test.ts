@@ -37,7 +37,7 @@ afterAll(async () => {
 });
 
 const get = (address: string, cookie = '') =>
-  request(port, { path: address, headers: { ...(cookie && { cookie }) } });
+  request(port, { path: address, headers: { 'accept-language': 'en', ...(cookie && { cookie }) } });
 const post = (address: string, fields: Record<string, string>, cookie = '', origin = ORIGIN) =>
   submit(port, address, fields, {
     ...{ origin, accept: 'text/html', 'accept-language': 'en' },
@@ -236,6 +236,27 @@ describe('who comes', () => {
     expect((await post(`${address}/reply`, change, guest.cookie)).status).toBe(303);
     expect(await listResponses(db, id)).toHaveLength(MAX_RESPONSES);
   });
+});
+
+test('the link to respond for somebody else is only there while the event takes responses', async () => {
+  const [full, closed] = [await create(), await create()];
+  for (const { id, address } of [full, closed]) {
+    const guest = await respond(address);
+    const offers = async () => {
+      const { status, body } = await get(`${address}/reply`, guest.cookie);
+      expect(status).toBe(200);
+      return body.includes(`href="${address}"`) || /Respond for somebody else/.test(body);
+    };
+    expect(await offers()).toBe(true);
+    await (id === full.id
+      ? pool.query(
+          `insert into response (event_id, guest_name, status, edit_token_hash)
+           select $1, 'Guest', 'yes', gen_random_uuid() from generate_series(1, $2::int)`,
+          [id, MAX_RESPONSES - 1]
+        )
+      : pool.query("update event set starts_at = now() - interval '1 hour' where id = $1", [id]));
+    expect(await offers()).toBe(false);
+  }
 });
 
 describe('deleting an event', () => {
