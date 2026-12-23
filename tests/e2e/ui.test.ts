@@ -737,8 +737,9 @@ for (const [name, address, first, then, expected] of [
   ['text', `${CASES}?filled`, 'ControlOrMeta+a', 'Bob', 'Bob'],
   ['message', `${CASES}?filled`, 'ControlOrMeta+a', 'Bob', 'Bob'],
   ['adults', `${CASES}?filled`, 'ControlOrMeta+a', '7', '7'],
-  // The date and the time are half entered when the scripts arrive. German: day first.
-  ['date', CASES, '1', '2.03.2027', '2027-03-12'],
+  // The date and the time are half entered when the scripts arrive. The language of the browser
+  // itself decides whether the day or the month comes first, so here both are the same.
+  ['date', CASES, '1', '1112027', '2027-11-11'],
   ['time', CASES, '1', '930', '19:30']
 ] as const) {
   test(`somebody can enter ${name} while the scripts arrive`, async ({
