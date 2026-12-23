@@ -1,4 +1,3 @@
-import { once } from 'node:events';
 import { connect } from 'node:net';
 import { eq } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -167,7 +166,8 @@ describe('a form that is larger than the limit', () => {
     socket.on('data', (chunk: Buffer) => (answer += chunk.toString()));
     // The app closes the connection while the other side still sends.
     socket.on('error', () => {});
-    const closed = once(socket, 'close');
+    // The function `once` of Node would reject because of that error.
+    const closed = new Promise<void>((resolve) => socket.once('close', () => resolve()));
     socket.write(
       [
         ...['POST /locale HTTP/1.1', 'Host: party.example', `Origin: ${ORIGIN}`],
