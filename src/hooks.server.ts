@@ -1,10 +1,11 @@
-import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { getRequestEvent } from '$app/server';
 import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { readConfig } from '#lib/server/config.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { resolveLocale } from '#lib/server/locale.ts';
+import { describeError } from '#lib/server/log.ts';
 
 let ownOrigin: string;
 
@@ -34,4 +35,12 @@ export const handle: Handle = async ({ event, resolve }) => {
     response.headers.append('vary', 'Cookie, Accept-Language');
   }
   return response;
+};
+
+/** Replaces the default of SvelteKit, which logs errors with all their data. */
+export const handleError: HandleServerError = ({ kind, error, event }) => {
+  // All other kinds are expected, such as a page that does not exist.
+  if (kind !== 'unknown') return;
+  // The route is a pattern such as `/h/[token]`. The address could contain a secret link.
+  console.error(`Unexpected error in ${event.route.id ?? 'no route'}: ${describeError(error)}`);
 };

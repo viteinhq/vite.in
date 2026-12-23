@@ -8,6 +8,15 @@ export const MIGRATION_LOCK = 8_483_463;
 /** Relative to the folder the app is started from. */
 const MIGRATIONS_FOLDER = 'drizzle';
 
+/** Names the parts of an error that never contain guest data. Empty if there are none. */
+export function safeDetails(error: unknown): string {
+  const { code, table, constraint } = Object(error) as Record<string, unknown>;
+  return Object.entries({ code, table, constraint })
+    .filter(([, value]) => value)
+    .map(([key, value]) => `${key} ${String(value)}`)
+    .join(', ');
+}
+
 /**
  * Describes a database error without its message, query, parameters or details.
  * Those can contain guest data. Codes and names of tables and constraints cannot.
@@ -15,9 +24,7 @@ const MIGRATIONS_FOLDER = 'drizzle';
 export function describeDatabaseError(error: unknown): string {
   // Drizzle wraps the error of the driver.
   const source = error instanceof Error && error.cause ? error.cause : error;
-  const { code, table, constraint } = Object(source) as Record<string, unknown>;
-  const known = Object.entries({ code, table, constraint }).filter(([, value]) => value);
-  return known.map(([key, value]) => `${key} ${String(value)}`).join(', ') || 'unknown error';
+  return safeDetails(source) || 'unknown error';
 }
 
 /**

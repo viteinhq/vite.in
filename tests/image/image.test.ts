@@ -71,6 +71,7 @@ beforeAll(async () => {
     ['page.server.ts', '+page.server.ts'],
     ['page.svelte', '+page.svelte'],
     ['slow.ts', 'slow/+server.ts'],
+    ['broken.ts', 'broken/+server.ts'],
     ['invitation.server.ts', '../e/[publicId]/+page.server.ts'],
     ['invitation.svelte', '../e/[publicId]/+page.svelte']
   ] as const) {
@@ -283,6 +284,16 @@ describe('the language of an invitation', () => {
       });
     });
   });
+});
+
+test('a database error reaches neither the visitor nor the log with its data', async () => {
+  const { container, port } = instance(0);
+  const { status, body } = await request(port, { path: '/probe/broken' });
+  expect(status).toBe(500);
+  const log = await docker(['logs', container]);
+  expect(log).toContain('Unexpected error in /probe/broken');
+  expect(log).toContain('code 23514, table event, constraint event_max_companions_check');
+  expect(body + log).not.toMatch(/Secret (title|host|address)|Failing row/);
 });
 
 describe('the container', () => {
