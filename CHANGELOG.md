@@ -17,5 +17,5 @@
 - The app rejects requests whose address does not match `ORIGIN`.
 - Unexpected errors are logged with their kind, database code and place in the code, never with their message or data.
 - Events only accept known IANA time zones.
-- The Git hook stops the push when Git cannot read the commits, and works with coloured Git output. Run `pnpm install` to update the hook.
+- The Git hook stops the push when Git cannot read the commits, and works with coloured Git output. Run `pnpm run prepare` to update the hook.
 - The checks also report visible text in the properties of components and settings that are read in unusual ways.
