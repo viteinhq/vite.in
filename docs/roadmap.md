@@ -24,7 +24,7 @@ Pakete, Reihenfolge und Tor stehen in [2.0](specs/2.0-etappe-2.md). Der Gruppenl
 | Images für AMD64 und ARM64, signierte Releases | Beide werden bei jedem Release getestet |
 | Backup, Wiederherstellung, Update | Ein Test stellt ein Backup in der neuen Version wieder her |
 | Speicher auf S3 | Bilder liegen wahlweise lokal oder auf S3, Löschung ist auf beiden getestet |
-| Schutz vor Missbrauch (B11, B12) | Limits pro Absender, Meldeknopf und Sperre sind getestet. Bis dahin schützt `CREATE_CODE` aus 1.9 |
+| Schutz vor Missbrauch (B11, B12) | Limits pro Absender, Meldeknopf und Sperre sind getestet. `CREATE_CODE` aus 1.9 begrenzt bis dahin nur, wer Events erstellt, sofern er gesetzt ist |
 | Projektregeln | CLA, Verhaltenskodex, Sicherheitsmeldungen und Grenzen des Supports sind geklärt |
 | Rechtliches | Datenschutztext und Umgang mit Gesundheitsangaben sind juristisch geprüft |
 | Prüfung durch Fachperson | Kein Befund ab Schweregrad hoch ist offen |
