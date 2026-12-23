@@ -65,9 +65,8 @@ async function settle(page: Page) {
 }
 
 /** Sends a form with exactly these values. Browsers check some of them, other programs do not. */
-async function send(page: Page, fields: Fields) {
+async function submit(page: Page, fields: Fields) {
   const answer = page.waitForResponse((response) => response.request().method() === 'POST');
-  const loaded = page.waitForEvent('load');
   await page.locator('form:has(select)').evaluate((element, values) => {
     const form = element as HTMLFormElement;
     for (const [name, value] of Object.entries(values)) {
@@ -86,6 +85,12 @@ async function send(page: Page, fields: Fields) {
     form.submit();
   }, fields);
   expect((await answer).status()).toBe(400);
+}
+
+/** Sends a form and waits for the page that shows its problem. */
+async function send(page: Page, fields: Fields) {
+  const loaded = page.waitForEvent('load');
+  await submit(page, fields);
   await loaded;
   await settle(page);
 }
@@ -160,26 +165,161 @@ for (const locale of ['de-CH', 'en-GB']) {
 }
 
 test.describe('in a browser that does not know where a page starts', () => {
-  // At this height, the note is only partly visible at first.
-  test.use({ viewport: { width: 1280, height: 831 } });
+  test.skip(({ javaScriptEnabled }) => !javaScriptEnabled, 'needs the script');
 
-  test('the script shows the field and its message', async ({ page, javaScriptEnabled }) => {
-    test.skip(!javaScriptEnabled, 'needs the script');
+  /** Holds back the scripts of the page after `hold`, until `release`. */
+  let scripts: { hold: () => void; release: () => void };
+
+  test.beforeEach(async ({ page }) => {
+    let released = Promise.resolve();
+    let release = () => {};
+    scripts = {
+      hold: () => {
+        released = new Promise((resolve) => (release = resolve));
+      },
+      release: () => release()
+    };
+    await page.route('**/*.js', async (route) => {
+      await released;
+      await route.continue();
+    });
     await page.route('**/*.css', async (route) => {
       const response = await route.fetch();
       const styles = await response.text();
       await route.fulfill({
         response,
-        body: styles.replaceAll('scroll-initial-target', 'unknown-property')
+        // Safari does not use the margin for the focus either.
+        body: styles.replaceAll(/scroll-(initial-target|margin-block)/g, 'unknown-property')
       });
     });
     await page.addInitScript(() => {
       CSS.supports = () => false;
     });
-    const { invitation } = await createEvent({ maxCompanions: 3 });
-    await page.goto(invitation);
-    await settle(page);
-    await send(page, { ...RESPONSE, note: 'Kuchen '.repeat(80) });
-    expect(await look(page)).toEqual({ name: 'note', requests: 1, field: true, message: true });
   });
+
+  const open = async (page: Page, kind: string) => {
+    const { invitation } = await createEvent({ maxCompanions: 3 });
+    await page.goto(kind === '/new' ? kind : invitation);
+    await settle(page);
+  };
+  /** What a visitor would notice. */
+  const state = (page: Page) =>
+    page.evaluate(() => {
+      const field = document.activeElement as HTMLInputElement | null;
+      return { position: scrollY, focus: field?.name, text: field?.value };
+    });
+
+  for (const [kind, name, height, fields] of [
+    // At these heights, the end of the field or its message is below the window at first.
+    ['/new', 'max_companions', 913, { ...EVENT, max_companions: '11' }],
+    ['an invitation', 'note', 831, { ...RESPONSE, note: 'Kuchen '.repeat(80) }]
+  ] as const) {
+    test(`the script shows the field and its message on ${kind}`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height });
+      await open(page, kind);
+      await send(page, fields);
+      expect(await look(page)).toEqual({ name, requests: 1, field: true, message: true });
+    });
+  }
+
+  for (const [kind, height, first, last, other, fieldsOfFirst, fieldsOfLast] of [
+    [
+      '/new',
+      913,
+      'host_name',
+      'max_companions',
+      'location',
+      { ...EVENT, host_name: '' },
+      { ...EVENT, max_companions: '11' }
+    ],
+    [
+      'an invitation',
+      831,
+      'name',
+      'note',
+      'note',
+      { ...RESPONSE, name: '' },
+      { ...RESPONSE, note: 'Kuchen '.repeat(80) }
+    ]
+  ] as const) {
+    test.describe(`with scripts that arrive late on ${kind}`, () => {
+      test.use({ viewport: { width: 360, height: 640 } });
+
+      /** Shows a problem without scripts, does something, and compares when the scripts are there. */
+      const staysAfter = async (
+        page: Page,
+        name: string,
+        fields: Fields,
+        act: () => Promise<void>
+      ) => {
+        await open(page, kind);
+        scripts.hold();
+        try {
+          await submit(page, fields);
+          await expect(page.locator(`[name=${name}]`)).toBeFocused();
+          await act();
+          await expect(page.locator('#svelte-announcer')).toHaveCount(0);
+          const before = await state(page);
+          scripts.release();
+          await settle(page);
+          expect(await state(page)).toEqual(before);
+          return before;
+        } finally {
+          scripts.release();
+        }
+      };
+      const wheel = async (page: Page, distance: number, isThere: (y: number) => boolean) => {
+        await page.mouse.move(180, 300);
+        await page.mouse.wheel(0, distance);
+        await expect.poll(async () => isThere((await state(page)).position)).toBe(true);
+      };
+
+      test('a page that was scrolled beyond the field stays there', async ({ page }) => {
+        const { focus } = await staysAfter(page, first, fieldsOfFirst, () =>
+          wheel(page, 450, (y) => y >= 450)
+        );
+        expect(focus).toBe(first);
+        // The field is above the window.
+        expect(await look(page)).toMatchObject({ field: false, message: false });
+      });
+
+      test('a page that was scrolled a little stays there', async ({ page }) => {
+        await staysAfter(page, first, fieldsOfFirst, () => wheel(page, 300, (y) => y >= 300));
+      });
+
+      test('a page that was scrolled back to the top stays there', async ({ page }) => {
+        await staysAfter(page, last, fieldsOfLast, () => wheel(page, -3000, (y) => y === 0));
+      });
+
+      test('a page that was scrolled up from the field stays there', async ({ page }) => {
+        const { position } = await staysAfter(page, last, fieldsOfLast, async () => {
+          const box = await page.locator(`[name=${last}]`).boundingBox();
+          // Only the upper end of the field stays in the window.
+          const distance = Math.round((box?.y ?? 0) - 620);
+          const start = (await state(page)).position;
+          await wheel(page, distance, (y) => Math.abs(y - start - distance) <= 1);
+        });
+        expect(position).toBeGreaterThan(0);
+      });
+
+      test('a field above that somebody works in stays as it is', async ({ page }) => {
+        // The problem starts at the lower end of the window, so nothing has to scroll.
+        await page.setViewportSize({ width: 360, height });
+        const before = await staysAfter(page, last, fieldsOfLast, async () => {
+          await page.locator(`[name=${first}]`).fill('');
+          await page.keyboard.type('Zoe');
+        });
+        expect(before).toEqual({ position: 0, focus: first, text: 'Zoe' });
+      });
+
+      test('another field that somebody works in stays as it is', async ({ page }) => {
+        const before = await staysAfter(page, first, fieldsOfFirst, async () => {
+          await page.locator(`[name=${other}]`).click();
+          await page.keyboard.type('Zelt');
+        });
+        expect(before).toMatchObject({ focus: other, text: 'Zelt' });
+        expect(before.position).toBeGreaterThan(0);
+      });
+    });
+  }
 });
