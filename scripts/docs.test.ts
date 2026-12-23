@@ -39,7 +39,15 @@ test.each([
   ['{#if a}{@const { ORIGIN } = env}{ORIGIN}{/if}', 'a.svelte'],
   ['<script lang="ts"></script>{#snippet row(a: string = env.ORIGIN)}{a}{/snippet}', 'a.svelte'],
   ['<script lang="ts">const e = process.env;</script>\n<p>{e.ORIGIN as string}</p>', 'a.svelte'],
-  ["<script module>import * as e from '$app/env/public';</script>\n<p>{e.ORIGIN}</p>", 'a.svelte']
+  ["<script module>import * as e from '$app/env/public';</script>\n<p>{e.ORIGIN}</p>", 'a.svelte'],
+  ['const e = process.env ?? {}; e.ORIGIN;', 'a.ts'],
+  ['(process.env || {}).ORIGIN', 'a.ts'],
+  ['const e = test ? {} : process.env; e.ORIGIN;', 'a.ts'],
+  ['let origin; ({ ORIGIN: origin } = process.env);', 'a.ts'],
+  ['let ORIGIN; ({ ORIGIN } = process.env);', 'a.ts'],
+  ["let origin; ({ ['ORIGIN']: origin = '' } = process.env);", 'a.ts'],
+  ['let e; ({ ...e } = process.env); e.ORIGIN;', 'a.ts'],
+  ["export { ORIGIN as origin } from '$env/static/private';", 'a.ts']
 ])('finds the variable behind another spelling in %s', (source, file) => {
   expect(findEnvVariables(source, file)).toEqual({ names: ['ORIGIN'], dynamic: [] });
 });
@@ -48,6 +56,13 @@ test.each([
   '// process.env.ORIGIN',
   'import.meta.env.DEV',
   "import.meta['env'].DEV",
+  'foo(import.meta.env)',
+  'spawn(command, { env: process.env })',
+  'const options = { env };',
+  'function load(env: Env = process.env) {}',
+  'export const env = process.env;',
+  'type Env = typeof process.env;',
+  "export { building } from '$app/environment';",
   'config.ORIGIN',
   'process.env'
 ])('finds no variable in %s', (source) => {
@@ -65,6 +80,28 @@ test.each([
   ['<p>{env[name]}</p>', 'a.svelte', 'env[name]']
 ])('reports the computed name in %s', (source, file, access) => {
   expect(findEnvVariables(source, file)).toEqual({ names: [], dynamic: [access] });
+});
+
+test.each([
+  ['load(process.env)', 'process.env'],
+  ['const e = process.env; load(e);', 'e'],
+  ['schema.parse(process.env as Env)', 'process.env'],
+  ['load(process.env ?? {})', 'process.env'],
+  ['new Config(process.env)', 'process.env'],
+  ['const e = { ...process.env };', 'process.env'],
+  ['const options = { settings: process.env };', 'process.env'],
+  ['const settings = process.env; const options = { settings };', 'settings'],
+  ['const load = () => process.env;', 'process.env'],
+  ['function load() { return process.env; }', 'process.env'],
+  ['this.settings = process.env;', 'process.env'],
+  ['export default process.env;', 'process.env'],
+  ['export const settings = process.env;', 'process.env'],
+  ['const settings = process.env; export { settings };', 'settings'],
+  ['let v; ({ [k]: v } = process.env);', '[k]: v'],
+  ["export * from '$env/static/private';", "export * from '$env/static/private';"],
+  ["const e = await import('$env/static/private');", "import('$env/static/private')"]
+])('reports that the environment leaves the check in %s', (source, access) => {
+  expect(findEnvVariables(source, 'a.ts')).toEqual({ names: [], dynamic: [access] });
 });
 
 test('markup without environment access yields nothing', () => {

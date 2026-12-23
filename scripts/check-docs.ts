@@ -22,7 +22,7 @@ for (const file of codeFiles) {
     }
   }
   for (const access of dynamic) {
-    problems.push(`  ${file}: ${access} hides the variable name, write it out`);
+    problems.push(`  ${file}: ${access} hides which variables are used, read them by name`);
   }
 }
 

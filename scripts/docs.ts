@@ -6,6 +6,9 @@ import ts from 'typescript';
 const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
 const ENV_MODULE = /^\$(app\/env|env\/static)\/(private|public)$/;
 
+/** `a ?? b` and `a || b` result in one of the two. */
+const FALLBACK = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken]);
+
 function propertyName(node: ts.Node | undefined): string | undefined {
   if (node && ts.isComputedPropertyName(node)) {
     return ts.isStringLiteralLike(node.expression) ? node.expression.text : undefined;
@@ -37,6 +40,92 @@ function isEnvObject(expression: ts.Expression, aliases: Set<string>): boolean {
   );
 }
 
+/** The environment itself, also as part of `process.env ?? {}` or `test ? {} : process.env`. */
+function yieldsEnv(expression: ts.Expression, aliases: Set<string>): boolean {
+  const node = unwrap(expression);
+  if (ts.isBinaryExpression(node) && FALLBACK.has(node.operatorToken.kind)) {
+    return yieldsEnv(node.left, aliases) || yieldsEnv(node.right, aliases);
+  }
+  if (ts.isConditionalExpression(node)) {
+    return yieldsEnv(node.whenTrue, aliases) || yieldsEnv(node.whenFalse, aliases);
+  }
+  return isEnvObject(node, aliases);
+}
+
+/** True where an identifier stands for its value, not where it names something. */
+function isValue(node: ts.Expression): boolean {
+  if (!ts.isIdentifier(node)) return true;
+  const { parent } = node;
+  if (ts.isShorthandPropertyAssignment(parent)) return true;
+  if (ts.isExportSpecifier(parent)) {
+    return (parent.propertyName ?? parent.name) === node && !parent.parent.parent.moduleSpecifier;
+  }
+  if ('name' in parent && parent.name === node) return false;
+  if ('propertyName' in parent && parent.propertyName === node) return false;
+  return !ts.isTypeNode(parent) && !ts.isQualifiedName(parent) && !ts.isImportClause(parent);
+}
+
+const isExported = (node: ts.VariableDeclaration) =>
+  ts.isVariableStatement(node.parent.parent) &&
+  !!node.parent.parent.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword);
+
+/**
+ * True when the whole environment goes where its names can no longer be followed, such as into
+ * a function. Under the name `env` it may go anywhere, because that name is always recognised.
+ */
+function leavesCheck(node: ts.Expression): boolean {
+  let value: ts.Node = node;
+  let { parent } = node;
+  while (
+    ts.isParenthesizedExpression(parent) ||
+    ts.isAsExpression(parent) ||
+    ts.isSatisfiesExpression(parent) ||
+    ts.isNonNullExpression(parent) ||
+    (ts.isBinaryExpression(parent) && FALLBACK.has(parent.operatorToken.kind)) ||
+    (ts.isConditionalExpression(parent) && parent.condition !== value)
+  ) {
+    value = parent;
+    parent = parent.parent;
+  }
+  if (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) {
+    return parent.expression !== value;
+  }
+  // In `({ ...rest } = process.env)`, `rest` only receives a value.
+  const { parent: list } = parent;
+  if (
+    ts.isObjectLiteralExpression(list) &&
+    ts.isBinaryExpression(list.parent) &&
+    list.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    list.parent.left === list
+  ) {
+    return false;
+  }
+  if (ts.isVariableDeclaration(parent)) {
+    return isExported(parent) && !(ts.isIdentifier(parent.name) && parent.name.text === 'env');
+  }
+  if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+    return (
+      parent.right === value &&
+      !ts.isIdentifier(parent.left) &&
+      !ts.isObjectLiteralExpression(parent.left)
+    );
+  }
+  if (ts.isPropertyAssignment(parent) || ts.isShorthandPropertyAssignment(parent)) {
+    return propertyName(parent.name) !== 'env';
+  }
+  if (ts.isExportSpecifier(parent)) return parent.name.text !== 'env';
+  return !(
+    ts.isParameter(parent) ||
+    ts.isBindingElement(parent) ||
+    ts.isExpressionStatement(parent) ||
+    // Only asks whether the environment exists.
+    ts.isTypeOfExpression(parent) ||
+    ts.isIfStatement(parent) ||
+    ts.isConditionalExpression(parent) ||
+    ts.isPrefixUnaryExpression(parent)
+  );
+}
+
 /** Turns a Svelte file into plain TypeScript: both script blocks, then every expression in the markup. */
 function svelteToTypeScript(source: string): string {
   const { module, instance, fragment } = parse(source, { modern: true });
@@ -61,7 +150,7 @@ function svelteToTypeScript(source: string): string {
 
 /**
  * Finds the environment variables a TypeScript, JavaScript or Svelte file reads or declares.
- * `dynamic` lists reads whose name is computed and therefore cannot be checked.
+ * `dynamic` lists what cannot be checked: computed names and an environment that is passed on.
  * Aliases such as `const e = process.env` are followed within the file, regardless of scope.
  */
 export function findEnvVariables(source: string, file: string) {
@@ -87,25 +176,44 @@ export function findEnvVariables(source: string, file: string) {
     }
   };
 
+  /** Handles `({ ORIGIN: origin, ...rest } = process.env)`. */
+  const assignEnv = (target: ts.ObjectLiteralExpression): void => {
+    for (const item of target.properties) {
+      if (ts.isSpreadAssignment(item)) {
+        if (ts.isIdentifier(item.expression)) aliases.add(item.expression.text);
+      } else if (propertyName(item.name)) add(propertyName(item.name));
+      else dynamic.add(item.getText());
+    }
+  };
+
   const visit = (node: ts.Node): void => {
-    if (ts.isPropertyAccessExpression(node) && isEnvObject(node.expression, aliases)) {
+    if (
+      ts.isExpression(node) &&
+      isValue(node) &&
+      isEnvObject(node, aliases) &&
+      unwrap(node) === node &&
+      leavesCheck(node)
+    ) {
+      dynamic.add(node.getText());
+    }
+    if (ts.isPropertyAccessExpression(node) && yieldsEnv(node.expression, aliases)) {
       add(node.name.text);
-    } else if (ts.isElementAccessExpression(node) && isEnvObject(node.expression, aliases)) {
+    } else if (ts.isElementAccessExpression(node) && yieldsEnv(node.expression, aliases)) {
       if (ts.isStringLiteralLike(node.argumentExpression)) add(node.argumentExpression.text);
       else dynamic.add(node.getText());
     } else if (
       (ts.isVariableDeclaration(node) || ts.isParameter(node)) &&
       node.initializer &&
-      isEnvObject(node.initializer, aliases)
+      yieldsEnv(node.initializer, aliases)
     ) {
       bindEnv(node.name);
     } else if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      ts.isIdentifier(node.left) &&
-      isEnvObject(node.right, aliases)
+      yieldsEnv(node.right, aliases)
     ) {
-      bindEnv(node.left);
+      if (ts.isIdentifier(node.left)) bindEnv(node.left);
+      else if (ts.isObjectLiteralExpression(node.left)) assignEnv(node.left);
     } else if (ts.isBindingElement(node) && propertyName(node.propertyName) === 'env') {
       // const { env: e } = process
       bindEnv(node.name);
@@ -121,6 +229,21 @@ export function findEnvVariables(source: string, file: string) {
       else if (bindings) {
         for (const item of bindings.elements) add(propertyName(item.propertyName ?? item.name));
       }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      ENV_MODULE.test(propertyName(node.moduleSpecifier) ?? '')
+    ) {
+      if (node.exportClause && ts.isNamedExports(node.exportClause)) {
+        for (const item of node.exportClause.elements) {
+          add(propertyName(item.propertyName ?? item.name));
+        }
+      } else dynamic.add(node.getText());
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      ENV_MODULE.test(propertyName(node.arguments[0]) ?? '')
+    ) {
+      dynamic.add(node.getText());
     } else if (
       ts.isCallExpression(node) &&
       propertyName(node.expression) === 'defineEnvVars' &&
