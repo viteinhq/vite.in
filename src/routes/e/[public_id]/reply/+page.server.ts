@@ -18,8 +18,8 @@ export const load: PageServerLoad = async (event) => {
     name: guestName,
     age: isChild ? 'child' : 'adult',
     status,
-    companionAdults,
-    companionChildren,
+    companionAdults: String(companionAdults),
+    companionChildren: String(companionChildren),
     note: note ?? ''
   };
   return {

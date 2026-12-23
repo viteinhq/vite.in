@@ -1,7 +1,14 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { firstProblem } from '#lib/first-problem.ts';
   import { m } from '#lib/paraglide/messages.js';
-  import { MAX_NAME, MAX_NOTE, type ResponseProblems, type ResponseValues } from '#lib/response.ts';
+  import {
+    MAX_NAME,
+    MAX_NOTE,
+    parseCount,
+    type ResponseProblems,
+    type ResponseValues
+  } from '#lib/response.ts';
   import Button from '#lib/ui/Button.svelte';
   import ReplyChoice from '#lib/ui/ReplyChoice.svelte';
   import Select from '#lib/ui/Select.svelte';
@@ -31,12 +38,13 @@
   const companionsProblem = $derived(
     problems?.companions && m.response_companions_problem({ max: maxCompanions })
   );
+  const isFirst = $derived(firstProblem(['name', 'status', 'age', 'companions', 'note'], problems));
   // The guest counts as an adult unless they say otherwise.
   const age = $derived(values ? (values.age ?? '') : 'adult');
   // The message stands at the field that needs the correction. If only the sum is too large, that
   // is the second one.
-  const adults = $derived(values?.companionAdults);
-  const isAboutAdults = $derived(adults === null || (adults ?? 0) > maxCompanions);
+  const adults = $derived(parseCount(values?.companionAdults ?? ''));
+  const isAboutAdults = $derived(adults === null || adults > maxCompanions);
 </script>
 
 <!-- A plain form on purpose: it works the same with and without JavaScript. -->
@@ -46,6 +54,7 @@
     label={m.response_name()}
     name="name"
     value={values?.name}
+    autofocus={isFirst('name')}
     error={problems?.name && m.response_name_problem()}
     required
     maxlength={MAX_NAME}
@@ -55,6 +64,7 @@
     legend={m.response_status()}
     name="status"
     value={values?.status}
+    autofocus={isFirst('status')}
     error={problems?.status && m.response_status_problem()}
     required
   />
@@ -66,6 +76,7 @@
       { value: 'adult', label: m.response_adult() },
       { value: 'child', label: m.response_child() }
     ]}
+    autofocus={isFirst('age')}
     error={problems?.age && m.response_age_problem()}
     required
   />
@@ -78,6 +89,7 @@
         name="companion_adults"
         value={values?.companionAdults}
         max={maxCompanions}
+        autofocus={isFirst('companions') && isAboutAdults}
         error={isAboutAdults ? companionsProblem : undefined}
       />
       <Stepper
@@ -85,6 +97,7 @@
         name="companion_children"
         value={values?.companionChildren}
         max={maxCompanions}
+        autofocus={isFirst('companions') && !isAboutAdults}
         error={isAboutAdults ? undefined : companionsProblem}
       />
     </fieldset>
@@ -93,6 +106,7 @@
     label={m.response_note()}
     name="note"
     value={values?.note}
+    autofocus={isFirst('note')}
     error={problems?.note && m.response_note_problem()}
     maxlength={MAX_NOTE}
   />

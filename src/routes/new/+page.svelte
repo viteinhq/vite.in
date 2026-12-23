@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { DEFAULT_TIME_ZONE, MAX_LOCATION, MAX_TITLE } from '#lib/event.ts';
   import { isTimeZone } from '#lib/event-time.ts';
+  import { firstProblem } from '#lib/first-problem.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { MAX_COMPANIONS, MAX_NAME } from '#lib/response.ts';
   import Button from '#lib/ui/Button.svelte';
@@ -16,6 +17,13 @@
   let { data, form }: PageProps = $props();
   const values = $derived(form?.values);
   const problems = $derived(form?.problems);
+
+  const isFirst = $derived(
+    firstProblem(
+      ['title', 'hostName', 'start', 'end', 'timeZone', 'location', 'maxCompanions'],
+      problems
+    )
+  );
 
   const startFields = { dateName: 'start_date', timeName: 'start_time' };
   const endFields = { dateName: 'end_date', timeName: 'end_time' };
@@ -63,6 +71,7 @@
       label={m.new_event_title()}
       name="title"
       value={values?.title}
+      autofocus={isFirst('title')}
       error={problems?.title && m.new_event_title_problem()}
       required
       maxlength={MAX_TITLE}
@@ -73,6 +82,7 @@
       hint={m.new_host_name_hint()}
       name="host_name"
       value={values?.hostName}
+      autofocus={isFirst('hostName')}
       error={problems?.hostName && m.new_host_name_problem()}
       required
       maxlength={MAX_NAME}
@@ -85,6 +95,7 @@
       {...startFields}
       date={values?.startDate}
       time={values?.startTime}
+      autofocus={isFirst('start')}
       error={problems?.start && startProblems[problems.start]()}
       required
     />
@@ -95,6 +106,7 @@
       {...endFields}
       date={values?.endDate}
       time={values?.endTime}
+      autofocus={isFirst('end')}
       error={problems?.end && endProblems[problems.end]()}
     />
     <Select
@@ -102,6 +114,7 @@
       name="time_zone"
       bind:value={timeZone}
       options={zones}
+      autofocus={isFirst('timeZone')}
       error={problems?.timeZone && m.new_time_zone_problem()}
       required
     />
@@ -109,6 +122,7 @@
       label={m.new_location()}
       name="location"
       value={values?.location}
+      autofocus={isFirst('location')}
       error={problems?.location && m.new_location_problem()}
       maxlength={MAX_LOCATION}
       autocomplete="off"
@@ -119,6 +133,7 @@
       name="max_companions"
       value={values?.maxCompanions}
       max={MAX_COMPANIONS}
+      autofocus={isFirst('maxCompanions')}
       error={problems?.maxCompanions && m.new_companions_problem()}
     />
     <Button>{m.new_publish()}</Button>

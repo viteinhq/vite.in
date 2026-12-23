@@ -225,3 +225,114 @@ test('an invitation without companions does not ask for them', async ({ page }) 
   await expect(page.locator('[name=status]').first()).toBeVisible();
   await expect(page.locator('[name^=companion]')).toHaveCount(0);
 });
+
+test.describe('a rejected form', () => {
+  // A small phone with its keyboard open.
+  test.use({ locale: 'en-GB', viewport: { width: 360, height: 400 } });
+
+  /** Browsers check some fields themselves, other programs do not. */
+  const send = async (page: Page, name: string) => {
+    await page.locator('form[method=POST]:has(input[type=hidden]) input').evaluateAll((inputs) => {
+      for (const input of inputs) {
+        for (const rule of ['required', 'maxlength', 'min', 'max', 'step']) {
+          input.removeAttribute(rule);
+        }
+      }
+    });
+    await page.locator('select').evaluateAll((fields) => {
+      for (const field of fields) field.removeAttribute('required');
+    });
+    await page
+      .locator('form:has(select)')
+      .evaluate((form) => ((form as HTMLFormElement).noValidate = true));
+    await page.getByRole('button', { name, exact: true }).click();
+  };
+  /** Exactly one element asks for the focus. It is visible together with its explanation. */
+  const starts = async (page: Page, field: string, problem: string) => {
+    const focused = page.locator('*:focus');
+    await expect(focused).toHaveAttribute('name', field);
+    await expect(page.locator('[autofocus]')).toHaveCount(1);
+    // Browsers scroll by whole pixels, so a part of one may be missing.
+    await expect(focused).toBeInViewport({ ratio: 0.95 });
+    await expect(page.getByText(problem)).toBeInViewport({ ratio: 1 });
+    // The scripts do not take the focus away.
+    await page.waitForLoadState('networkidle');
+    await expect(focused).toHaveAttribute('name', field);
+  };
+
+  test('of a new event starts at the first field with a problem', async ({ page }) => {
+    const values: Record<string, string> = {
+      title: 'Party',
+      host_name: 'Lena',
+      start_date: dateIn(7),
+      start_time: '18:00',
+      end_date: '',
+      end_time: '',
+      location: '',
+      max_companions: '3'
+    };
+    for (const [wrong, field, problem] of [
+      [{ title: '', max_companions: '11' }, 'title', 'Enter a title'],
+      [{ host_name: '' }, 'host_name', 'Enter your name'],
+      [{ start_date: '2020-01-01', location: 'x'.repeat(90) }, 'start_date', 'in the future'],
+      [{ start_time: '' }, 'start_time', 'Enter the date and the time of the start'],
+      [{ end_date: dateIn(8) }, 'end_time', 'or leave both empty'],
+      [{ end_date: dateIn(6), end_time: '10:00' }, 'end_date', 'before the start'],
+      [{ location: 'x'.repeat(90) }, 'location', '80 characters'],
+      [{ max_companions: '11' }, 'max_companions', 'Enter a number from 0 to']
+    ] as const) {
+      await page.goto('/new');
+      await page.waitForLoadState('networkidle');
+      await expect(page.locator('[autofocus]')).toHaveCount(0);
+      await page.locator('form:has(select) input').evaluateAll((inputs) => {
+        for (const input of inputs) input.removeAttribute('maxlength');
+      });
+      for (const [name, value] of Object.entries({ ...values, ...wrong })) {
+        await page.locator(`[name=${name}]`).fill(value);
+      }
+      await send(page, 'Publish');
+      await starts(page, field, problem);
+    }
+  });
+
+  test('of a guest starts at the first field with a problem', async ({ page }) => {
+    const { invitation } = await createEvent({ maxCompanions: 3 });
+    const field = (name: string) => page.locator(`[name=${name}]`);
+    await page.goto(invitation);
+    await field('name').fill('Mia');
+    await page.getByLabel('Yes', { exact: true }).check();
+    await page.getByRole('button', { name: 'Send response' }).click();
+    await expect(page).toHaveURL(/\/reply$/);
+    for (const [address, button] of [
+      [invitation, 'Send response'],
+      [`${invitation}/reply`, 'Change response']
+    ] as const) {
+      await page.goto(address);
+      await expect(page.locator('[autofocus]')).toHaveCount(0);
+      await field('name').fill('');
+      await send(page, button);
+      await starts(page, 'name', 'Enter your name');
+
+      await field('name').fill('Mia');
+      await page.getByLabel('Yes', { exact: true }).check();
+      await field('companion_adults').fill('2');
+      await field('companion_children').fill('2');
+      await send(page, button);
+      await starts(page, 'companion_children', 'Enter whole numbers');
+      // Numbers that make no sense come back as they are.
+      for (const wrong of ['1.5', '-1', '1000']) {
+        await field('companion_adults').fill(wrong);
+        await send(page, button);
+        await starts(page, 'companion_adults', 'Enter whole numbers');
+        await expect(field('companion_adults')).toHaveValue(wrong);
+      }
+    }
+
+    // Nothing is chosen on the first visit.
+    await page.goto(invitation);
+    await field('name').fill('Noah');
+    await send(page, 'Send response');
+    await starts(page, 'status', 'Choose');
+    await expect(page.getByRole('radiogroup')).toHaveAccessibleDescription(/Choose/);
+  });
+});

@@ -8,7 +8,7 @@ const read = (fields: Record<string, string | Blob>) => {
 };
 
 /** An adult without companions, as when the form has no such fields. */
-const alone = { age: 'adult', companionAdults: 0, companionChildren: 0 };
+const alone = { age: 'adult', companionAdults: '', companionChildren: '' };
 const aloneInput = { isChild: false, companionAdults: 0, companionChildren: 0 };
 
 test('reads a response', () => {
@@ -119,19 +119,23 @@ test('nobody comes with a guest who does not come', () => {
 });
 
 test.each([
-  ['-1', '0', null, 0],
-  ['1.5', '0', null, 0],
-  ['1e1', '0', null, 0],
-  ['0', 'two', 0, null],
-  ['0', '11', 0, 11],
-  ['6', '5', 6, 5],
-  ['9999', '0', null, 0]
-])('%s adults and %s children are rejected', (adults, children, first, second) => {
+  ['-1', '0'],
+  ['1.5', '0'],
+  ['1e1', '0'],
+  ['0', 'two'],
+  ['0', '11'],
+  ['6', '5'],
+  ['9999', '0'],
+  ['1'.repeat(30), '0']
+])('%s adults and %s children are rejected', (adults, children) => {
   const fields = { name: 'Ada', status: 'yes', companion_adults: adults };
   const { input, values, problems } = read({ ...fields, companion_children: children });
   expect(problems).toEqual({ companions: true });
   expect(input).toBeUndefined();
-  expect(values).toMatchObject({ companionAdults: first, companionChildren: second });
+  expect(values).toMatchObject({
+    companionAdults: adults.slice(0, 20),
+    companionChildren: children
+  });
 });
 
 test('an unknown age is a problem', () => {

@@ -15,8 +15,8 @@ export interface EventValues {
   endTime: string;
   timeZone: string;
   location: string;
-  /** Null when the field did not contain a whole number. */
-  maxCompanions: number | null;
+  /** As entered, also when it is not a whole number. */
+  maxCompanions: string;
 }
 
 /** The fields that need a correction, for dates with the reason. */

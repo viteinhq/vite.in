@@ -18,6 +18,8 @@
     error?: string;
     disabled?: boolean;
     required?: boolean;
+    /** Starts at the time if only the time is missing, otherwise at the date. */
+    autofocus?: boolean;
   }
   let {
     legend,
@@ -29,12 +31,14 @@
     time = $bindable(''),
     error,
     disabled,
-    required
+    required,
+    autofocus
   }: Props = $props();
   const id = $props.id();
   // When the scripts arrive, Svelte removes the values of the server from the markup, unless they
   // are the default ones. The browser would then discard a date that is only half entered.
   const given = untrack(() => ({ date: date || undefined, time: time || undefined }));
+  const startsAtTime = Boolean(given.date && !given.time);
   // For the same reason, an empty field has no such value in the markup of the server.
   const shown = (value: string) => (browser ? value : value || undefined);
   // The error belongs to both fields, so it stands below them only once.
@@ -51,11 +55,13 @@
   <div class="fields">
     <Field id="{id}-date" label={dateLabel}>
       {#snippet control(attributes)}
+        <!-- svelte-ignore a11y_autofocus -->
         <input
           type="date"
           name={dateName}
           {...attributes}
           {...state}
+          autofocus={autofocus && !startsAtTime}
           defaultValue={given.date}
           bind:value={() => shown(date), (entered) => (date = entered ?? '')}
         />
@@ -63,11 +69,13 @@
     </Field>
     <Field id="{id}-time" label={timeLabel}>
       {#snippet control(attributes)}
+        <!-- svelte-ignore a11y_autofocus -->
         <input
           type="time"
           name={timeName}
           {...attributes}
           {...state}
+          autofocus={autofocus && startsAtTime}
           defaultValue={given.time}
           bind:value={() => shown(time), (entered) => (time = entered ?? '')}
         />

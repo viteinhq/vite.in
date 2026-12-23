@@ -55,3 +55,4 @@
 - The app plans its daily work with pg-boss, in the database schema `pgboss`. The database user needs the right to create schemas. `docs/betrieb.md` explains deletion, backups and rights.
 - Fields for date and time keep a date that is half corrected when the scripts of a page arrive late.
 - The app also ends in time after SIGTERM when the database does not answer any more.
+- When the server rejects a form, the first field that needs a correction has the focus, with and without JavaScript. Numbers that are not valid come back as they were entered.

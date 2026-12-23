@@ -9,8 +9,9 @@
     error?: string;
     disabled?: boolean;
     required?: boolean;
+    autofocus?: boolean;
   }
-  let { legend, name, value = $bindable(), error, disabled, required }: Props = $props();
+  let { legend, name, value = $bindable(), error, disabled, required, autofocus }: Props = $props();
   const id = $props.id();
 </script>
 
@@ -28,9 +29,17 @@
 >
   <legend id="{id}-legend">{legend}</legend>
   <div class="options">
-    {#each RESPONSE_STATUS as status (status)}
+    {#each RESPONSE_STATUS as status, index (status)}
       <label>
-        <input type="radio" {name} value={status} {required} bind:group={value} />
+        <!-- svelte-ignore a11y_autofocus -->
+        <input
+          type="radio"
+          {name}
+          value={status}
+          {required}
+          autofocus={autofocus && index === 0}
+          bind:group={value}
+        />
         <span class="face">{RESPONSE_LABELS[status]()}</span>
       </label>
     {/each}
@@ -75,6 +84,8 @@
     margin: 0;
     opacity: 0;
     cursor: pointer;
+    /* When the browser scrolls to the choice, the error below it is visible too. */
+    scroll-margin-block: calc(2 * var(--space-12));
   }
 
   .face {

@@ -106,7 +106,13 @@ test('gives back at most twice the maximum', () => {
   expect(values.title).toBe('🎉'.repeat(240));
   expect(values.hostName).toBe('🎉'.repeat(160));
   expect([...values.startDate]).toHaveLength(64);
-  expect(values.maxCompanions).toBeNull();
+  expect([...values.maxCompanions]).toHaveLength(20);
+});
+
+test('gives back a number as it was entered', () => {
+  for (const max_companions of ['1.5', '-1', '1000', 'two', '']) {
+    expect(read({ max_companions, title: '' }).values.maxCompanions).toBe(max_companions);
+  }
 });
 
 test('the list of time zones contains every name that was chosen', () => {

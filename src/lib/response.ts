@@ -22,15 +22,21 @@ export interface ResponseValues {
   /** Whether the person who responds is a child. */
   age?: 'adult' | 'child';
   status?: ResponseStatus;
-  /** Null when the field did not contain a whole number. */
-  companionAdults: number | null;
-  companionChildren: number | null;
+  /** As entered, also when it is not a whole number. */
+  companionAdults: string;
+  companionChildren: string;
   note: string;
 }
 /** The fields that need a correction. */
 export type ResponseProblems = Partial<
   Record<'name' | 'age' | 'status' | 'companions' | 'note', true>
 >;
+
+/** Reads a whole number. Null for everything else, and 0 for an empty text. */
+export function parseCount(text: string): number | null {
+  if (!text) return 0;
+  return /^\d{1,3}$/.test(text) ? Number(text) : null;
+}
 
 /** A number of persons. */
 export interface People {

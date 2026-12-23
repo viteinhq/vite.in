@@ -26,9 +26,9 @@ export function readLine(form: FormData, name: string): string {
   return typeof value === 'string' ? value.replace(/\p{Cc}/gu, '').trim() : '';
 }
 
-/** Reads a whole number. Null for everything else, and 0 for a field that is empty or missing. */
-export function readCount(form: FormData, name: string): number | null {
-  const value = readLine(form, name);
-  if (!value) return 0;
-  return /^\d{1,3}$/.test(value) ? Number(value) : null;
-}
+/** The longest text that a number field gives back. */
+const MAX_NUMBER = 20;
+
+/** Reads what a number field contains. `parseCount` turns it into a number. */
+export const readNumberText = (form: FormData, name: string): string =>
+  cut(readLine(form, name), MAX_NUMBER);

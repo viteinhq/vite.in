@@ -1,8 +1,8 @@
 import { MAX_LOCATION, MAX_TITLE, type EventProblems, type EventValues } from '#lib/event.ts';
 import { isTimeZone, toInstant } from '#lib/event-time.ts';
-import { MAX_COMPANIONS, MAX_NAME } from '#lib/response.ts';
+import { MAX_COMPANIONS, MAX_NAME, parseCount } from '#lib/response.ts';
 import type { NewEvent } from './db/events.ts';
-import { characters, cut, isReadable, readCount, readLine } from './form-text.ts';
+import { characters, cut, isReadable, readLine, readNumberText } from './form-text.ts';
 
 const MAX_YEARS_AHEAD = 2;
 /** The database measures the same: 30 times 24 hours. */
@@ -37,10 +37,11 @@ export function readEvent(form: FormData, now: Date): Result {
     endTime: short('end_time'),
     timeZone: short('time_zone'),
     location: short('location', 2 * MAX_LOCATION),
-    maxCompanions: readCount(form, 'max_companions')
+    maxCompanions: readNumberText(form, 'max_companions')
   };
   const { title, hostName, startDate, startTime, endDate, endTime } = values;
-  const { timeZone, location, maxCompanions } = values;
+  const { timeZone, location } = values;
+  const maxCompanions = parseCount(values.maxCompanions);
 
   const problems: EventProblems = {};
   if (!isReadable(title, MAX_TITLE)) problems.title = true;

@@ -2,12 +2,13 @@ import {
   MAX_COMPANIONS,
   MAX_NAME,
   MAX_NOTE,
+  parseCount,
   RESPONSE_STATUS,
   type ResponseProblems,
   type ResponseValues
 } from '#lib/response.ts';
 import type { ResponseInput } from './db/responses.ts';
-import { characters, cut, isReadable, readCount, readLine, readLines } from './form-text.ts';
+import { characters, cut, isReadable, readLine, readLines, readNumberText } from './form-text.ts';
 
 interface Result {
   /** Missing when there are problems. */
@@ -27,14 +28,16 @@ export function readResponse(form: FormData): Result {
     name: readLine(form, 'name'),
     age: age === 'adult' || age === 'child' ? age : undefined,
     status: RESPONSE_STATUS.find((status) => status === form.get('status')),
-    companionAdults: readCount(form, 'companion_adults'),
-    companionChildren: readCount(form, 'companion_children'),
+    companionAdults: readNumberText(form, 'companion_adults'),
+    companionChildren: readNumberText(form, 'companion_children'),
     note: readLines(form, 'note')
   };
   const { name, status, note } = values;
   // Nobody comes with a guest who does not come.
   const [adults, children] =
-    status === 'no' ? [0, 0] : [values.companionAdults, values.companionChildren];
+    status === 'no'
+      ? [0, 0]
+      : [parseCount(values.companionAdults), parseCount(values.companionChildren)];
 
   const problems: ResponseProblems = {};
   if (!isReadable(name, MAX_NAME)) problems.name = true;
