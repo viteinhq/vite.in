@@ -11,6 +11,22 @@ const databaseError = () =>
     where: 'Ada'
   });
 
+/** Errors whose fields cannot be read or turned into text. */
+const unreadable = () => {
+  const refuse = () => {
+    throw new Error('Ada');
+  };
+  return [
+    Object.defineProperty(new Error('Ada'), 'code', { get: refuse }),
+    Object.defineProperty(new Error('Ada'), 'cause', { get: refuse }),
+    Object.assign(new Error('Ada'), { code: Object.create(null) as unknown }),
+    Object.assign(new Error('a\n    at Ada (secret)'), { message: /Error/ }),
+    Object.assign(new Error('a\n    at Ada (secret)'), { message: { toString: () => 'Error' } }),
+    new Proxy(new Error('Ada'), { get: refuse }),
+    new Proxy(new Error('Ada'), { getPrototypeOf: refuse })
+  ];
+};
+
 test.each([
   ['directly', databaseError()],
   ['from Drizzle', new DrizzleQueryError('insert Ada', ['Ada', 'secret'], databaseError())],
@@ -48,13 +64,25 @@ test('survives errors that refer to themselves', () => {
   expect(describeError(error)).toMatch(/^Error\n/);
 });
 
+test('ends even if every cause has another cause', () => {
+  class Endless extends Error {
+    override get cause() {
+      return new Endless('Ada');
+    }
+  }
+  const text = describeError(new Endless('Ada'));
+  expect(text).toMatch(/^Endless\n/);
+  expect(text).not.toContain('Ada');
+});
+
 // SvelteKit logs the original error when the description fails.
 test.each([
   'Ada',
   null,
   undefined,
   { detail: 'Ada' },
-  Object.assign(new Error('Ada'), { stack: 1 })
+  Object.assign(new Error('Ada'), { stack: 1 }),
+  ...unreadable()
 ])('never fails and never shows the value (%#)', (error) => {
   expect(describeError(error)).toMatch(/^(Error|Unknown error)$/);
 });

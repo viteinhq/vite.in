@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client } from 'pg';
+import { safeDetails } from '../log.ts';
 
 /** Any fixed number works, as long as every version of the app uses the same one. */
 export const MIGRATION_LOCK = 8_483_463;
@@ -8,23 +9,18 @@ export const MIGRATION_LOCK = 8_483_463;
 /** Relative to the folder the app is started from. */
 const MIGRATIONS_FOLDER = 'drizzle';
 
-/** Names the parts of an error that never contain guest data. Empty if there are none. */
-export function safeDetails(error: unknown): string {
-  const { code, table, constraint } = Object(error) as Record<string, unknown>;
-  return Object.entries({ code, table, constraint })
-    .filter(([, value]) => value)
-    .map(([key, value]) => `${key} ${String(value)}`)
-    .join(', ');
-}
-
 /**
  * Describes a database error without its message, query, parameters or details.
- * Those can contain guest data. Codes and names of tables and constraints cannot.
+ * Those can contain guest data. Codes and names of tables and constraints cannot. Never throws.
  */
 export function describeDatabaseError(error: unknown): string {
-  // Drizzle wraps the error of the driver.
-  const source = error instanceof Error && error.cause ? error.cause : error;
-  return safeDetails(source) || 'unknown error';
+  try {
+    // Drizzle wraps the error of the driver.
+    const source = error instanceof Error && error.cause ? error.cause : error;
+    return safeDetails(source) || 'unknown error';
+  } catch {
+    return 'unknown error';
+  }
 }
 
 /**
@@ -44,6 +40,7 @@ export async function migrateDatabase(databaseUrl: string): Promise<void> {
     // eslint-disable-next-line preserve-caught-error
     throw new Error(`The database could not be migrated (${describeDatabaseError(error)})`);
   } finally {
-    await client?.end();
+    // An error here would replace the one above, which is safe to log.
+    await client?.end().catch(() => {});
   }
 }
