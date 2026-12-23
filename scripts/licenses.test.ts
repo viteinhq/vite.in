@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { isAllowedLicense } from './licenses.ts';
+import { isAllowedDependency, isAllowedLicense } from './licenses.ts';
 
 test.each([
   'MIT',
@@ -42,3 +42,23 @@ test.each([
 ])('rejects "%s"', (license) => {
   expect(isAllowedLicense(license)).toBe(false);
 });
+
+test.each([
+  '@fontsource-variable/archivo',
+  '@fontsource-variable/bodoni-moda',
+  '@fontsource-variable/bricolage-grotesque',
+  '@fontsource-variable/instrument-sans'
+])('allows the font license for %s', (name) => {
+  expect(isAllowedDependency(name, 'OFL-1.1')).toBe(true);
+  expect(isAllowedDependency(name, 'MIT')).toBe(true);
+  expect(isAllowedDependency(name, 'OFL-1.0')).toBe(false);
+  expect(isAllowedDependency(name, 'OFL-1.1 AND BUSL-1.1')).toBe(false);
+});
+
+test.each(['@fontsource-variable/inter', '@fontsource/archivo', 'archivo', 'svelte'])(
+  'rejects the font license for %s',
+  (name) => {
+    expect(isAllowedDependency(name, 'OFL-1.1')).toBe(false);
+    expect(isAllowedDependency(name, 'MIT')).toBe(true);
+  }
+);

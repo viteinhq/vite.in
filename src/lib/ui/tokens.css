@@ -1,0 +1,364 @@
+/* Single source for all design values. See docs/specs/0.5-gestaltungssystem.md */
+
+:root {
+  color-scheme: light dark;
+
+  /* Type */
+  --font-ui: 'Archivo Variable', Archivo, Helvetica, Arial, sans-serif;
+  --font-body: var(--font-ui);
+  --font-display: var(--font-ui);
+  --text-xs: 0.8125rem; /* 13 */
+  --text-sm: 0.9375rem; /* 15 */
+  --text-md: 1.0625rem; /* 17 */
+  --text-lg: 1.25rem; /* 20 */
+  --text-xl: 1.625rem; /* 26 */
+  --text-2xl: 2.75rem; /* 44 */
+  --text-figure: 5.5rem; /* 88 */
+  --text-status: clamp(var(--text-figure), 45cqi, 3 * var(--text-figure)); /* 404 */
+  --text-title: clamp(var(--text-2xl), 15cqi, var(--text-figure)); /* needs a size container */
+  --text-title-long: clamp(var(--text-xl), 9cqi, var(--text-2xl));
+  --leading-tight: 0.95;
+  --leading-heading: 1.2;
+  --leading-body: 1.45;
+  --leading-title-long: 1.05;
+  --leading-none: 1;
+  --leading-status: 0.8; /* digits only, nothing below the line */
+  --weight-body: 500;
+  --weight-strong: 700;
+  --weight-heading: 800;
+  --weight-display: 900;
+  --width-display: 78%;
+  --style-display: normal;
+  --tracking-display: -0.03em;
+
+  /* Space, based on 4 px */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --measure: 40rem; /* widest column of text */
+  --gutter: min(var(--space-5), 6vw); /* distance to the edge, limited when text is enlarged */
+
+  /* Shape */
+  --radius: 0px;
+  --radius-field: 0px;
+  --border: 1px;
+  --border-strong: 2px;
+  --rule: 4px;
+  --target: 2.75rem; /* 44, smallest touch target */
+  --control: 3.25rem; /* 52, buttons and fields */
+  --counter: 3.25rem; /* between the buttons for less and more */
+  --counter-native: 4.5rem; /* with the arrows of the browser */
+  --underline-offset: 0.2em;
+  --underline-offset-switch: 0.3em;
+
+  /* Narrowest columns, before they move below each other */
+  --column-reply: 5.75rem;
+  --column-number: 8rem;
+  --column-fact: 9rem;
+  --column-field: 9.5rem;
+  --column-row: 10rem;
+
+  /* Marks, they grow with the text beside them */
+  --mark: 1.45em;
+  --spinner: 1em;
+  --arrow: 0.6em;
+  --tick-width: 0.3em;
+  --tick-height: 0.6em;
+  --tick-top: 0.45em;
+  --tick-end: 0.75em;
+
+  --focus-width: 3px;
+  --focus-offset: 3px;
+
+  /* Motion */
+  --duration: 140ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Surface, light */
+  --color-bg: #ffffff;
+  --color-text: #111111;
+  --color-text-muted: #555555;
+  --color-line: #cfcfcf;
+  --color-field-border: #767676;
+  --color-field-bg: var(--color-bg);
+  --color-field-text: var(--color-text);
+  --color-field-muted: var(--color-text-muted);
+  --color-brand: #ffd60a;
+  --color-on-brand: #111111;
+  --color-action: #1230c4;
+  --color-action-hover: #0b1d7a;
+  --color-on-action: #ffffff;
+  --color-selected: var(--color-action);
+  --color-on-selected: var(--color-on-action);
+  --color-danger: #b3261e;
+  --color-on-danger: #ffffff;
+  --color-success: #17663a;
+  --color-focus: #1230c4;
+  --color-focus-on-brand: #1230c4; /* both modes, the brand yellow never changes */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #111111;
+    --color-text: #ffffff;
+    --color-text-muted: #c9c9c9;
+    --color-line: #5a5a5a;
+    --color-field-border: #8c8c8c;
+    --color-action: #a9b8ff;
+    --color-action-hover: #cdd6ff;
+    --color-on-action: #111111;
+    --color-danger: #ff9a92;
+    --color-on-danger: #111111;
+    --color-success: #7bd6a0;
+    --color-focus: #ffd60a;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+  }
+}
+
+/* Invitation themes: same names, own values, independent of dark mode. */
+
+[data-theme='plakat'] {
+  color-scheme: light;
+  --invite-font-display: var(--font-ui);
+  --invite-font-body: var(--font-ui);
+  --invite-bg: #ffd60a;
+  --invite-text: #111111;
+  --invite-form-bg: #111111;
+  --invite-form-text: #ffffff;
+  --invite-form-muted: #c9c9c9;
+  --invite-field-bg: #ffffff;
+  --invite-field-text: #111111;
+  --invite-accent: #1230c4;
+  --invite-action: #ffd60a;
+  --invite-on-action: #111111;
+  --invite-selected: #ffd60a;
+  --invite-on-selected: #111111;
+  --invite-focus: #1230c4;
+  --invite-form-focus: #ffffff;
+  --invite-radius: 0px;
+  --invite-radius-field: 0px;
+  --invite-weight-display: 900;
+  --invite-width-display: 78%;
+  --invite-style-display: normal;
+  --invite-tracking-display: -0.03em;
+  --invite-action-hover: #ffe566;
+  --invite-field-muted: #555555;
+  --invite-danger: #ff9a92;
+  --invite-on-danger: #111111;
+  --invite-when: var(--invite-text);
+  --invite-ground: var(--invite-form-bg);
+  --invite-on-ground: var(--invite-form-text);
+  --invite-ground-focus: var(--invite-form-focus);
+  /* Layout */
+  --invite-align: start;
+  --invite-rule: var(--rule);
+  --invite-frame: 0px;
+  --invite-head-margin: 0px;
+  --invite-head-width: none;
+  --invite-form-margin: 0px;
+  --invite-form-width: none;
+}
+
+[data-theme='papiergarten'] {
+  color-scheme: light;
+  --invite-font-display: 'Bricolage Grotesque Variable', 'Trebuchet MS', sans-serif;
+  --invite-font-body: 'Bricolage Grotesque Variable', 'Trebuchet MS', sans-serif;
+  --invite-bg: #0b3b2e;
+  --invite-text: #ffffff;
+  --invite-form-bg: #fff4d6;
+  --invite-form-text: #0b3b2e;
+  --invite-form-muted: #3c5a4e;
+  --invite-field-bg: #ffffff;
+  --invite-field-text: #0b3b2e;
+  --invite-accent: #ffe9a8;
+  --invite-action: #c2185b;
+  --invite-on-action: #ffffff;
+  --invite-selected: #0b3b2e;
+  --invite-on-selected: #ffffff;
+  --invite-focus: #ffe9a8;
+  --invite-form-focus: #c2185b;
+  --invite-radius: 28px;
+  --invite-radius-field: 14px;
+  --invite-weight-display: 800;
+  --invite-width-display: 100%;
+  --invite-style-display: normal;
+  --invite-tracking-display: -0.03em;
+  --invite-action-hover: #9c1249;
+  --invite-field-muted: #3c5a4e;
+  --invite-danger: #b3261e;
+  --invite-on-danger: #ffffff;
+  --invite-when: var(--invite-accent);
+  --invite-ground: var(--invite-bg);
+  --invite-on-ground: var(--invite-text);
+  --invite-ground-focus: var(--invite-focus);
+  /* Layout */
+  --invite-align: start;
+  --invite-rule: 0px;
+  --invite-frame: 0px;
+  --invite-head-margin: 0px;
+  --invite-head-width: var(--measure);
+  --invite-form-margin: var(--space-2);
+  --invite-form-width: var(--measure);
+}
+
+[data-theme='briefkarte'] {
+  color-scheme: light;
+  --invite-font-display: 'Bodoni Moda Variable', Didot, serif;
+  --invite-font-body: 'Instrument Sans Variable', Helvetica, Arial, sans-serif;
+  --invite-bg: #fbfcfe;
+  --invite-text: #1b2a4a;
+  --invite-form-bg: #c9d6e6;
+  --invite-form-text: #1b2a4a;
+  --invite-form-muted: #34425f;
+  --invite-field-bg: #fbfcfe;
+  --invite-field-text: #1b2a4a;
+  --invite-accent: #8a1f3d;
+  --invite-action: #8a1f3d;
+  --invite-on-action: #ffffff;
+  --invite-selected: #1b2a4a;
+  --invite-on-selected: #ffffff;
+  --invite-focus: #8a1f3d;
+  --invite-form-focus: #8a1f3d;
+  --invite-radius: 0px;
+  --invite-radius-field: 0px;
+  --invite-weight-display: 500;
+  --invite-width-display: 100%;
+  --invite-style-display: italic;
+  --invite-tracking-display: -0.01em;
+  --invite-action-hover: #6b162e;
+  --invite-field-muted: #34425f;
+  --invite-danger: #8f1d17;
+  --invite-on-danger: #ffffff;
+  --invite-when: var(--invite-text);
+  --invite-ground: var(--invite-form-bg);
+  --invite-on-ground: var(--invite-form-text);
+  --invite-ground-focus: var(--invite-form-focus);
+  /* Layout */
+  --invite-align: center;
+  --invite-rule: var(--border);
+  --invite-frame: var(--border);
+  --invite-head-margin: var(--space-4);
+  --invite-head-width: var(--measure);
+  --invite-form-margin: 0px;
+  --invite-form-width: var(--measure);
+}
+
+/*
+ * Surfaces. Components only know the names of the first layer, such as `--color-text`.
+ * A surface sets every colour of that layer, so that a component fits wherever it stands
+ * and dark mode never reaches an invitation.
+ */
+
+[data-surface='brand'] {
+  --color-bg: var(--color-brand);
+  --color-text: var(--color-on-brand);
+  --color-text-muted: var(--color-on-brand);
+  --color-line: var(--color-on-brand);
+  --color-field-border: var(--color-on-brand);
+  --color-field-bg: var(--color-brand);
+  --color-field-text: var(--color-on-brand);
+  --color-field-muted: var(--color-on-brand);
+  --color-action: var(--color-on-brand);
+  --color-action-hover: var(--color-on-brand);
+  --color-on-action: var(--color-brand);
+  --color-selected: var(--color-on-brand);
+  --color-on-selected: var(--color-brand);
+  --color-danger: var(--color-on-brand);
+  --color-on-danger: var(--color-brand);
+  --color-success: var(--color-on-brand);
+  --color-focus: var(--color-focus-on-brand);
+}
+
+[data-surface='invite'] {
+  --color-bg: var(--invite-bg);
+  --color-text: var(--invite-text);
+  --color-text-muted: var(--invite-text);
+  --color-line: color-mix(in srgb, var(--invite-text) 40%, transparent);
+  --color-field-border: var(--invite-text);
+  --color-field-bg: var(--invite-bg);
+  --color-field-text: var(--invite-text);
+  --color-field-muted: var(--invite-text);
+  --color-action: var(--invite-text);
+  --color-action-hover: var(--invite-text);
+  --color-on-action: var(--invite-bg);
+  --color-selected: var(--invite-text);
+  --color-on-selected: var(--invite-bg);
+  --color-danger: var(--invite-text);
+  --color-on-danger: var(--invite-bg);
+  --color-success: var(--invite-text);
+  --color-focus: var(--invite-focus);
+  --font-body: var(--invite-font-body);
+  --font-display: var(--invite-font-display);
+  --weight-display: var(--invite-weight-display);
+  --width-display: var(--invite-width-display);
+  --style-display: var(--invite-style-display);
+  --tracking-display: var(--invite-tracking-display);
+  --radius: var(--invite-radius);
+  --radius-field: var(--invite-radius-field);
+}
+
+[data-surface='invite-form'] {
+  --color-bg: var(--invite-form-bg);
+  --color-text: var(--invite-form-text);
+  --color-text-muted: var(--invite-form-muted);
+  --color-line: color-mix(in srgb, var(--invite-form-text) 40%, transparent);
+  --color-field-border: var(--invite-form-text);
+  --color-field-bg: var(--invite-field-bg);
+  --color-field-text: var(--invite-field-text);
+  --color-field-muted: var(--invite-field-muted);
+  --color-action: var(--invite-action);
+  --color-action-hover: var(--invite-action-hover);
+  --color-on-action: var(--invite-on-action);
+  --color-selected: var(--invite-selected);
+  --color-on-selected: var(--invite-on-selected);
+  --color-danger: var(--invite-danger);
+  --color-on-danger: var(--invite-on-danger);
+  --color-success: var(--invite-form-text);
+  --color-focus: var(--invite-form-focus);
+  --font-body: var(--invite-font-body);
+  --font-display: var(--invite-font-display);
+  --weight-display: var(--invite-weight-display);
+  --width-display: var(--invite-width-display);
+  --style-display: var(--invite-style-display);
+  --tracking-display: var(--invite-tracking-display);
+  --radius: var(--invite-radius);
+  --radius-field: var(--invite-radius-field);
+}
+
+[data-surface='invite-ground'] {
+  --color-bg: var(--invite-ground);
+  --color-text: var(--invite-on-ground);
+  --color-text-muted: var(--invite-on-ground);
+  --color-line: color-mix(in srgb, var(--invite-on-ground) 40%, transparent);
+  --color-field-border: var(--invite-on-ground);
+  --color-field-bg: var(--invite-ground);
+  --color-field-text: var(--invite-on-ground);
+  --color-field-muted: var(--invite-on-ground);
+  --color-action: var(--invite-on-ground);
+  --color-action-hover: var(--invite-on-ground);
+  --color-on-action: var(--invite-ground);
+  --color-selected: var(--invite-on-ground);
+  --color-on-selected: var(--invite-ground);
+  --color-danger: var(--invite-on-ground);
+  --color-on-danger: var(--invite-ground);
+  --color-success: var(--invite-on-ground);
+  --color-focus: var(--invite-ground-focus);
+  --font-body: var(--invite-font-body);
+  --font-display: var(--invite-font-display);
+  --weight-display: var(--invite-weight-display);
+  --width-display: var(--invite-width-display);
+  --style-display: var(--invite-style-display);
+  --tracking-display: var(--invite-tracking-display);
+  --radius: var(--invite-radius);
+  --radius-field: var(--invite-radius-field);
+}

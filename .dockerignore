@@ -11,3 +11,5 @@
 !project.inlang/settings.json
 !src
 **/*.test.ts
+# The sample page of the design system. Without its files, the build knows no such address.
+src/routes/dev

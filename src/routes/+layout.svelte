@@ -1,4 +1,11 @@
 <script lang="ts">
+  import '@fontsource-variable/archivo/wdth.css';
+  import '@fontsource-variable/bodoni-moda/opsz-italic.css';
+  import '@fontsource-variable/bricolage-grotesque';
+  import '@fontsource-variable/instrument-sans';
+  import '#lib/ui/tokens.css';
+  import '#lib/ui/base.css';
+  import { page } from '$app/state';
   import LanguageSwitch from '#lib/ui/LanguageSwitch.svelte';
   import type { LayoutProps } from './$types';
 
@@ -8,10 +15,34 @@
   $effect(() => {
     document.documentElement.lang = data.locale;
   });
+
+  // Around an invitation, nothing may use the font of the app: the browser would load it.
+  const theme = $derived(page.data.theme);
 </script>
 
-{@render children()}
+<div class="app" data-theme={theme} data-surface={theme && 'invite-ground'}>
+  <div class="content">{@render children()}</div>
 
-<footer>
-  <LanguageSwitch />
-</footer>
+  <footer>
+    <LanguageSwitch />
+  </footer>
+</div>
+
+<style>
+  .app {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100svh;
+  }
+
+  .content {
+    flex: 1;
+  }
+
+  footer {
+    inline-size: 100%;
+    max-inline-size: calc(var(--measure) + 2 * var(--gutter));
+    margin-inline: auto;
+    padding: var(--space-4) calc(var(--gutter) - var(--space-3));
+  }
+</style>
