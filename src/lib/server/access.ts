@@ -1,8 +1,8 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
+import { readCookie, writeCookie } from './access-cookie.ts';
 import { getDatabase } from './db/client.ts';
 import { findHostedEvent, findHostLink } from './db/host-links.ts';
 import { findOwnResponse, findResponseLink } from './db/responses.ts';
-import { isToken } from './token.ts';
 
 // A secret link leaves its token in a cookie. Every request checks the token in the database again.
 
@@ -25,9 +25,10 @@ export function rememberToken(
   { publicId, deleteAfter }: Target
 ): void {
   const seconds = Math.floor((deleteAfter.getTime() - Date.now()) / 1000);
-  cookies.set(COOKIES[role], token, {
+  const maxAge = Math.min(seconds, MAX_AGE);
+  cookies.set(COOKIES[role], writeCookie(token, maxAge), {
     path: `/e/${publicId}`,
-    maxAge: Math.min(seconds, MAX_AGE),
+    maxAge,
     httpOnly: true,
     sameSite: 'lax',
     // Browsers ignore such a cookie when the page itself comes without https.
@@ -35,26 +36,24 @@ export function rememberToken(
   });
 }
 
-function readToken({ cookies }: RequestEvent, role: Role): string | undefined {
-  const token = cookies.get(COOKIES[role]);
-  return isToken(token) ? token : undefined;
-}
+const read = ({ cookies }: RequestEvent, role: Role) => readCookie(cookies.get(COOKIES[role]));
 
 /** Returns the event if the visitor may manage it. Otherwise the request ends with status 404. */
 export async function requireHost(event: RequestEvent, publicId: string) {
-  const token = readToken(event, 'host');
-  const hosted = token && (await findHostedEvent(getDatabase(), publicId, token));
+  const cookie = read(event, 'host');
+  const hosted = cookie && (await findHostedEvent(getDatabase(), publicId, cookie.token));
   if (!hosted) error(404);
-  rememberToken(event, 'host', token, hosted);
+  if (cookie.isDue) rememberToken(event, 'host', cookie.token, hosted);
   return hosted;
 }
 
 /** Returns the response of the visitor. Otherwise the request ends with status 404. */
 export async function requireResponse(event: RequestEvent, publicId: string) {
-  const token = readToken(event, 'guest');
-  const response = token && (await findOwnResponse(getDatabase(), publicId, token));
+  const cookie = read(event, 'guest');
+  const response = cookie && (await findOwnResponse(getDatabase(), publicId, cookie.token));
   if (!response) error(404);
-  rememberToken(event, 'guest', token, { publicId, deleteAfter: response.deleteAfter });
+  const { token, isDue } = cookie;
+  if (isDue) rememberToken(event, 'guest', token, { publicId, deleteAfter: response.deleteAfter });
   return { token, response };
 }
 
@@ -62,8 +61,9 @@ export async function requireResponse(event: RequestEvent, publicId: string) {
 export async function renewAccess(event: RequestEvent, publicId: string): Promise<void> {
   const find = { host: findHostLink, guest: findResponseLink };
   for (const role of ['host', 'guest'] as const) {
-    const token = readToken(event, role);
-    const target = token && (await find[role](getDatabase(), token));
-    if (target && target.publicId === publicId) rememberToken(event, role, token, target);
+    const cookie = read(event, role);
+    if (!cookie?.isDue) continue;
+    const target = await find[role](getDatabase(), cookie.token);
+    if (target?.publicId === publicId) rememberToken(event, role, cookie.token, target);
   }
 }
