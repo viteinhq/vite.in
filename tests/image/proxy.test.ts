@@ -27,7 +27,7 @@ let httpsPort: number;
 let pool: Pool;
 
 /** Sends a request through the proxy the way a browser does. */
-function visit(address: string, form?: Record<string, string>) {
+function visit(address: string, form?: Record<string, string>, referer?: string) {
   return new Promise<{ status?: number; location?: string; body: string }>((resolve, reject) => {
     const outgoing = https.request(
       {
@@ -35,6 +35,7 @@ function visit(address: string, form?: Record<string, string>) {
         ...{ path: address, method: form ? 'POST' : 'GET', agent: false },
         headers: {
           host: HOST,
+          ...(referer && { referer }),
           ...(form && {
             origin: `https://${HOST}`,
             accept: 'text/html',
@@ -157,12 +158,27 @@ test('the proxy of the guide keeps secret links out of its log', async () => {
       `/%48/${host}`,
       `/h%2F${host}`,
       `/h%2f${host}`
-    ]
+    ],
+    // Other characters that separate the parts of an address.
+    ...[`/\\h\\${host}`, `/h\\${host}`, `/h%5C${host}`, `/%5ch%5c${host}`, `/%2Fr%2F${guest}`],
+    // Links inside of another address.
+    ...[
+      `/?next=/h/${host}`,
+      `/?next=%2Fh%2F${host}`,
+      `/locale?a=b&next=https%3A%2F%2F${HOST}%2Fr%2F${guest}`,
+      `/?next=%5C%68%5C${host}`
+    ],
+    // Encoded more than once.
+    ...[`/%2568/${host}`, `/h%252F${host}`, `/?next=%25252Fr%25252F${guest}`]
   ];
   for (const address of spellings) await visit(address);
+  // The app keeps browsers from sending this, other programs may do so.
+  const referers = links.map((link) => `https://${HOST}${link}`);
+  for (const referer of referers) await visit('/e/referer', undefined, referer);
   // The proxy logs in another place when the app does not answer.
   await docker(['stop', '--timeout', '35', app]);
   for (const address of spellings) expect((await visit(address)).status).toBe(502);
+  for (const referer of referers) await visit('/e/referer', undefined, referer);
   await visit('/e/visible');
   await waitFor('the log is complete', async () =>
     (await docker(['logs', proxy])).includes('visible')
@@ -177,6 +193,9 @@ test('the proxy of the guide keeps secret links out of its log', async () => {
   expect(has('http.log.access', '"uri":"/h/-"', '"status":303')).toBe(true);
   expect(has('http.log.access', '"uri":"/r/-"', '"status":303')).toBe(true);
   expect(has('http.log.error', '"uri":"/h/-"')).toBe(true);
+  expect(has('http.log.access', '"uri":"/?next=/h/-"')).toBe(true);
+  expect(has('http.log.access', '"uri":"/e/referer"', '"status":404')).toBe(true);
+  expect(has('http.log.error', '"uri":"/e/referer"')).toBe(true);
   expect(has('http.log.access', `"Location":["https://${HOST}/h/-"]`, '"status":303')).toBe(true);
   expect(has('http.log.access', `"Location":["https://${HOST}/r/-"]`, '"status":308')).toBe(true);
   expect(has('http.log.access', `"Location":["${page}/host"]`)).toBe(true);
