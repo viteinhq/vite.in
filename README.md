@@ -4,6 +4,21 @@ Invitations without accounts. Self-hostable, no tracking, guest data deletes its
 
 **Status:** under development, not ready for use.
 
+## Development
+
+Requires Node 24, pnpm and, for the full check, a running Docker.
+
+```sh
+pnpm install
+pnpm dev          # start the app locally
+pnpm check:quick  # format, lint, types, unit tests
+pnpm check        # everything, including build, licenses, database and browser tests
+```
+
+The first `pnpm check` downloads a browser and a Postgres image.
+
+## Documentation
+
 - Produkt: [docs/product.md](docs/product.md)
 - Arbeitsablauf: [docs/ablauf.md](docs/ablauf.md)
 - Spezifikationen: [docs/specs/](docs/specs/0.0-etappe-0.md)

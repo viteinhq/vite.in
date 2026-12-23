@@ -1,0 +1,11 @@
+# A single app, not a monorepo. pnpm 9 needs this entry to read the file
+# before it switches to the version pinned in package.json.
+packages:
+  - '.'
+
+# Install scripts stay off. These packages work without them:
+# the native parts of ssh2 are optional, protobufjs only prints a version hint.
+allowBuilds:
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
