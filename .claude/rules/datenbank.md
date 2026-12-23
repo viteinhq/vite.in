@@ -6,6 +6,6 @@ paths:
 ---
 - Verbindlich ist `docs/specs/0.3-datenbank.md`, solange keine neuere Spezifikation etwas ändert.
 - Eingecheckte Migrationen nie bearbeiten. Schema ändern und eine neue Migration erzeugen. Einzige Ausnahme ist das Neuerzeugen einer Migration, die noch nicht auf `main` ist, nach `docs/specs/1.0-etappe-1.md`.
-- Jede neue Tabelle mit Gäste- oder Eventdaten muss mit dem Event gelöscht werden. Dazu gehört ein Test.
+- Jede neue Tabelle mit Gäste- oder Eventdaten muss mit dem Event gelöscht werden. Dazu gehört ein Test. Einzige Ausnahme ist der Rest einer Meldung ohne Personendaten nach `docs/specs/3.2-melden-und-sperren.md`.
 - Datenbank-Tests laufen gegen echtes Postgres, nie gegen einen Ersatz.
 - Fehler von Drizzle nie ungefiltert loggen. Gästedaten stehen in Meldung, Parametern und `cause.detail`. Dafür gibt es `describeError` und `describeDatabaseError`.

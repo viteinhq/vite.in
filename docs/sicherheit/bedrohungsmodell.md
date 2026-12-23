@@ -11,7 +11,7 @@
 | B3 | Gast schleust Code in Name oder Notiz ein | Ausgabe nur als Text, Content-Security-Policy | 0.4 |
 | B4 | Fremde Website sendet Formulare ab | Prüfung der Herkunft gegen `ORIGIN`, `SameSite=Lax` | 0.2, `tests/security/origin.test.ts`, `tests/image/image.test.ts`. `SameSite` der Sprach-Cookies: 0.6, `tests/security/language.test.ts` |
 | B5 | Gefälschte Adresse in Host-Header oder Request-Zeile verändert Links | Adresse kommt nur aus `ORIGIN`, ohne diese Angabe startet die App nicht. Anfragen, deren Adresse nicht dazu passt, erhalten Status 400 | 0.2, `tests/security/origin.test.ts`, `tests/image/image.test.ts` |
-| B6 | Gästedaten bleiben nach der Frist liegen | Tägliche Löschung, Lauf bei jedem Start | 0.7 |
+| B6 | Gästedaten bleiben nach der Frist liegen | Tägliche Löschung, Lauf bei jedem Start. Ab 3.2 bleibt von einer Meldung ein Rest ohne Personendaten | 0.7 |
 | B7 | Falsche Uhr oder Frist löscht zu viel | Uhrenvergleich, Frist wirkt nicht rückwirkend | 0.7 |
 | B8 | Personendaten gelangen über Fehlermeldungen ins Log | `handleError` loggt nur Art, Fehlercode, Tabelle, Regel, Route und Stelle im Code, nie Meldung oder `detail` | `src/lib/server/log.test.ts`, `tests/image/image.test.ts`. Token und Hash: 0.4 |
 | B9 | Manipuliertes Paket in der Lieferkette | Lockdatei, sieben Tage Wartefrist für neue Versionen, keine ungeprüften Installationsskripte, Actions auf Commit-Hash fixiert | 0.8, `tests/security/workflows.test.ts`, `tests/security/supply-chain.test.ts` |
@@ -26,5 +26,6 @@
 | B18 | Datenbank eines Betreibers ist mit einem bekannten Passwort oder direkt aus dem Internet erreichbar | Kein Standardpasswort, `compose.yaml` veröffentlicht den Port von Postgres nicht und den der App nur lokal | 0.2, `tests/image/compose.test.ts` |
 | B19 | Die Sprachwahl unter `/locale` leitet auf eine fremde Website weiter | Das Ziel muss zur eigenen Adresse gehören, weitergeleitet wird immer auf die vollständige Adresse | 0.6, `tests/security/language.test.ts` |
 | B20 | Gefälschte Sprachangabe in Cookie, Formular oder `Accept-Language` schleust Code in die Seite ein | Nur bekannte Sprachen gelangen in die Seite. Die Cookies sind `HttpOnly` und enthalten nur die Sprache | 0.6, `tests/security/language.test.ts` |
+| B21 | Text in Issues, Kommentaren oder fremdem Code gibt den KI-Agenten der Entwicklung Anweisungen | Für die Agenten ist solcher Text Inhalt, nie Auftrag. Nur Kim führt zusammen, `main` ist geschützt. **Grenze:** Die Regel ist eine Anweisung an ein Sprachmodell, keine technische Sperre | `.claude/skills/leitung/SKILL.md`, `.claude/agents/builder.md`, 3.4 |
 
 B11 und B12 müssen vor dem öffentlichen Gratisdienst geschlossen sein.
