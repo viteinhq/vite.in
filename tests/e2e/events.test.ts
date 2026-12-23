@@ -183,8 +183,7 @@ test.describe('the time zone of a new event', () => {
         await expect(zone(page)).toHaveValue(expected);
         await page.goto('/');
         await page.goBack();
-        const shown = await zone(page).inputValue();
-        await stays(page, shown);
+        await stays(page, expected);
       }
     });
 
