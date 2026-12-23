@@ -2,8 +2,8 @@ import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { findBrokenLinks, findEnvVariables, isDocumented } from './docs.ts';
 
-/** Set by the build environment, not by the operator. */
-const NOT_A_SETTING = new Set(['CI']);
+/** Set by the build environment or for the tests, not by the operator. */
+const NOT_A_SETTING = new Set(['CI', 'E2E_PORT']);
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');

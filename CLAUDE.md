@@ -9,7 +9,7 @@ Einladungen ohne Konto, selbst hostbar. Produkt: @docs/product.md
 - Einzelne Testdatei: `pnpm vitest run pfad/zur/datei.test.ts`
 
 ## Arbeitsweise
-- Ablauf und Dokumentation: `docs/ablauf.md`. Immer auf einem Zweig arbeiten und einen Pull Request öffnen. Nie auf `main` pushen, nie selbst zusammenführen.
+- Ablauf und Dokumentation: `docs/ablauf.md`. Immer auf einem Zweig arbeiten. Den Pull Request öffnet die Leitung, Subagenten pushen nicht. Nie auf `main` pushen, nie selbst zusammenführen.
 - Bei neuen Eingaben, Rechten oder Schnittstellen `docs/sicherheit/bedrohungsmodell.md` und `tests/security/` ergänzen.
 - Vor jeder Aufgabe die passende Datei in `docs/specs/` lesen. Fehlt eine Angabe, nachfragen statt raten.
 - Nur den Umfang der Spezifikation bauen. Ideen darüber hinaus am Ende nennen, nicht umsetzen.
