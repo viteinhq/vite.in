@@ -13,10 +13,10 @@ const repo = useRepository();
 // Looks like a GitHub token. Computed, so that the scan of this repository does not find it here.
 const secret = `ghp_${createHash('sha256').update('not a real token').digest('hex').slice(0, 36)}`;
 
-function runHook() {
+function runHook(sha = repo.git('rev-parse', 'HEAD')) {
   return spawnSync('/bin/bash', [path.join(root, '.githooks/pre-push'), 'origin', 'url'], {
     cwd: repo.dir,
-    input: `refs/heads/x ${repo.git('rev-parse', 'HEAD')} refs/heads/x ${'0'.repeat(40)}\n`,
+    input: `refs/heads/x ${sha} refs/heads/x ${'0'.repeat(40)}\n`,
     env: isolatedEnv,
     encoding: 'utf8'
   });
@@ -46,24 +46,44 @@ beforeEach(() => {
   commitFile('nothing to see\n');
 });
 
-test.each([
-  ['pre-push hook', runHook],
+const scans: [string, () => ReturnType<typeof runHook>][] = [
+  ['pre-push hook', () => runHook()],
   ['workflow', runWorkflowStep]
-])('the %s finds a secret in a commit, even if a later one removes it', (_name, scan) => {
-  const clean = scan();
-  expect(clean.status, clean.stderr).toBe(0);
+];
 
-  commitFile(`${secret}\n`);
-  const added = scan();
-  expect(added.status).toBe(1);
-
-  rmSync(path.join(repo.dir, 'config.txt'));
-  repo.commitAll();
-  const removed = scan();
-  expect(removed.status).toBe(1);
-
-  for (const { stdout, stderr } of [added, removed]) {
-    expect(stdout + stderr).toContain('github-pat');
-    expect(stdout + stderr).not.toContain(secret);
+test.each(scans.flatMap(([name, scan]) => ['ui', 'diff'].map((key) => [name, key, scan] as const)))(
+  'the %s finds a secret although color.%s is always on',
+  (_name, key, scan) => {
+    repo.git('config', `color.${key}`, 'always');
+    commitFile(`${secret}\n`);
+    expect(scan().status).toBe(1);
   }
+);
+
+test('the pre-push hook stops when Git cannot read the commits', () => {
+  const { status, stderr } = runHook('a'.repeat(40));
+  expect(status).toBe(1);
+  expect(stderr).toContain('Git could not read the commits');
 });
+
+test.each(scans)(
+  'the %s finds a secret in a commit, even if a later one removes it',
+  (_name, scan) => {
+    const clean = scan();
+    expect(clean.status, clean.stderr).toBe(0);
+
+    commitFile(`${secret}\n`);
+    const added = scan();
+    expect(added.status).toBe(1);
+
+    rmSync(path.join(repo.dir, 'config.txt'));
+    repo.commitAll();
+    const removed = scan();
+    expect(removed.status).toBe(1);
+
+    for (const { stdout, stderr } of [added, removed]) {
+      expect(stdout + stderr).toContain('github-pat');
+      expect(stdout + stderr).not.toContain(secret);
+    }
+  }
+);

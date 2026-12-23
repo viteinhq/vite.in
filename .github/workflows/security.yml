@@ -26,10 +26,11 @@ jobs:
       - uses: ./.github/actions/install-gitleaks
       # HEAD covers every commit of the branch, not only its final state.
       # --remerge-diff also shows what was changed by hand inside a merge commit.
+      # gitleaks cannot read coloured output.
       - name: Search all commits
         run: |
           gitleaks git --redact --no-banner --verbose \
-            --log-opts="--remerge-diff HEAD" .
+            --log-opts="--no-color --remerge-diff HEAD" .
 
   dependencies:
     name: Dependencies

@@ -13,8 +13,17 @@ while read -r _local_ref local_sha _remote_ref _remote_sha; do
   # An all-zero hash means the branch is being deleted.
   [[ "$local_sha" =~ ^0+$ ]] && continue
   # --remerge-diff also shows what was changed by hand inside a merge commit.
+  # gitleaks cannot read coloured output, which personal Git settings may turn on.
+  commits="--no-color --remerge-diff $local_sha --not --remotes=$remote"
+  # When Git fails or warns, gitleaks skips the commits but still reports success. So ask Git first.
+  # shellcheck disable=SC2086 # The options are separate words, and a hash or remote has no spaces.
+  if ! problems=$(git log -p -U0 $commits 2>&1 >/dev/null </dev/null) || [ -n "$problems" ]; then
+    echo "Push stopped: Git could not read the commits, so secrets would go unnoticed." >&2
+    echo "$problems" >&2
+    exit 1
+  fi
   if ! gitleaks git --redact --no-banner --log-level warn --verbose \
-    --log-opts="--remerge-diff $local_sha --not --remotes=$remote" . </dev/null >&2; then
+    --log-opts="$commits" . </dev/null >&2; then
     echo "Push stopped: gitleaks failed or found a possible secret, see above." >&2
     echo "Remove it from the commits. If it was real, also revoke it." >&2
     exit 1

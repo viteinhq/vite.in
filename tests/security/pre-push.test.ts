@@ -11,6 +11,7 @@ let bin: string;
 
 beforeEach(() => {
   bin = mkdtempSync(path.join(tmpdir(), 'vitein-hook-'));
+  fakeGit(0);
 });
 
 afterEach(() => {
@@ -21,6 +22,12 @@ afterEach(() => {
 function fakeGitleaks(exitCode: number) {
   const script = `#!/bin/sh\necho "$@" >> "${bin}/calls"\nexit ${exitCode}\n`;
   writeFileSync(path.join(bin, 'gitleaks'), script, { mode: 0o755 });
+}
+
+/** Stands in for Git, which the hook asks for the commits before it starts gitleaks. */
+function fakeGit(exitCode: number, warning = '') {
+  const script = `#!/bin/sh\nprintf '%s' "${warning}" >&2\nexit ${exitCode}\n`;
+  writeFileSync(path.join(bin, 'git'), script, { mode: 0o755 });
 }
 
 function push(...hashes: string[]) {
@@ -43,6 +50,20 @@ test('stops the push when gitleaks is missing', () => {
 test('stops the push when gitleaks reports a finding', () => {
   fakeGitleaks(1);
   expect(push(local).status).toBe(1);
+});
+
+// gitleaks skips the commits in both cases, but still reports success.
+test.each([
+  ['fails', 128, 'fatal: unrecognized argument'],
+  ['fails silently', 128, ''],
+  ['only warns', 0, 'warning: something is wrong']
+])('stops the push when Git %s', (_, exitCode, message) => {
+  fakeGitleaks(0);
+  fakeGit(exitCode, message);
+  const { status, stderr } = push(local);
+  expect(status).toBe(1);
+  expect(stderr).toContain('Git could not read the commits');
+  expect(stderr).toContain(message);
 });
 
 test('scans every pushed branch with redacted output', () => {
