@@ -6,8 +6,9 @@ Spezifikation: `docs/specs/`
 Jeder Punkt der Spezifikation mit Befehl und Ausgabe oder Bildschirmfoto.
 
 ## Prüfung
-- [ ] In neuer Sitzung gegen die Spezifikation geprüft, Ergebnis unten
-- [ ] `/security-review` in neuer Sitzung ausgeführt, Ergebnis unten
+- [ ] Von einem unabhängigen Subagenten gegen die Spezifikation geprüft
+- [ ] Von einem unabhängigen Subagenten auf Sicherheit geprüft
+- [ ] Offene Befunde: 0 kritisch, 0 hoch, 0 mittel, 0 tief (nur die Anzahl, nie die Beschreibung)
 - [ ] Neue Eingabe, Berechtigung oder Schnittstelle? Bedrohungsmodell und Angriffstests ergänzt
 - [ ] Dokumentation gemäss `docs/ablauf.md` nachgeführt
 - [ ] Keine echten Personendaten oder Zugangsdaten in Code, Tests und Bildern
