@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HTMLSelectAttributes } from 'svelte/elements';
+  import { earlyValue } from './early-value.ts';
   import Field from './Field.svelte';
 
   interface Props extends Omit<HTMLSelectAttributes, 'id' | 'multiple'> {
@@ -9,15 +10,9 @@
     options: { value: string; label: string }[];
     value?: string;
   }
-  let {
-    label,
-    hint,
-    error,
-    options,
-    value = $bindable(options[0]?.value ?? ''),
-    ...rest
-  }: Props = $props();
+  let { label, hint, error, options, value = $bindable(), ...rest }: Props = $props();
   const id = $props.id();
+  value = earlyValue(id) ?? value;
 </script>
 
 <Field {id} {label} {hint} {error}>
@@ -49,8 +44,8 @@
     position: absolute;
     inset-block-start: 50%;
     inset-inline-end: var(--space-5);
-    inline-size: 0.6em;
-    block-size: 0.6em;
+    inline-size: var(--arrow);
+    block-size: var(--arrow);
     border: solid;
     border-width: 0 var(--border-strong) var(--border-strong) 0;
     translate: 0 -70%;
