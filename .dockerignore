@@ -7,5 +7,7 @@
 !tsconfig.json
 !vite.config.ts
 !drizzle
+!messages
+!project.inlang/settings.json
 !src
 **/*.test.ts

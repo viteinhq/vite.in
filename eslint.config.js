@@ -5,6 +5,7 @@ import svelte from 'eslint-plugin-svelte';
 import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
+import { noRawText } from './scripts/no-raw-text.ts';
 
 export default defineConfig(
   includeIgnoreFile(path.resolve(import.meta.dirname, '.gitignore')),
@@ -28,5 +29,10 @@ export default defineConfig(
     languageOptions: {
       parserOptions: { extraFileExtensions: ['.svelte'], parser: ts.parser }
     }
+  },
+  {
+    files: ['src/**/*.svelte'],
+    plugins: { local: { rules: { 'no-raw-text': noRawText } } },
+    rules: { 'local/no-raw-text': 'error' }
   }
 );

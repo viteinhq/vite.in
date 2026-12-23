@@ -24,7 +24,7 @@ test('the build contains no fixed origin', () => {
   expect(readFileSync(build, 'utf8')).toContain('export const origin = undefined;');
 });
 
-// The home page has no form, so an accepted origin ends in "405 Method Not Allowed".
+// The home page accepts no form, so an accepted origin ends in "405 Method Not Allowed".
 test('a form from the own origin gets past the origin check', async () => {
   expect((await submit(port, '/', {}, { origin: ORIGIN })).status).toBe(405);
 });

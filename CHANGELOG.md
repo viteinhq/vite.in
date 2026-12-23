@@ -12,3 +12,5 @@
 - The app needs `ORIGIN`, the public address of the instance. It checks all settings before it starts and explains what is wrong.
 - `GET /healthz` reports whether the database is reachable. The app survives a restart of Postgres.
 - A Docker image that runs on any domain, without root rights, and `compose.yaml` to start it together with Postgres.
+- The app speaks German and English. Every page has a language switch that works without JavaScript. Invitations appear in the language of the event first.
+- `pnpm check:quick` reports missing translations, visible text in the markup and the letter ß in German texts.

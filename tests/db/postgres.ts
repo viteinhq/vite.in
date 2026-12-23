@@ -5,6 +5,9 @@ import { afterAll, beforeAll } from 'vitest';
 /** The oldest and the newest major version that the Postgres project still maintains. */
 export const POSTGRES_VERSIONS = [15, 19];
 
+/** Leaves room for downloading the image, which a fresh CI runner has to do first. */
+const START_TIMEOUT_MS = 180_000;
+
 /** Starts one server for the surrounding describe block. */
 export function usePostgres(version: number) {
   let container: Awaited<ReturnType<PostgreSqlContainer['start']>> | undefined;
@@ -22,7 +25,7 @@ export function usePostgres(version: number) {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer(`postgres:${version}-alpine`).start();
-  });
+  }, START_TIMEOUT_MS);
 
   afterAll(async () => {
     await container?.stop();

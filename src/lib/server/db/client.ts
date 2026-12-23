@@ -1,3 +1,4 @@
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type QueryConfig } from 'pg';
 import { describeDatabaseError } from './migrate.ts';
 
@@ -18,6 +19,11 @@ export function openDatabase(databaseUrl: string): void {
   // The Node adapter sends this after SIGTERM, once every running request is answered.
   process.once('sveltekit:shutdown', () => void opened.end());
   pool = opened;
+}
+
+export function getDatabase(): NodePgDatabase {
+  if (!pool) throw new Error('The database is not open');
+  return drizzle({ client: pool });
 }
 
 // The time limit covers a Postgres that accepts connections but no longer answers.
