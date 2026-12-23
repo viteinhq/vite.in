@@ -4,6 +4,7 @@ import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { findInvitation } from '#lib/server/db/events.ts';
 import { createResponse } from '#lib/server/db/responses.ts';
+import { eventFacts } from '#lib/server/event-facts.ts';
 import { readResponse } from '#lib/server/response-form.ts';
 import { isToken, newToken } from '#lib/server/token.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -13,10 +14,14 @@ export const load: PageServerLoad = async (event) => {
   const publicId = event.params.public_id;
   const found = await findInvitation(getDatabase(), publicId);
   if (!found) error(404);
-  const { deleteAfter, ...invitation } = found;
+  const { hostName, maxCompanions, open, full, deleteAfter } = found;
   await renewAccess(event, { publicId, deleteAfter });
   return {
-    ...invitation,
+    facts: eventFacts(found, event.locals.locale),
+    hostName,
+    maxCompanions,
+    open,
+    full,
     // Part of the form, so that sending it twice does not create two responses.
     token: newToken()
   };
@@ -34,8 +39,11 @@ export const actions: Actions = {
 
     const response = await createResponse(getDatabase(), publicId, token, input);
     if (!response) error(404);
-    // The page explains it, because `open` is false now.
-    if (response === 'closed') return fail(409, { token, values, problems });
+    if (response === 'crowded') {
+      return fail(400, { token, values, problems: { ...problems, companions: true as const } });
+    }
+    // The page explains it, because `open` is false or `full` is true now.
+    if (response === 'closed' || response === 'full') return fail(409, { token, values, problems });
     // Without the token, so that the form gets a new one and belongs to a new response.
     if (response === 'different') return fail(409, { used: true, values, problems });
     rememberToken(event, 'guest', token, { publicId, deleteAfter: response.deleteAfter });

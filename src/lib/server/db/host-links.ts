@@ -1,8 +1,9 @@
-import { and, asc, eq, isNull, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { TransactionRollbackError } from 'drizzle-orm/errors';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { hashToken } from '../token.ts';
-import { createEvent, notExpired, type Event, type NewEvent } from './events.ts';
+import { createEvent, isPublicId, notExpired, type Event, type NewEvent } from './events.ts';
+import { responseFields } from './responses.ts';
 import { event, hostLink, response } from './schema.ts';
 
 /** The rights of a host. Every function that takes a token checks it again. */
@@ -70,10 +71,32 @@ export async function findHostedEvent(
 /** Returns what the host sees of all responses, the oldest one first. */
 export function listResponses(db: NodePgDatabase, eventId: string) {
   return db
-    .select({ guestName: response.guestName, status: response.status, note: response.note })
+    .select(responseFields)
     .from(response)
     .where(eq(response.eventId, eventId))
     .orderBy(asc(response.createdAt), asc(response.id));
+}
+
+/**
+ * Deletes an event with everything that belongs to it, if the token gives the right to manage
+ * exactly this one. False if not, also when the event is already deleted.
+ */
+export async function deleteHostedEvent(
+  db: NodePgDatabase,
+  publicId: string,
+  token: string
+): Promise<boolean> {
+  if (!isPublicId(publicId)) return false;
+  const hosted = db
+    .select({ id: hostLink.eventId })
+    .from(hostLink)
+    .innerJoin(event, eq(event.id, hostLink.eventId))
+    .where(validLink(token));
+  const deleted = await db
+    .delete(event)
+    .where(and(eq(event.publicId, publicId), inArray(event.id, hosted)))
+    .returning({ id: event.id });
+  return deleted.length > 0;
 }
 
 /**

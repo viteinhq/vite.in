@@ -3,13 +3,37 @@ import { requireResponse } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { changeResponse } from '#lib/server/db/responses.ts';
+import { eventFacts } from '#lib/server/event-facts.ts';
 import { readResponse } from '#lib/server/response-form.ts';
+import type { ResponseValues } from '#lib/response.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const { response } = await requireResponse(event, event.params.public_id);
-  const { id, guestName, status, note, title, open } = response;
-  return { id, title, open, values: { name: guestName, status, note: note ?? '' } };
+  const publicId = event.params.public_id;
+  const { token, response, event: invitation } = await requireResponse(event, publicId);
+  const { hostName, maxCompanions, open, full } = invitation;
+  const { id, ...own } = response;
+  const { guestName, isChild, status, note, companionAdults, companionChildren } = own;
+  const values: ResponseValues = {
+    name: guestName,
+    age: isChild ? 'child' : 'adult',
+    status,
+    companionAdults,
+    companionChildren,
+    note: note ?? ''
+  };
+  return {
+    facts: eventFacts(invitation, event.locals.locale),
+    hostName,
+    maxCompanions,
+    open,
+    full,
+    id,
+    response: own,
+    values,
+    /** Only for this guest. The database does not know it. */
+    link: `${event.url.origin}/r/${token}`
+  };
 };
 
 export const actions: Actions = {
@@ -25,6 +49,9 @@ export const actions: Actions = {
 
     const result = await changeResponse(getDatabase(), publicId, token, id, input);
     if (!result) error(404);
+    if (result === 'crowded') {
+      return fail(400, { values, problems: { ...problems, companions: true as const } });
+    }
     // The page explains it, because `open` is false now.
     if (result === 'closed') return fail(409, { values, problems });
     redirect(303, `/e/${publicId}/reply`);

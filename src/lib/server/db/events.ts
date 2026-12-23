@@ -15,6 +15,27 @@ export const visibleToGuests = and(ne(event.status, 'draft'), notExpired);
 /** True while guests can respond and change their response. */
 export const isOpen = sql<boolean>`${event.status} = 'published' and ${event.startsAt} > now()`;
 
+/** The most responses that one event takes. */
+export const MAX_RESPONSES = 500;
+
+/** Names the tables in the text, because Drizzle leaves them out here. */
+export const isFull = sql<boolean>`(select count(*) from response
+  where response.event_id = event.id) >= ${MAX_RESPONSES}`;
+
+/** What everybody with the public ID may see, and until when. */
+export const invitationFields = {
+  title: event.title,
+  hostName: event.hostName,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  timezone: event.timezone,
+  locationName: event.locationName,
+  maxCompanions: event.maxCompanions,
+  deleteAfter: event.deleteAfter,
+  open: isOpen,
+  full: isFull
+};
+
 export type Event = typeof event.$inferSelect;
 type Managed = 'id' | 'publicId' | 'deleteAfter' | 'createdAt' | 'updatedAt';
 export type NewEvent = Omit<typeof event.$inferInsert, Managed>;
@@ -58,19 +79,11 @@ export async function createEvent(
   return created;
 }
 
-/**
- * Finds what everybody with the public ID may see, and until when. Undefined for drafts and expired
- * events.
- */
+/** Finds an event for its guests. Undefined for drafts and expired events. */
 export async function findInvitation(db: NodePgDatabase, publicId: string) {
   if (!isPublicId(publicId)) return undefined;
   const [found] = await db
-    .select({
-      title: event.title,
-      hostName: event.hostName,
-      open: isOpen,
-      deleteAfter: event.deleteAfter
-    })
+    .select(invitationFields)
     .from(event)
     .where(and(eq(event.publicId, publicId), visibleToGuests));
   return found;

@@ -43,24 +43,35 @@ function read({ cookies, request }: RequestEvent, role: Role) {
   );
 }
 
-/** Returns the event if the visitor may manage it. Otherwise the request ends with status 404. */
+/** The token of a host, not checked yet. */
+export const hostToken = (event: RequestEvent) => read(event, 'host')?.token;
+
+/** Removes the cookie of the host when the event is deleted. */
+export function forgetHost({ cookies }: RequestEvent, publicId: string): void {
+  cookies.delete(COOKIES.host, { path: `/e/${publicId}` });
+}
+
+/**
+ * Returns the event and the token if the visitor may manage it. Otherwise the request ends with
+ * status 404.
+ */
 export async function requireHost(event: RequestEvent, publicId: string) {
   const cookie = read(event, 'host');
   const hosted = cookie && (await findHostedEvent(getDatabase(), publicId, cookie.token));
   if (!hosted) error(404);
   if (cookie.isDue(hosted.deleteAfter)) rememberToken(event, 'host', cookie.token, hosted);
-  return hosted;
+  return { token: cookie.token, hosted };
 }
 
-/** Returns the response of the visitor. Otherwise the request ends with status 404. */
+/** Returns the response of the visitor, its event and the token. Otherwise the request ends with status 404. */
 export async function requireResponse(event: RequestEvent, publicId: string) {
   const cookie = read(event, 'guest');
-  const response = cookie && (await findOwnResponse(getDatabase(), publicId, cookie.token));
-  if (!response) error(404);
+  const found = cookie && (await findOwnResponse(getDatabase(), publicId, cookie.token));
+  if (!found) error(404);
   const { token, isDue } = cookie;
-  const { deleteAfter } = response;
+  const { deleteAfter } = found.event;
   if (isDue(deleteAfter)) rememberToken(event, 'guest', token, { publicId, deleteAfter });
-  return { token, response };
+  return { token, ...found };
 }
 
 /** Renews the cookies of a visitor on the page that everybody may see. */
