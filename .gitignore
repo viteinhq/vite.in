@@ -9,5 +9,7 @@ project.inlang/*
 secrets/
 CLAUDE.local.md
 .claude/settings.local.json
+.claude/worktrees/
+.claude/lokal/
 test-results/
 playwright-report/

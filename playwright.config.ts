@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 4173;
+// Two checks in different worktrees need different ports.
+const port = Number(process.env.E2E_PORT ?? 4173);
 const origin = `http://localhost:${port}`;
 
 export default defineConfig({

@@ -24,6 +24,8 @@ pnpm check:quick  # format, translations, lint, types, unit tests
 pnpm check        # everything, including build, licenses, workflows, docs, database, browser and image tests
 ```
 
+To run `pnpm check` in two worktrees at the same time, give one of them another port: `E2E_PORT=4273 pnpm check`.
+
 The first `pnpm check` downloads a browser, two Postgres images and the base images of the Docker image.
 
 The app needs a Postgres database, for example a temporary one:
