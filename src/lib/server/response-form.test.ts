@@ -75,3 +75,17 @@ test.each([
 ])('%s is a name and stays as it is', (name) => {
   expect(read({ name, status: 'yes' }).input?.guestName).toBe(name);
 });
+
+test('gives back a value that is too long, but at most twice its maximum', () => {
+  const { problems, values } = read({
+    name: '🎉'.repeat(81),
+    status: 'yes',
+    note: 'x'.repeat(501)
+  });
+  expect(problems).toEqual({ name: true, note: true });
+  expect(values).toEqual({ name: '🎉'.repeat(81), status: 'yes', note: 'x'.repeat(501) });
+
+  const cut = read({ name: '🎉'.repeat(500), status: 'yes', note: '🎉'.repeat(5_000) });
+  expect(cut.problems).toEqual({ name: true, note: true });
+  expect(cut.values).toEqual({ name: '🎉'.repeat(160), status: 'yes', note: '🎉'.repeat(1_000) });
+});

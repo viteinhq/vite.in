@@ -16,6 +16,7 @@ interface Result {
 
 /** Counts characters the way Postgres does. `length` counts most emoji twice. */
 const characters = (text: string) => [...text].length;
+const cut = (text: string, length: number) => [...text].slice(0, length).join('');
 
 /** Finds a character that a reader can see. Joiners and similar ones only belong inside of names. */
 const VISIBLE = /[^\s\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]/u;
@@ -43,6 +44,11 @@ export function readResponse(form: FormData): Result {
   if (!status) problems.status = true;
   if (characters(note) > MAX_NOTE) problems.note = true;
 
-  if (!status || Object.keys(problems).length > 0) return { values, problems };
+  if (!status || Object.keys(problems).length > 0) {
+    // Enough to shorten a text that is a little too long.
+    values.name = cut(name, 2 * MAX_NAME);
+    values.note = cut(note, 2 * MAX_NOTE);
+    return { values, problems };
+  }
   return { input: { guestName: name, status, note: note || null }, values, problems };
 }
