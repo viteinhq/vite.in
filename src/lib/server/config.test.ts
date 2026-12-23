@@ -94,6 +94,34 @@ test.each(['', '0', '65536', '-1', '3000.5', '0x50', 'http'])('rejects PORT=%j',
   );
 });
 
+test.each(['KEEP_ALIVE_TIMEOUT', 'HEADERS_TIMEOUT'])('checks %s', (name) => {
+  for (const value of [undefined, '', '0', '5', '65']) {
+    expect(() => readConfig({ ...required, [name]: value })).not.toThrow();
+  }
+  for (const value of ['-1', '1.5', '5s', ' ', 'hunter2']) {
+    expect(() => readConfig({ ...required, [name]: value })).toThrow(
+      new Error(`${name} must be a whole number of seconds. Example: ${name}=60`)
+    );
+  }
+});
+
+test('checks what systemd sets for socket activation', () => {
+  for (const value of [undefined, '0', String(process.pid)]) {
+    expect(() => readConfig({ ...required, LISTEN_PID: value })).not.toThrow();
+  }
+  for (const value of ['', '1', 'hunter2']) {
+    expect(() => readConfig({ ...required, LISTEN_PID: value })).toThrow(
+      new Error('LISTEN_PID must be 0 or the process ID of the app. Example: LISTEN_PID=0')
+    );
+  }
+  for (const value of [undefined, '', '0', '1']) {
+    expect(() => readConfig({ ...required, LISTEN_FDS: value })).not.toThrow();
+  }
+  expect(() => readConfig({ ...required, LISTEN_FDS: '2' })).toThrow(
+    new Error('LISTEN_FDS must be 0 or 1. Example: LISTEN_FDS=1')
+  );
+});
+
 test.each([undefined, '1', '524288', '512K', '12M', '1g'])(
   'accepts BODY_SIZE_LIMIT=%s',
   (value) => {
