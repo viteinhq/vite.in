@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { browser } from '$app/env';
   import { m } from '#lib/paraglide/messages.js';
   import {
     MAX_NAME,
@@ -18,9 +19,15 @@
     children: Snippet;
   }
   let { values, problems, submitLabel, children }: Props = $props();
+
+  // On the server, Svelte ignores the default value of a text area. So only there it is the value.
+  const note = $derived(values?.note ?? '');
 </script>
 
-<!-- A plain form on purpose: it works the same with and without JavaScript. -->
+<!--
+  A plain form on purpose: it works the same with and without JavaScript. The fields only get
+  default values, so the scripts keep what the guest has entered before they arrived.
+-->
 <form method="POST">
   {@render children()}
 
@@ -32,7 +39,7 @@
       required
       maxlength={MAX_NAME}
       autocomplete="name"
-      value={values?.name ?? ''}
+      defaultValue={values?.name ?? ''}
       aria-invalid={problems?.name}
       aria-describedby={problems?.name && 'name-problem'}
     />
@@ -47,7 +54,7 @@
           type="radio"
           name="status"
           value={status}
-          checked={values?.status === status}
+          defaultChecked={values?.status === status}
           required
         />
         {RESPONSE_LABELS[status]()}
@@ -62,7 +69,8 @@
       id="note"
       name="note"
       maxlength={MAX_NOTE}
-      value={values?.note ?? ''}
+      value={browser ? undefined : note}
+      defaultValue={note}
       aria-invalid={problems?.note}
       aria-describedby={problems?.note && 'note-problem'}></textarea>
     {#if problems?.note}<strong id="note-problem">{m.response_note_problem()}</strong>{/if}
