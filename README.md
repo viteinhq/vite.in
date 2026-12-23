@@ -24,6 +24,8 @@ pnpm check:quick  # format, translations, lint, types, unit tests
 pnpm check        # everything, including build, licenses, workflows, docs, database, browser and image tests
 ```
 
+To run `pnpm check` in two worktrees at the same time, give one of them another port: `E2E_PORT=4273 pnpm check`.
+
 The first `pnpm check` downloads a browser, two Postgres images and the base images of the Docker image.
 
 The app needs a Postgres database, for example a temporary one:
@@ -34,6 +36,8 @@ ORIGIN=http://localhost:5173 DATABASE_URL=postgres://postgres@localhost:5432/pos
 ```
 
 It creates the schema at the start. All settings are described in [docs/betrieb.md](docs/betrieb.md).
+
+Working with Claude Code also requires `jq` for the hooks in `.claude/hooks/` and the Svelte plugin: `/plugin marketplace add sveltejs/ai-tools`, then install the plugin `svelte`.
 
 `pnpm install` also sets up a Git hook that searches for secrets before every push. It copies `.githooks/pre-push` into the Git folder, so that a checked-out branch cannot run its own hooks. After a change to that file, or if `.git/hooks/pre-push` is missing, run `pnpm run prepare`.
 
