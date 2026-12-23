@@ -12,14 +12,26 @@
   }
   let { label, hint, error, options, value = $bindable(), ...rest }: Props = $props();
   const id = $props.id();
+  const isUnknown = (given = value) =>
+    given !== undefined && !options.some((option) => option.value === given);
+  // Read before the early value, so that server and browser render the same options.
+  const startsEmpty = isUnknown();
   value = earlyValue(id) ?? value;
 </script>
 
 <Field {id} {label} {hint} {error}>
   {#snippet control(attributes)}
     <span class="select">
-      <select {...rest} {...attributes} bind:value>
-        {#each options as option (option.value)}
+      <select
+        {...rest}
+        {...attributes}
+        bind:value={() => (isUnknown() ? '' : value), (chosen) => (value = chosen)}
+      >
+        <!-- Shows that nothing is chosen. A browser neither sends it nor accepts it as required. -->
+        {#if startsEmpty || isUnknown()}
+          <option value="" disabled></option>
+        {/if}
+        {#each options as option, index (index)}
           <option value={option.value}>{option.label}</option>
         {/each}
       </select>

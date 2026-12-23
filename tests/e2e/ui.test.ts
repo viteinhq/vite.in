@@ -5,7 +5,8 @@ import { THEMES } from '../../src/lib/ui/themes.ts';
 const SAMPLES = '/dev/ui';
 const invitation = (theme: string) => `${SAMPLES}/invitation?theme=${theme}`;
 const CASES = `${SAMPLES}/cases`;
-const ADDRESSES = [SAMPLES, CASES, `${SAMPLES}/confirm`, ...THEMES.map(invitation)];
+const FORMS = `${CASES}/forms`;
+const ADDRESSES = [SAMPLES, CASES, FORMS, `${SAMPLES}/confirm`, ...THEMES.map(invitation)];
 const MODES = ['light', 'dark'] as const;
 
 test.use({ locale: 'de-CH' });
@@ -473,6 +474,77 @@ test('a required field stops an empty form', async ({ page, javaScriptEnabled })
   await expect(first).toHaveJSProperty('required', true);
   await first.fill('');
   expect(await first.evaluate((field: HTMLInputElement) => field.validity.valueMissing)).toBe(true);
+});
+
+const formOf = (page: Page, name: string) =>
+  page.locator('form').filter({ has: page.locator(`[name=${name}]`) });
+
+for (const way of ['a direct visit', 'a link inside the app'] as const) {
+  test(`a value that is not among the options chooses nothing after ${way}`, async ({
+    page,
+    javaScriptEnabled
+  }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    if (way === 'a direct visit') {
+      await page.goto(FORMS, { waitUntil: 'networkidle' });
+    } else {
+      await open(page, CASES, javaScriptEnabled);
+      await page.evaluate(() => Object.assign(window, { stayed: true }));
+      await page.getByRole('link', { name: 'Einladung ansehen' }).click();
+      await page.waitForURL(FORMS);
+      // The page was not loaded again, so the browser alone has created the fields.
+      expect(await page.evaluate(() => 'stayed' in window)).toBe(javaScriptEnabled);
+    }
+
+    for (const name of ['required', 'optional']) {
+      const select = page.locator(`[name=${name}]`);
+      await expect(select).toHaveValue('');
+      expect(
+        await select.evaluate((field: HTMLSelectElement) => field.selectedOptions[0]?.text ?? '')
+      ).toBe('');
+    }
+
+    const send = (name: string) =>
+      formOf(page, name).getByRole('button', { name: 'Antwort senden' }).click();
+    await send('required');
+    await expect(page.locator('[name=required]')).toBeFocused();
+    await expect(page).toHaveURL(FORMS);
+    await page.locator('[name=required]').selectOption('no');
+    await send('required');
+    await page.waitForURL(`${FORMS}?required=no`);
+
+    // Nothing is chosen, so nothing is sent. Without any value, the first option applies.
+    await send('optional');
+    await page.waitForURL(`${FORMS}?equal=open`);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a choice instead of an unknown value stays when the scripts arrive later', async ({
+  page,
+  javaScriptEnabled
+}) => {
+  let release = () => {};
+  const chosen = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\.js$/, async (route) => {
+    await chosen;
+    await route.continue();
+  });
+  await page.goto(FORMS, { waitUntil: 'commit' });
+  await page.locator('[name=required]').selectOption('no');
+  release();
+  if (javaScriptEnabled) await page.waitForLoadState('networkidle');
+  await expect(page.locator('[name=required]')).toHaveValue('no');
+  await expect(page.locator('[name=optional]')).toHaveValue('');
+});
+
+test('options with an equal value are all shown', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto(FORMS, { waitUntil: 'networkidle' });
+  await expect(page.locator('[name=equal] option')).toHaveCount(3);
+  expect(errors).toEqual([]);
 });
 
 const TYPED = {

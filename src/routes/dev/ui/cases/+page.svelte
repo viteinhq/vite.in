@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
   import { m } from '#lib/paraglide/messages.js';
   import Button from '#lib/ui/Button.svelte';
   import DateTimeField from '#lib/ui/DateTimeField.svelte';
@@ -25,6 +26,7 @@
 
 <main>
   <h1>{m.sample_title()}</h1>
+  <a class="standalone" href={resolve('/dev/ui/cases/forms')}>{m.sample_link()}</a>
 
   <form method="GET">
     <TextField label={m.sample_name()} name="text" value={data.text} />
