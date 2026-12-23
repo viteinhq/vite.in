@@ -15,6 +15,47 @@ const VISIBLE_ATTRIBUTES = new Set([
   'title'
 ]);
 
+/**
+ * Properties of components that are not visible. Components name their properties freely, so
+ * every other one counts as text. `data-*`, the remaining `aria-*` and `on*` are never visible.
+ */
+const TECHNICAL_PROPERTIES = new Set([
+  'action',
+  'autocomplete',
+  'class',
+  'dir',
+  'for',
+  'form',
+  'href',
+  'id',
+  'inputmode',
+  'lang',
+  'method',
+  'name',
+  'rel',
+  'role',
+  'size',
+  'slot',
+  'src',
+  'style',
+  'target',
+  'type',
+  'variant'
+]);
+
+/** Inputs whose `value` is only sent or, for a colour or date, is not a text. */
+const INPUTS_WITHOUT_TEXT = new Set([
+  'checkbox',
+  'color',
+  'date',
+  'datetime-local',
+  'hidden',
+  'month',
+  'radio',
+  'time',
+  'week'
+]);
+
 interface Node {
   type: string;
   parent?: Node;
@@ -50,7 +91,7 @@ function findTexts(node: unknown): Node[] {
   return (RESULTS[node.type] ?? []).flatMap((key) => findTexts(node[key]));
 }
 
-/** `content` is visible in some meta tags only, `value` only on inputs that look like buttons. */
+/** `content` is visible in some meta tags only, `value` only in fields and on buttons made of inputs. */
 function isVisibleAttribute(attribute: Node): boolean {
   const name = String((attribute.key as Node).name);
   if (VISIBLE_ATTRIBUTES.has(name)) return true;
@@ -59,7 +100,11 @@ function isVisibleAttribute(attribute: Node): boolean {
       .filter(({ type }) => type === 'SvelteAttribute')
       .map(({ key, value }) => [(key as Node).name, (value as Node[])[0]?.value] as const)
   );
-  const element = attribute.parent?.parent?.name as Node | undefined;
+  const parent = attribute.parent?.parent;
+  if (parent?.kind === 'component') {
+    return !TECHNICAL_PROPERTIES.has(name) && !/^(data-|aria-|on)/.test(name);
+  }
+  const element = parent?.name as Node | undefined;
   if (name === 'content') {
     return (
       element?.name === 'meta' &&
@@ -70,8 +115,8 @@ function isVisibleAttribute(attribute: Node): boolean {
   }
   return (
     name === 'value' &&
-    element?.name === 'input' &&
-    ['submit', 'button', 'reset'].includes(String(values.get('type')))
+    (element?.name === 'textarea' ||
+      (element?.name === 'input' && !INPUTS_WITHOUT_TEXT.has(String(values.get('type')))))
   );
 }
 
@@ -101,6 +146,15 @@ export const noRawText: Rule.RuleModule = {
             ? isVisibleAttribute(parent)
             : !parent?.type.endsWith('Directive');
         if (visible) report(findTexts(node.expression));
+      },
+      SvelteRenderTag(node: Node) {
+        const { expression } = node;
+        // `row?.()` wraps the call.
+        const call = (isNode(expression) && expression.expression) || expression;
+        report(findTexts((call as Node).arguments));
+      },
+      SvelteConstTag(node: Node) {
+        for (const { init } of node.declarations as Node[]) report(findTexts(init));
       },
       SvelteLiteral(node: Node) {
         if (
