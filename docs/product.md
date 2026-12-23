@@ -8,7 +8,7 @@
 3. Später Firmen, die den Betrieb einkaufen.
 
 ## Was immer gilt
-- Gäste brauchen kein Konto, keine App und keine Telefonnummer. vite.in verlangt von ihnen nur einen Namen. Eigene Pflichtfragen darf der Gastgeber stellen, nie zu Allergien oder Essen.
+- Gäste brauchen kein Konto, keine App und keine Telefonnummer. vite.in verlangt von ihnen nur einen Namen. Eigene Pflichtfragen darf der Gastgeber stellen. Die vorbereitete Frage nach Allergien und Essenswünschen ist nie Pflicht.
 - Eine Zusage dauert unter 30 Sekunden und funktioniert ohne JavaScript.
 - Kein Tracking, keine Werbung, keine ungefragten Verbindungen zu fremden Servern.
 - Gästedaten werden automatisch gelöscht, standardmässig 30 Tage nach dem Event.
