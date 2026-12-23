@@ -13,4 +13,4 @@
 
 **Nicht gewählt:** separates Backend, Redis, Cloudflare Workers, Tailwind, SQLite. Eine zweite Datenbank würde jede Abfrage und Migration doppelt kosten.
 
-**Risiko:** Drizzle 1.0 ist noch ein Release Candidate. Wir starten damit und veröffentlichen das Repo erst mit der stabilen Version.
+**Risiko:** Drizzle 1.0 ist noch ein Release Candidate. Wir starten damit. Das erste Release erscheint erst mit der stabilen Version.

@@ -18,7 +18,7 @@ Einladungen ohne Konto, selbst hostbar. Produkt: @docs/product.md
 
 ## Sprache
 - Code, Kommentare, Commits und Tests: Englisch.
-- Planung unter `docs/`: Deutsch, bis das Repo öffentlich wird.
+- Planung unter `docs/`: Deutsch, bis zum ersten Release.
 - Texte in der Oberfläche: nie direkt im Code, immer über die Übersetzungen (Deutsch in Schweizer Schreibweise ohne ß, und Englisch).
 
 ## Stolperfallen
