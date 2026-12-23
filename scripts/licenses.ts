@@ -36,3 +36,14 @@ export function isAllowedLicense(expression: string): boolean {
     ? any.some((id) => ALLOWED_LICENSES.has(id))
     : all.every((id) => ALLOWED_LICENSES.has(id));
 }
+
+/** The fonts of the app. Their license covers font files, so it is allowed for them alone. */
+const FONT_PACKAGES: ReadonlySet<string> = new Set([
+  '@fontsource-variable/archivo',
+  '@fontsource-variable/bodoni-moda',
+  '@fontsource-variable/bricolage-grotesque',
+  '@fontsource-variable/instrument-sans'
+]);
+
+export const isAllowedDependency = (name: string, license: string): boolean =>
+  isAllowedLicense(license) || (license === 'OFL-1.1' && FONT_PACKAGES.has(name));
