@@ -3,6 +3,7 @@ paths:
   - "src/routes/e/**"
   - "src/routes/h/**"
   - "src/routes/r/**"
+  - "src/routes/p/**"
 ---
 - Verbindlich ist `docs/specs/0.4-geheime-links.md`.
 - Jede Aktion muss als normales Formular ohne JavaScript funktionieren.

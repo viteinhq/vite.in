@@ -18,7 +18,7 @@ Wer baut, prüft nicht. Jede Prüfung macht ein neuer Subagent. Die Anweisungen 
 1. **Spezifikation** in `docs/specs/`. Ohne sie beginnt keine Umsetzung.
 2. **Zweig** pro Paket, etwa `spec/0.3-datenbank`. Direkt auf `main` wird nie gearbeitet.
 3. **Umsetzung** in kleinen Commits. Titel nach Conventional Commits, auf Englisch.
-4. **Unabhängige Prüfung** durch `spec-reviewer` und `security-reviewer`, bei 0.4 und 0.7 zusätzlich durch den `attacker`. Kritische, hohe und mittlere Befunde gehen zurück an den `builder`. Danach prüfen neue Subagenten.
+4. **Unabhängige Prüfung** durch `spec-reviewer` und `security-reviewer`, bei 0.4, 0.7, 2.4, 2.5 und 2.7 zusätzlich durch den `attacker`. Kritische, hohe und mittlere Befunde gehen zurück an den `builder`. Danach prüfen neue Subagenten.
 5. **Pull Request** mit ausgefüllter Vorlage. Jeder Abnahmepunkt ist belegt. Zur Prüfung steht dort nur, dass sie stattfand und wie viele Befunde offen sind.
 6. **Automatische Prüfungen** müssen grün sein.
 7. **Kim führt zusammen.** Claude Code tut das nie selbst.

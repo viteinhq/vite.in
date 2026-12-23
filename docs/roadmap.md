@@ -6,25 +6,15 @@
 | --- | --- | --- | --- |
 | 0 Fundament | Claude Code kann Features bauen und selbst prüfen | siehe [0.0](specs/0.0-etappe-0.md) | läuft |
 | 1 Kern | Ein privates Fest lässt sich vollständig organisieren | Ein echtes Fest ist damit gelaufen, siehe [1.0](specs/1.0-etappe-1.md) | Spezifikationen im Entwurf |
-| 2 Nachfassen | Gastgeber weiss, wer fehlt, und erinnert mit wenigen Klicks | Bei einem zweiten Fest wurden fehlende Antworten so eingeholt | grob geplant |
+| 2 Nachfassen | Gastgeber weiss, wer fehlt, und erinnert mit wenigen Klicks | Bei einem zweiten Fest wurden fehlende Antworten so eingeholt, siehe [2.0](specs/2.0-etappe-2.md) | Spezifikationen im Entwurf |
 | 3 Öffentlich | Fremde betreiben vite.in selbst, der Gratisdienst ist offen | Fremde Person installiert ohne Rückfrage, externe Sicherheitsprüfung bestanden | grob geplant |
 | 4 Gemeinsam planen | Terminfindung und Mitbringliste | Noch offen, aus Rückmeldungen ableiten | Ideen |
 | 5 Business | Firmen kaufen den Betrieb ein | Erste zahlende Firma | Ideen |
 
-Nur die nächste Etappe wird im Detail spezifiziert. Was wir im Alltag lernen, ändert die späteren.
+Im Detail spezifiziert sind höchstens die nächsten zwei Etappen. Was wir im Alltag lernen, ändert die späteren. Vor dem Baubeginn wird jede Spezifikation nochmals mit dem tatsächlichen Code abgeglichen.
 
 ## 2 Nachfassen
-
-| Paket | Fertig, wenn |
-| --- | --- |
-| Erwartete Gäste und persönliche Links | Ein Name genügt, Kontaktdaten sind nie nötig. Offene und persönliche Links gehen im selben Event |
-| Liste «Noch keine Antwort» | Offene Gäste sind mit einem Klick gefiltert, der Wert aus `silence_means` ist berücksichtigt |
-| Erinnern per WhatsApp | Der Chat öffnet sich mit fertigem Text, die Nummer wird nicht gespeichert |
-| E-Mail-Bestätigung, Erinnerung, Änderungsmeldung | Versand nur an bestätigte Adressen, mit Abmeldung. Ohne SMTP bleibt alles andere benutzbar |
-| Verlorener Gastgeberlink | Mit bestätigter E-Mail kommt ein neuer Link, der alte lässt sich widerrufen |
-| Mitgastgeber | Eigener Link pro Person, einzeln widerrufbar |
-| Event kopieren | Inhalte kommen mit, Gästedaten nicht |
-| Schutz vor Missbrauch (B11, B12) | Limits pro Absender, Meldeknopf und Sperre sind getestet |
+Pakete, Reihenfolge und Tor stehen in [2.0](specs/2.0-etappe-2.md). Der Gruppenlink bleibt der Normalfall, eine Namensliste zeigt, wer fehlt. Persönliche Links und E-Mail ergänzen ihn.
 
 ## 3 Öffentlich
 
@@ -34,6 +24,7 @@ Nur die nächste Etappe wird im Detail spezifiziert. Was wir im Alltag lernen, �
 | Images für AMD64 und ARM64, signierte Releases | Beide werden bei jedem Release getestet |
 | Backup, Wiederherstellung, Update | Ein Test stellt ein Backup in der neuen Version wieder her |
 | Speicher auf S3 | Bilder liegen wahlweise lokal oder auf S3, Löschung ist auf beiden getestet |
+| Schutz vor Missbrauch (B11, B12) | Limits pro Absender, Meldeknopf und Sperre sind getestet. `CREATE_CODE` aus 1.9 begrenzt bis dahin nur, wer Events erstellt, sofern er gesetzt ist |
 | Projektregeln | CLA, Verhaltenskodex, Sicherheitsmeldungen und Grenzen des Supports sind geklärt |
 | Rechtliches | Datenschutztext und Umgang mit Gesundheitsangaben sind juristisch geprüft |
 | Prüfung durch Fachperson | Kein Befund ab Schweregrad hoch ist offen |
