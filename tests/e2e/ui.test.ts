@@ -736,7 +736,10 @@ for (const address of [CASES, `${CASES}?filled`]) {
 for (const [name, address, first, then, expected] of [
   ['text', `${CASES}?filled`, 'ControlOrMeta+a', 'Bob', 'Bob'],
   ['message', `${CASES}?filled`, 'ControlOrMeta+a', 'Bob', 'Bob'],
-  ['adults', `${CASES}?filled`, 'ControlOrMeta+a', '7', '7']
+  ['adults', `${CASES}?filled`, 'ControlOrMeta+a', '7', '7'],
+  // The date and the time are half entered when the scripts arrive. German: day first.
+  ['date', CASES, '1', '2.03.2027', '2027-03-12'],
+  ['time', CASES, '1', '930', '19:30']
 ] as const) {
   test(`somebody can enter ${name} while the scripts arrive`, async ({
     page,
