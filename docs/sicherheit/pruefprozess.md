@@ -6,7 +6,7 @@ Kein einzelner Schritt genügt. Jede Stufe fängt andere Fehler.
 | --- | --- | --- | --- |
 | 1 Automatik | jeder Pull Request | Geheimnisse, bekannte Lücken in Abhängigkeiten, statische Analyse, Docker-Image, Lizenzen | ja |
 | 2 Angriffstests | jeder Pull Request | `tests/security/`: fremde Rechte, Einschleusung, gefälschte Header, Löschung | ja |
-| 3 Prüfung durch Claude Code | jeder Pull Request | Subagent `security-reviewer`: `security-review` und Abgleich mit dem Bedrohungsmodell. Bei 0.4 und 0.7 zusätzlich `attacker` mit echten Anfragen | ab Schweregrad mittel |
+| 3 Prüfung durch Claude Code | jeder Pull Request | Subagent `security-reviewer`: `security-review` und Abgleich mit dem Bedrohungsmodell. Bei 0.4, 0.7, 2.4, 2.5 und 2.7 zusätzlich `attacker` mit echten Anfragen | ab Schweregrad mittel |
 | 4 Freigabe durch Kim | Links, Rechte, Uploads, Löschung, E-Mail | Befunde und Tests ansehen | ja |
 | 5 Laufend | wöchentlich | Neue Lücken in Abhängigkeiten und Image auf `main` | erzeugt ein Issue |
 | 6 Fachperson | vor dem öffentlichen Gratisdienst | Unabhängige Prüfung durch einen Menschen mit Erfahrung in Websicherheit | ja |

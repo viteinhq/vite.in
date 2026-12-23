@@ -32,7 +32,7 @@ Ablauf pro Paket:
 
 1. **Vorbereiten:** Hauptordner auf aktuellem `main`. Lies die Spezifikation und stelle mir offene Fragen gesammelt, bevor der Bau beginnt.
 2. **Bauen:** Ein `builder` mit vollständigem Auftrag: Spezifikation, Zweigname `spec/<nummer>-<name>`, Basis, bekannte Annahmen, Abhängigkeiten installieren. Er kennt diese Unterhaltung nicht.
-3. **Prüfen:** `spec-reviewer` und `security-reviewer` parallel, bei 0.4 und 0.7 danach der `attacker`. Jeder arbeitet am genauen Commit in einer eigenen, losgelösten Arbeitskopie.
+3. **Prüfen:** `spec-reviewer` und `security-reviewer` parallel, bei 0.4, 0.7, 2.4, 2.5 und 2.7 danach der `attacker`. Jeder arbeitet am genauen Commit in einer eigenen, losgelösten Arbeitskopie.
 4. **Beheben:** Kritische, hohe und mittlere Befunde gehen an denselben `builder` zurück. Danach prüfen neue Subagenten. Nach drei Runden ohne Erfolg hältst du an und erklärst mir das Problem.
 5. **Hochladen:** `pnpm check` ist grün, dann Push und Pull Request als Entwurf gegen `main`. Warte auf GitHub und lass rote Prüfungen beheben. Danach auf bereit stellen.
 6. **Übergeben:** Sag mir in höchstens zehn Zeilen, was gebaut wurde, was offen ist, welche Annahmen ich bestätigen soll und wie ich es selbst ausprobiere.
@@ -42,7 +42,7 @@ Ablauf pro Paket:
 
 Während eine Freigabe aussteht, arbeitest du an dem weiter, was nicht davon abhängt.
 
-Nach 0.7 prüfst du das «Tor zu Etappe 1» in `docs/specs/0.0-etappe-0.md` Punkt für Punkt. Für Etappe 1 baust du nichts, bevor ich die Spezifikationen freigegeben habe. Frag mich dann nach der Roadmap, sie liegt nicht im Repo.
+Nach 0.7 prüfst du das «Tor zu Etappe 1» in `docs/specs/0.0-etappe-0.md` Punkt für Punkt. Für Etappe 1 baust du nichts, bevor ich die Spezifikationen freigegeben habe. Die Roadmap steht in `docs/roadmap.md`.
 
 **Zur Technik**
 - Die Arbeitskopie des `builder` entsteht unter `.claude/worktrees/`, ausgehend vom Stand von `main` auf GitHub. Nenne ihm Basis und Zweignamen trotzdem.
