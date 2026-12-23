@@ -46,3 +46,32 @@ test('names every missing or invalid field and keeps the values', () => {
     problems: { name: true, status: true }
   });
 });
+
+test.each([
+  '\u200b',
+  '\u200d\ufeff',
+  '\u2060 \u00ad',
+  '\u3164',
+  '\u115f',
+  '\u2800',
+  '\u202e',
+  '\ufe0f'
+])('a name without a visible character is missing (%#)', (name) => {
+  expect(read({ name, status: 'yes' }).problems).toEqual({ name: true });
+});
+
+test.each([
+  'Zoë',
+  '李小龙',
+  'محمد',
+  'שרה',
+  // Persian and Hindi use joiners inside of words.
+  'علی\u200cرضا',
+  'क्\u200dष',
+  '👩\u200d🚀',
+  '김민준',
+  'Ὀδυσσεύς',
+  '7'
+])('%s is a name and stays as it is', (name) => {
+  expect(read({ name, status: 'yes' }).input?.guestName).toBe(name);
+});

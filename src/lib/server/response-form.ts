@@ -17,6 +17,9 @@ interface Result {
 /** Counts characters the way Postgres does. `length` counts most emoji twice. */
 const characters = (text: string) => [...text].length;
 
+/** Finds a character that a reader can see. Joiners and similar ones only belong inside of names. */
+const VISIBLE = /[^\s\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]/u;
+
 /** Reads the fields of a response. Never throws, whatever the form contains. */
 export function readResponse(form: FormData): Result {
   const text = (name: string) => {
@@ -36,7 +39,7 @@ export function readResponse(form: FormData): Result {
   const { name, status, note } = values;
 
   const problems: ResponseProblems = {};
-  if (!name || characters(name) > MAX_NAME) problems.name = true;
+  if (!VISIBLE.test(name) || characters(name) > MAX_NAME) problems.name = true;
   if (!status) problems.status = true;
   if (characters(note) > MAX_NOTE) problems.note = true;
 
