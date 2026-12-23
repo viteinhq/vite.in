@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { m } from '#lib/paraglide/messages.js';
+  import { keepEarlyInput } from './early-value.ts';
   import FieldError from './FieldError.svelte';
 
   /** A number field. With JavaScript it gets a button for less and one for more. */
@@ -27,6 +28,7 @@
     required
   }: Props = $props();
   const id = $props.id();
+  keepEarlyInput(id);
 
   let input: HTMLInputElement;
   let hasScript = $state(false);

@@ -72,6 +72,39 @@ test('a response keeps what the guest changes before the scripts arrive', async 
   await stored(late, 'Ada L.', 'No', 'I am ill');
 });
 
+test('a response keeps the caret and the selection when the scripts arrive', async ({
+  page,
+  context
+}) => {
+  const { invitation } = await createEvent();
+  await page.goto(invitation);
+  await fill(page, 'Ada', 'Yes', 'I bring cake');
+  await send(page);
+  await stored(page, 'Ada', 'Yes', 'I bring cake');
+
+  for (const [label, start, end, expected] of [
+    ['Your name', 0, 3, 'Bob'],
+    ['Your name', 1, 1, 'ABobda'],
+    ['Note', 0, 12, 'Bob'],
+    ['Note', 2, 7, 'I Bob cake']
+  ] as const) {
+    const late = await context.newPage();
+    const letScriptsIn = await holdScripts(late);
+    await open(late, `${invitation}/reply`);
+    const field = late.getByLabel(label);
+    await field.focus();
+    await field.evaluate(
+      (input: HTMLInputElement | HTMLTextAreaElement, [from, to]) =>
+        input.setSelectionRange(from, to),
+      [start, end] as const
+    );
+    await letScriptsIn();
+    await late.keyboard.type('Bob');
+    await expect(field).toHaveValue(expected);
+    await late.close();
+  }
+});
+
 test('a rejected form keeps values and problems, and then the corrections', async ({ page }) => {
   const { invitation } = await createEvent();
   await page.goto(invitation);

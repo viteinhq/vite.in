@@ -733,6 +733,32 @@ for (const address of [CASES, `${CASES}?filled`]) {
   }
 }
 
+for (const [name, address, first, then, expected] of [
+  ['text', `${CASES}?filled`, 'ControlOrMeta+a', 'Bob', 'Bob'],
+  ['message', `${CASES}?filled`, 'ControlOrMeta+a', 'Bob', 'Bob'],
+  ['adults', `${CASES}?filled`, 'ControlOrMeta+a', '7', '7']
+] as const) {
+  test(`somebody can enter ${name} while the scripts arrive`, async ({
+    page,
+    javaScriptEnabled
+  }) => {
+    let release = () => {};
+    const begun = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\.js$/, async (route) => {
+      await begun;
+      await route.continue();
+    });
+    await page.goto(address, { waitUntil: 'commit' });
+    const field = page.locator(`[name=${name}]`);
+    await field.focus();
+    await page.keyboard.press(first);
+    release();
+    if (javaScriptEnabled) await page.getByRole('button', { name: 'Mehr: Erwachsene' }).waitFor();
+    await page.keyboard.type(then);
+    await expect(field).toHaveValue(expected);
+  });
+}
+
 test('the values of the server and the first option apply when nobody changes them', async ({
   page,
   javaScriptEnabled

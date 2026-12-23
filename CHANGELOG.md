@@ -37,6 +37,7 @@
 - Visits renew the cookies of a secret link at most once in 24 hours, except in the last two days before they end and once after an event was postponed.
 - A form always belongs to the response it was opened for, also when several guests share one device.
 - A form that is not valid returns names and notes with at most twice their maximum length.
+- Fields keep the caret, the selection and a half-entered date when the scripts of a page arrive late.
 - A design system: components, colours for light and dark mode, and three templates for invitations. The app delivers all fonts itself, an invitation loads only those of its template. The image contains the font licenses.
 - The pages for guests and hosts and all error pages use the design system.
 - Forms keep everything that a guest enters before the scripts have arrived.

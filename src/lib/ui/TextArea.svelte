@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { HTMLTextareaAttributes } from 'svelte/elements';
-  import { earlyValue } from './early-value.ts';
+  import { earlyValue, keepEarlyInput } from './early-value.ts';
   import Field from './Field.svelte';
 
   interface Props extends Omit<HTMLTextareaAttributes, 'id'> {
@@ -11,6 +11,7 @@
   }
   let { label, hint, error, value = $bindable(''), ...rest }: Props = $props();
   const id = $props.id();
+  keepEarlyInput(id);
   value = earlyValue(id) ?? value;
 </script>
 
