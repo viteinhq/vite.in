@@ -32,7 +32,7 @@
         </svelte:element>
         <div class="facts">
           <p class="when">
-            {#each when as line (line)}<span>{line}</span>{/each}
+            {#each when as line, index (index)}<span>{line}</span>{/each}
           </p>
           {#if place || links}
             <div class="place">
@@ -91,12 +91,12 @@
 
   .long {
     font-size: var(--text-title-long);
-    line-height: 1.05;
+    line-height: var(--leading-title-long);
   }
 
   .facts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--column-fact)), 1fr));
     gap: var(--space-3) var(--space-5);
     padding-block-start: var(--space-4);
     border-block-start: var(--invite-rule) solid;
@@ -133,6 +133,7 @@
   }
 
   /* On narrow screens the panel keeps a small distance to the edge. */
+  /* A query cannot read a variable. This is `--measure` and a little more. */
   @container (inline-size < 41rem) {
     header {
       margin-inline: var(--invite-head-margin);

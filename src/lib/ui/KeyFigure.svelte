@@ -23,7 +23,7 @@
   </p>
   {#if others.length > 0}
     <ul role="list">
-      {#each others as other (other.label)}
+      {#each others as other, index (index)}
         <li><b>{other.figure}</b> {other.label}</li>
       {/each}
     </ul>
@@ -46,7 +46,7 @@
   }
 
   .main > span {
-    flex: 1 1 9rem;
+    flex: 1 1 var(--column-fact);
     min-inline-size: 0;
   }
 
@@ -64,7 +64,7 @@
 
   ul {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--column-number)), 1fr));
     gap: var(--space-1) var(--space-3);
     padding-block-start: var(--space-3);
     border-block-start: var(--border) solid var(--color-line);
