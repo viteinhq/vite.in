@@ -189,9 +189,12 @@ const inHtmlAttributes = (source: string): Hit[] =>
 
 /**
  * Finds colours that are written into a file instead of coming from `tokens.css`. It does not see
- * colour names in scripts, spread attributes, styles put together from parts and SVG data addresses.
+ * colour names in scripts, spread attributes, styles put together from parts, SVG data addresses
+ * and escapes in CSS, nor in HTML a style element without an end or attributes without quotes.
  */
-export function findFixedColors(source: string, file: string): FixedColor[] {
+export function findFixedColors(content: string, file: string): FixedColor[] {
+  // The parsers count their positions without a byte order mark.
+  const source = content.replace(/^\uFEFF/, '');
   const hits = file.endsWith('.css')
     ? inCss(parseCss(source), source)
     : file.endsWith('.svelte')

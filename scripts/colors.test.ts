@@ -86,3 +86,14 @@ test('accepts names that are no colours in the page frame', () => {
   const source = '<meta name="description" content="red"><style>a { color: var(--red) }</style>';
   expect(findFixedColors(source, 'app.html')).toEqual([]);
 });
+
+test.each([
+  ['a.css', 'a{color:red}'],
+  ['A.svelte', '<style>a{color:red}</style>'],
+  ['app.html', '<style>a{color:red}</style>'],
+  ['a.ts', "const a = '#f00';"]
+])('finds the colour in %s behind a byte order mark', (file, source) => {
+  const found = findFixedColors(source, file);
+  expect(found).toHaveLength(1);
+  expect(findFixedColors(`\uFEFF${source}`, file)).toEqual(found);
+});
