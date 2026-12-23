@@ -78,6 +78,5 @@
   "sample_map": "Open map",
   "sample_send": "Send reply",
   "sample_footer": "Lena invites you. Your details will be deleted on 12 July 2027.",
-  "sample_open": "Open the template {theme} on its own",
-  "sample_long": "With a long title"
+  "sample_open": "Open the template {theme} on its own"
 }

@@ -110,12 +110,13 @@
   <section>
     <h2>{m.sample_counter()}</h2>
     <div class="columns">
-      <Stepper label={m.sample_adults()} name="adults" value={1} max={10} />
+      <Stepper label={m.sample_adults()} name="adults" value={1} max={10} required />
       <Stepper
         label={m.sample_adults()}
         name="adults-error"
         value={11}
         max={10}
+        hint={m.sample_message_hint()}
         error={m.sample_counter_error()}
       />
       <Stepper label={m.sample_adults()} name="adults-off" value={2} disabled />

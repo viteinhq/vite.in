@@ -4,7 +4,8 @@ import { THEMES } from '../../src/lib/ui/themes.ts';
 
 const SAMPLES = '/dev/ui';
 const invitation = (theme: string) => `${SAMPLES}/invitation?theme=${theme}`;
-const ADDRESSES = [SAMPLES, `${SAMPLES}/confirm`, ...THEMES.map(invitation)];
+const CASES = `${SAMPLES}/cases`;
+const ADDRESSES = [SAMPLES, CASES, `${SAMPLES}/confirm`, ...THEMES.map(invitation)];
 const MODES = ['light', 'dark'] as const;
 
 test.use({ locale: 'de-CH' });
@@ -74,11 +75,19 @@ test.describe('accessibility', () => {
           all.add(element);
           const isRadio = element.matches('[type=radio]');
           const shown = isRadio ? element.nextElementSibling : element;
-          const { outlineWidth, outlineStyle, outlineOffset } = getComputedStyle(shown ?? element);
-          return `${outlineWidth} ${outlineStyle}, offset ${outlineOffset}`;
+          const { outlineWidth, outlineStyle, outlineOffset, outlineColor } = getComputedStyle(
+            shown ?? element
+          );
+          // The colour that `tokens.css` defines at this place. Its contrast has its own test.
+          const sample = document.createElement('i');
+          sample.style.color = 'var(--color-focus)';
+          element.parentElement?.append(sample);
+          const isFocusColor = outlineColor === getComputedStyle(sample).color;
+          sample.remove();
+          return `${outlineWidth} ${outlineStyle}, offset ${outlineOffset}, focus colour ${isFocusColor}`;
         });
         if (outline === undefined) break;
-        expect(outline).toBe('3px solid, offset 3px');
+        expect(outline).toBe('3px solid, offset 3px, focus colour true');
       }
       expect(await reached.evaluate((all) => all.size), address).toBe(expected);
     }
@@ -113,13 +122,24 @@ test.describe('accessibility', () => {
     await keyboard.press('Enter');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
     await keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
     await keyboard.press('Enter');
     await dialog.getByRole('button', { name: 'Abbrechen' }).press('Enter');
     await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(SAMPLES);
+  });
+
+  test('pressing Enter twice on the button of a dialog decides nothing', async ({ page }) => {
+    await open(page, SAMPLES);
+    const opener = page.locator('[aria-haspopup=dialog]');
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(opener).toBeFocused();
     await expect(page).toHaveURL(SAMPLES);
   });
 
@@ -409,4 +429,155 @@ test('the three replies stand side by side on a small phone, each in one line', 
       theme
     ).toEqual([52, 52, 52]);
   }
+});
+
+test('an error is part of the description of its field', async ({ page, javaScriptEnabled }) => {
+  await open(page, SAMPLES, javaScriptEnabled);
+  const hint = 'Freiwillig. Nur der Gastgeber sieht sie.';
+  const invalid = (role: 'textbox' | 'combobox' | 'spinbutton' | 'radiogroup', name: string) =>
+    page.getByRole(role, { name }).and(page.locator('[aria-invalid=true]'));
+  await expect(invalid('textbox', 'Dein Name')).toHaveAccessibleDescription(
+    'Bitte gib deinen Namen an.'
+  );
+  await expect(invalid('textbox', 'Nachricht')).toHaveAccessibleDescription(
+    `${hint} Die Nachricht ist zu lang.`
+  );
+  await expect(invalid('combobox', 'Wer nicht antwortet')).toHaveAccessibleDescription(
+    'Bitte wähle eine Möglichkeit.'
+  );
+  await expect(invalid('spinbutton', 'Erwachsene')).toHaveAccessibleDescription(
+    `${hint} Höchstens 10 Personen.`
+  );
+  await expect(invalid('radiogroup', 'Bist du dabei?')).toHaveAccessibleDescription(
+    'Bitte wähle eine Antwort.'
+  );
+  for (const name of ['date-error', 'time-error']) {
+    await expect(page.locator(`[name=${name}]`)).toHaveAccessibleDescription(
+      'Der Beginn liegt in der Vergangenheit.'
+    );
+  }
+  // Without an error, the group says neither that it is invalid nor describes one.
+  const valid = page.getByRole('radiogroup', { name: 'Bist du dabei?' }).first();
+  await expect(valid).not.toHaveAttribute('aria-invalid');
+  await expect(valid).toHaveAccessibleDescription('');
+});
+
+test('a required field stops an empty form', async ({ page, javaScriptEnabled }) => {
+  await open(page, CASES, javaScriptEnabled);
+  await page.getByRole('button', { name: 'Antwort senden' }).click();
+  await expect(page.getByRole('textbox', { name: 'Nachricht' })).toBeFocused();
+  await expect(page).toHaveURL(CASES);
+
+  await open(page, SAMPLES, javaScriptEnabled);
+  const first = page.locator('[name=adults]').first();
+  await expect(first).toHaveJSProperty('required', true);
+  await first.fill('');
+  expect(await first.evaluate((field: HTMLInputElement) => field.validity.valueMissing)).toBe(true);
+});
+
+const TYPED = {
+  text: 'Grace',
+  message: 'Ich komme später',
+  silence: 'late',
+  reply: 'no',
+  adults: '5',
+  date: '2027-07-03',
+  time: '19:30'
+};
+const CLEARED = { ...TYPED, text: '', adults: '', date: '', time: '' };
+
+for (const address of [CASES, `${CASES}?filled`]) {
+  // The text area may only be empty when the server has given a value, else it is required.
+  const message = address === CASES ? TYPED.message : '';
+  for (const [what, entered] of [
+    ['typed', TYPED],
+    ['typed and cleared', { ...CLEARED, message }]
+  ] as const) {
+    test(`what a guest has ${what} before the scripts arrive stays on ${address}`, async ({
+      page,
+      javaScriptEnabled
+    }) => {
+      // The scripts arrive exactly when the form is filled in, however fast the computer is.
+      let release = () => {};
+      const filledIn = new Promise<void>((resolve) => (release = resolve));
+      await page.route(/\.js$/, async (route) => {
+        await filledIn;
+        await route.continue();
+      });
+      await page.goto(address, { waitUntil: 'commit' });
+
+      const field = (name: string) => page.locator(`[name=${name}]`);
+      const visible = async () => ({
+        ...Object.fromEntries(
+          await Promise.all(
+            ['text', 'message', 'silence', 'adults', 'date', 'time'].map(
+              async (name) => [name, await field(name).inputValue()] as const
+            )
+          )
+        ),
+        reply: await page.locator('[name=reply]:checked').inputValue()
+      });
+      for (const name of ['text', 'message', 'adults', 'date', 'time'] as const) {
+        await field(name).fill(TYPED[name]);
+        await field(name).fill(entered[name]);
+      }
+      await field('silence').selectOption(entered.silence);
+      await page.getByRole('radio', { name: 'Nein' }).check();
+
+      const more = page.getByRole('button', { name: 'Mehr: Erwachsene' });
+      await expect(more).toHaveCount(0);
+      release();
+      let expected: Record<string, string> = entered;
+      if (javaScriptEnabled) {
+        await more.click();
+        expected = { ...entered, adults: String(Number(entered.adults) + 1) };
+      }
+      expect(await visible()).toEqual(expected);
+      await page.getByRole('button', { name: 'Antwort senden' }).click();
+      await page.waitForURL(/reply=no/);
+      expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(expected);
+    });
+  }
+}
+
+test('the values of the server and the first option apply when nobody changes them', async ({
+  page,
+  javaScriptEnabled
+}) => {
+  await open(page, `${CASES}?filled`, javaScriptEnabled);
+  await page.getByRole('button', { name: 'Antwort senden' }).click();
+  await page.waitForURL(/text=/);
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
+    text: 'Ada',
+    message: 'Bis bald',
+    silence: 'no',
+    reply: 'maybe',
+    adults: '3',
+    date: '2027-06-12',
+    time: '18:00'
+  });
+  await open(page, CASES, javaScriptEnabled);
+  await expect(page.locator('[name=silence]')).toHaveValue('open');
+  await expect(page.locator('[name=adults]')).toHaveValue('0');
+});
+
+test('equal lines and labels are all shown', async ({ page, javaScriptEnabled }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await open(page, CASES, javaScriptEnabled);
+  await expect(page.locator('.when').getByText('18 Uhr')).toHaveCount(2);
+  await expect(page.locator('.key-figure li')).toHaveText(['1 vielleicht', '1 vielleicht']);
+  expect(errors).toEqual([]);
+});
+
+test('the colours behind a text are also printed', async ({ page }) => {
+  await page.emulateMedia({ media: 'print' });
+  await page.goto(invitation('plakat'));
+  const adjusted = await page
+    .locator('[data-surface], [data-surface] *')
+    .evaluateAll((elements) =>
+      elements.map((element) => getComputedStyle(element).printColorAdjust)
+    );
+  expect(adjusted.length).toBeGreaterThan(20);
+  expect(new Set(adjusted)).toEqual(new Set(['exact']));
 });

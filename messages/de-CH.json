@@ -78,6 +78,5 @@
   "sample_map": "Karte öffnen",
   "sample_send": "Antwort senden",
   "sample_footer": "Lena lädt ein. Deine Angaben werden am 12. Juli 2027 gelöscht.",
-  "sample_open": "Vorlage {theme} einzeln öffnen",
-  "sample_long": "Mit langem Titel"
+  "sample_open": "Vorlage {theme} einzeln öffnen"
 }
