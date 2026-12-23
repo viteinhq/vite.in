@@ -1,4 +1,4 @@
-# 0006 Persönliche Links, Rollen und E-Mail
+# 0007 Persönliche Links, Rollen und E-Mail
 
 **Stand:** Entwurf, 23.12.2026. Gilt, sobald Kim 2.4, 2.5 und 2.7 freigibt.
 
