@@ -46,7 +46,7 @@
     color: var(--color-field-text);
   }
 
-  .select:has(:disabled) {
+  .select:has(select:disabled) {
     color: var(--color-text-muted);
   }
 

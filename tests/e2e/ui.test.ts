@@ -514,6 +514,13 @@ for (const way of ['a direct visit', 'a link inside the app'] as const) {
       ).toBe('');
     }
 
+    // The empty choice does not make the field look disabled.
+    const colors = await page
+      .locator('.select')
+      .evaluateAll((fields) => fields.map((field) => getComputedStyle(field, '::after').color));
+    expect(colors).toHaveLength(3);
+    expect(new Set(colors).size).toBe(1);
+
     const send = (name: string) =>
       formOf(page, name).getByRole('button', { name: 'Antwort senden' }).click();
     await send('required');
