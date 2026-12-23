@@ -69,7 +69,7 @@
   --arrow: 0.6em;
   --tick-width: 0.3em;
   --tick-height: 0.6em;
-  --tick-top: 0.45em;
+  --tick-top: 0.2em; /* above the word, which may be as wide as its button */
   --tick-end: 0.75em;
 
   --focus-width: 3px;
