@@ -133,26 +133,20 @@ test('after going back, the form keeps what it shows', async ({ page }) => {
   await fill(page, 'Ada', 'Yes', 'I bring cake');
   await send(page);
   await stored(page, 'Ada', 'Yes', 'I bring cake');
-  for (const [address, name] of [
-    [`${invitation}/reply`, 'Bob'],
-    [invitation, 'Cleo']
+  // Chromium restores what was entered, except in the form that changes a response. It does so
+  // at some moment around the end of loading, so the test waits for the values themselves.
+  for (const [address, name, shownName, status, note] of [
+    [`${invitation}/reply`, 'Bob', 'Ada', 'Yes', 'I bring cake'],
+    [invitation, 'Cleo', 'Cleo', 'No', 'Changed']
   ] as const) {
     await page.goto(address);
     await fill(page, name, 'No', 'Changed');
     await page.goto('/');
     const letScriptsIn = await holdScripts(page);
     await page.goBack({ waitUntil: 'commit' });
-    const fields = () =>
-      page
-        .getByLabel('Your name')
-        .evaluate((input: HTMLInputElement) => [
-          ...new FormData(input.form ?? undefined).entries()
-        ]);
-    // The browser decides whether it restores the fields. What it shows must not change any more.
-    await expect(page.getByRole('contentinfo')).toBeVisible();
-    const before = (await fields()).filter(([field]) => field !== 'token');
+    await shows(page, shownName, status, note);
     await letScriptsIn();
-    expect((await fields()).filter(([field]) => field !== 'token')).toEqual(before);
+    await shows(page, shownName, status, note);
 
     await fill(page, name, 'Maybe', 'After going back');
     await send(page);
