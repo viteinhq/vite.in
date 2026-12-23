@@ -59,6 +59,17 @@ test.each<Record<string, string>>([
   expect(headers['set-cookie']).toBeUndefined();
 });
 
+test.each(['blob:', 'blob:x:'])(
+  'a page has to be an address of the web, not %s',
+  async (scheme) => {
+    const page = `${scheme}${ORIGIN}/`;
+    const { status, headers } = await choose({ locale: 'de-CH', page });
+    expect(status).toBe(400);
+    expect(headers['set-cookie']).toBeUndefined();
+    expect(headers.location).toBeUndefined();
+  }
+);
+
 test('the address of the form itself is no page', async () => {
   const { status, headers } = await request(port, { path: '/locale' });
   expect(status).toBe(404);

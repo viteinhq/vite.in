@@ -4,11 +4,12 @@ import { readForm } from '#lib/server/body.ts';
 import { rememberLocale } from '#lib/server/locale.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-/** Returns the address when it belongs to this instance. */
+/** Returns the address when it belongs to this instance. A `blob:` address has its origin too. */
 function ownAddress(value: unknown, origin: string): URL | undefined {
   if (typeof value !== 'string' || !URL.canParse(value, origin)) return undefined;
   const address = new URL(value, origin);
-  return address.origin === origin ? address : undefined;
+  const isWeb = address.protocol === 'http:' || address.protocol === 'https:';
+  return isWeb && address.origin === origin ? address : undefined;
 }
 
 /** Nobody visits this address, it only receives the form. */
