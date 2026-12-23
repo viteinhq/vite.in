@@ -6,9 +6,12 @@ import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { resolveLocale } from '#lib/server/locale.ts';
 
+let ownOrigin: string;
+
 /** Runs before the server accepts requests. An error here keeps the app from starting. */
 export const init: ServerInit = async () => {
-  const { databaseUrl } = readConfig();
+  const { databaseUrl, origin } = readConfig();
+  ownOrigin = origin;
   await migrateDatabase(databaseUrl);
   openDatabase(databaseUrl);
 };
@@ -17,6 +20,10 @@ export const init: ServerInit = async () => {
 overwriteGetLocale(() => getRequestEvent().locals.locale);
 
 export const handle: Handle = async ({ event, resolve }) => {
+  // The adapter appends the request line to ORIGIN, so an unusual one can lead to another domain.
+  // Everything that builds links from `event.url` relies on this check.
+  if (event.url.origin !== ownOrigin) return new Response('Bad Request', { status: 400 });
+
   const locale = await resolveLocale(event);
   event.locals.locale = locale;
   const response = await resolve(event, {

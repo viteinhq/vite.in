@@ -48,6 +48,28 @@ test.each<[string, Record<string, string>]>([
   expect((await submit(port, '/', {}, headers)).status).toBe(403);
 });
 
+// A request line may contain a full address instead of a path.
+test.each([
+  ['GET', 'fo://../'],
+  ['GET', 'x://y/../healthz'],
+  ['GET', `${ORIGIN}/`],
+  ['POST', 'fo://../locale']
+])('%s %s is rejected, because it changes the address of the app', async (method, path) => {
+  const { status, headers, body } = await request(port, {
+    method,
+    path,
+    // Matches the changed address, so that only the check of the address itself can reject it.
+    headers: {
+      origin: new URL(ORIGIN + path).origin,
+      'content-type': 'application/x-www-form-urlencoded'
+    },
+    body: method === 'POST' ? 'locale=de-CH&page=/' : undefined
+  });
+  expect({ status, body }).toEqual({ status: 400, body: 'Bad Request' });
+  expect(headers.location).toBeUndefined();
+  expect(headers['set-cookie']).toBeUndefined();
+});
+
 test('the health check says nothing but the state', async () => {
   const { status, headers, body } = await request(port, { path: '/healthz' });
   expect({ status, body }).toEqual({ status: 200, body: 'ok' });
