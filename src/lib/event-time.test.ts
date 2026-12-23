@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatEventDate, formatEventTime } from '#lib/event-time.ts';
+import { isTimeZone, formatEventDate, formatEventTime } from '#lib/event-time.ts';
 
 test.each([
   ['before the clocks go forward', '2027-03-27T17:00:00Z'],
@@ -22,3 +22,17 @@ test.each([
 ])('shows the date in %s for %s', (timeZone, locale, date) => {
   expect(formatEventDate(new Date('2027-03-27T17:00:00Z'), timeZone, locale)).toBe(date);
 });
+
+test.each(['Europe/Zurich', 'Europe/Kyiv', 'America/Argentina/Buenos_Aires', 'UTC'])(
+  'knows the time zone %s',
+  (timeZone) => {
+    expect(isTimeZone(timeZone)).toBe(true);
+  }
+);
+
+test.each(['', 'Mars/Phobos', '+01:00', '-05', ' Europe/Zurich', 'Europe/Zurich\n', 'local'])(
+  'does not accept %j as a time zone',
+  (timeZone) => {
+    expect(isTimeZone(timeZone)).toBe(false);
+  }
+);

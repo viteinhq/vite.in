@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { isTimeZone } from '#lib/event-time.ts';
 import { event } from './schema.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -19,11 +20,17 @@ function deleteAfter(
     : new Date((endsAt ?? startsAt).getTime() + retentionDays * DAY);
 }
 
+/** An unknown time zone could be stored, but no page could show the event any more. */
+function checkTimeZone(timeZone: string): void {
+  if (!isTimeZone(timeZone)) throw new Error('The time zone is not a known IANA name');
+}
+
 export async function createEvent(
   db: NodePgDatabase,
   values: NewEvent,
   retentionDays: number
 ): Promise<Event> {
+  checkTimeZone(values.timezone);
   const now = new Date();
   const { status = 'draft', startsAt, endsAt = null } = values;
   const [created] = await db
@@ -58,6 +65,7 @@ export async function updateEvent(
   changes: Partial<NewEvent>,
   retentionDays: number
 ): Promise<Event | undefined> {
+  if (changes.timezone !== undefined) checkTimeZone(changes.timezone);
   return db.transaction(async (tx) => {
     // The lock keeps two simultaneous changes from calculating with outdated dates.
     const [before] = await tx.select().from(event).where(eq(event.id, id)).for('update');

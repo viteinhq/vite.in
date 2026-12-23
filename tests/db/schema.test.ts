@@ -120,11 +120,17 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       ['description', 4001],
       ['address', 501],
       ['theme', 51],
-      ['locale', 36],
-      ['timezone', 65]
+      ['locale', 36]
     ])('an event whose %s has %i characters', (field, length) =>
       rejects(newEvent({ [field]: 'x'.repeat(length) }), TOO_LONG)
     );
+
+    test('a time zone with 65 characters', async () => {
+      // createEvent and updateEvent already reject it, so this asks the database directly.
+      const { id } = await newEvent();
+      const timezone = 'x'.repeat(65);
+      await rejects(db.update(event).set({ timezone }).where(eq(event.id, id)), TOO_LONG);
+    });
 
     test('a label, guest name, note or companion name that is too long', async () => {
       const { id } = await newEvent();
@@ -151,6 +157,29 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       await rejects(newResponse(missing), FOREIGN_KEY);
       await rejects(db.insert(companion).values({ responseId: missing }), FOREIGN_KEY);
     });
+  });
+
+  test.each(['Mars/Phobos', '+01:00', '', 'Europe/Zurich '])(
+    'the unknown time zone %j is neither created nor updated',
+    async (timezone) => {
+      const message = 'The time zone is not a known IANA name';
+      const { id } = await newEvent();
+      const count = () => db.$count(event);
+      const before = await count();
+      await expect(newEvent({ timezone })).rejects.toThrow(message);
+      expect(await count()).toBe(before);
+
+      const change = updateEvent(db, id, { title: 'Summer', timezone }, RETENTION_DAYS);
+      await expect(change).rejects.toThrow(message);
+      const [stored] = await db.select().from(event).where(eq(event.id, id));
+      expect(stored).toMatchObject({ title: 'Party', timezone: 'Europe/Zurich' });
+    }
+  );
+
+  test('an event can move to another time zone', async () => {
+    const { id } = await newEvent();
+    const moved = await updateEvent(db, id, { timezone: 'Asia/Tokyo' }, RETENTION_DAYS);
+    expect(moved?.timezone).toBe('Asia/Tokyo');
   });
 
   test('values exactly at the limits are accepted', async () => {

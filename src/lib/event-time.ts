@@ -10,3 +10,14 @@ export function formatEventTime(instant: Date, timeZone: string, locale: string)
 export function formatEventDate(instant: Date, timeZone: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone }).format(instant);
 }
+
+/** True for IANA names such as `Europe/Zurich`. An offset such as `+01:00` knows no summer time. */
+export function isTimeZone(value: string): boolean {
+  if (!/^[a-z]/i.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
