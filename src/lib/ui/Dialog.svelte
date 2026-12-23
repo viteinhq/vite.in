@@ -21,6 +21,7 @@
   let { opener, variant = 'secondary', action, title, cancel, children }: Props = $props();
   const id = $props.id();
   let dialog: HTMLDialogElement;
+  let cancelForm: HTMLFormElement;
 </script>
 
 <form method="GET" {action}>
@@ -30,6 +31,8 @@
     onclick={(event: MouseEvent) => {
       event.preventDefault();
       dialog.showModal();
+      // Nobody decides by pressing the same key twice.
+      cancelForm.querySelector('button')?.focus();
     }}
   >
     {opener}
@@ -41,7 +44,9 @@
     <h2 id="{id}-title">{title}</h2>
     {@render children()}
     <!-- The browser closes the dialog and gives the focus back to the button. -->
-    <form method="dialog"><Button variant="secondary">{cancel}</Button></form>
+    <form method="dialog" bind:this={cancelForm}>
+      <Button variant="secondary">{cancel}</Button>
+    </form>
   </div>
 </dialog>
 
