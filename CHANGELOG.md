@@ -51,6 +51,6 @@
 - Hosts see how many adults and children come. "Maybe" is counted separately.
 - An event takes at most 500 responses. When it is full, stored responses can still be changed.
 - Hosts can delete an event at once, after a page that asks first.
-- Events are deleted automatically when their time has passed, at every start of the app and every day at 03:17 UTC. If the clocks of the app and Postgres differ by more than five minutes, nothing is deleted and the log contains an error.
+- Events are deleted automatically when their time has passed, at every start of the app and every day at 03:17 UTC. If the clocks of the app and Postgres differ by more than five minutes, nothing is deleted and the log contains an error. An event that cannot be deleted does not keep others.
 - The app plans its daily work with pg-boss, in the database schema `pgboss`. The database user needs the right to create schemas. `docs/betrieb.md` explains deletion, backups and rights.
 - Fields for date and time keep a date that is half corrected when the scripts of a page arrive late.

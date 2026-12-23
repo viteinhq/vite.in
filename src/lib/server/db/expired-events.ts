@@ -1,10 +1,14 @@
 import { and, inArray, lte, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { DatabaseError } from 'pg';
 import { event } from './schema.ts';
 import { describeDatabaseError } from './migrate.ts';
 
 /** The most events that one statement deletes. */
 const PACKAGE = 500;
+
+/** How long one run divides packages that fail, in milliseconds. It then tries each of them once. */
+const DIVIDING_TIME = 5 * 60 * 1000;
 
 /** Beyond this difference in milliseconds, one of the two clocks is wrong. */
 const MAX_CLOCK_DIFFERENCE = 5 * 60 * 1000;
@@ -24,31 +28,31 @@ async function clockDifference(db: NodePgDatabase): Promise<number> {
 }
 
 /**
- * Deletes one package. The condition is part of the statement: it waits for a host who moves an
- * event at the same moment, and then looks at the new date. Several apps lock the events in the
- * same order, so that none blocks another.
+ * True when Postgres rejects what a statement does. False when the connection is lost or Postgres
+ * takes no work at all, because smaller packages would fail in the same way.
+ */
+function isAboutEvents(error: unknown): boolean {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    if (cause instanceof DatabaseError) return !/^(08|53|57P)/.test(cause.code ?? '08');
+  }
+  return false;
+}
+
+/**
+ * Deletes one package. The condition is part of the statement: when a host moves an event at the
+ * same moment, Postgres waits and then looks at the new date.
  */
 async function deletePackage(db: NodePgDatabase, ids: string[]): Promise<number> {
-  const due = db
-    .select({ id: event.id })
-    .from(event)
-    .where(and(inArray(event.id, ids), isDue))
-    .orderBy(event.id)
-    .for('update');
-  const { rowCount } = await db.delete(event).where(and(inArray(event.id, due), isDue));
+  const { rowCount } = await db.delete(event).where(and(inArray(event.id, ids), isDue));
   return rowCount ?? 0;
 }
 
 /**
  * Deletes all events whose time is over, with everything that belongs to them. Never throws. The
- * log only learns how many there were. Stops between two packages when the signal says so.
+ * log only learns how many there were. A package that fails is divided until only the events are
+ * left that cannot be deleted. Stops between two packages when the signal says so.
  */
 export async function deleteExpiredEvents(db: NodePgDatabase, signal?: AbortSignal): Promise<void> {
-  let deleted = 0;
-  const report = (problem: string, error: unknown) => {
-    // The app closes its connections when it stops. The next start continues.
-    if (!signal?.aborted) console.error(`${problem} (${describeDatabaseError(error)})`);
-  };
   try {
     const difference = await clockDifference(db);
     if (!(difference <= MAX_CLOCK_DIFFERENCE)) {
@@ -57,19 +61,39 @@ export async function deleteExpiredEvents(db: NodePgDatabase, signal?: AbortSign
       );
       return;
     }
-    // Read once, so that an event that cannot be deleted never leads to another round.
-    const due = await db.select({ id: event.id }).from(event).where(isDue).orderBy(event.id);
-    for (let start = 0; start < due.length && !signal?.aborted; start += PACKAGE) {
-      const ids = due.slice(start, start + PACKAGE).map(({ id }) => id);
+    const due = await db.select({ id: event.id }).from(event).where(isDue);
+    const ids = due.map(({ id }) => id);
+    const packages: string[][] = [];
+    for (let start = 0; start < ids.length; start += PACKAGE) {
+      packages.push(ids.slice(start, start + PACKAGE));
+    }
+
+    const end = performance.now() + DIVIDING_TIME;
+    let deleted = 0;
+    let left = 0;
+    let firstError: unknown;
+    // Every round takes one package and adds none or two smaller ones, so this always ends.
+    for (let next; !signal?.aborted && (next = packages.pop());) {
       try {
-        deleted += await deletePackage(db, ids);
+        deleted += await deletePackage(db, next);
       } catch (error) {
-        report('Some expired events could not be deleted', error);
+        firstError ??= error;
+        if (next.length > 1 && isAboutEvents(error) && performance.now() < end) {
+          const middle = Math.ceil(next.length / 2);
+          packages.push(next.slice(0, middle), next.slice(middle));
+        } else {
+          left += next.length;
+        }
       }
     }
+    if (left > 0 && !signal?.aborted) {
+      const reason = describeDatabaseError(firstError);
+      console.error(`Expired events that could not be deleted: ${left} (${reason})`);
+    }
+    console.log(`Expired events deleted: ${deleted}`);
   } catch (error) {
-    report('The expired events could not be read', error);
-    return;
+    // The app closes its connections when it stops. The next start continues.
+    if (signal?.aborted) return;
+    console.error(`The expired events could not be read (${describeDatabaseError(error)})`);
   }
-  console.log(`Expired events deleted: ${deleted}`);
 }

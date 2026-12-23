@@ -159,31 +159,83 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
       ]);
     });
 
-    test('continues after a package that fails, and then ends', async () => {
+    test('without a readable clock deletes nothing', async () => {
+      const id = await newEvent(db, true);
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(NaN);
+      await deleteExpiredEvents(db);
+      clock.mockRestore();
+      expect(await idsOf()).toEqual([id]);
+      expect(log).toEqual([expect.stringContaining('No expired events were deleted')]);
+    });
+
+    /** Adds expired events and makes some of them impossible to delete. */
+    const refuse = async (count: number, places: number[]) => {
       await pool.query(
         `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after)
          select 'id-' || n, 'Secret title', 'plain', 'de', now(), 'Europe/Zurich', 'Secret host', now()
-         from generate_series(1, 1200) n`
+         from generate_series(1, $1::int) n`,
+        [count]
       );
-      // One event in the middle cannot be deleted. The packages follow the order of the IDs.
       await pool.query(`
-        create function refuse() returns trigger language plpgsql as
-          $$ begin raise exception 'Secret title' using errcode = 'P0001'; end $$`);
+        create table refused (id uuid);
+        create function refuse() returns trigger language plpgsql as $$ begin
+          if exists (select from refused where id = old.id) then
+            raise exception 'Secret title' using errcode = 'P0001';
+          end if;
+          return old;
+        end $$;
+        create trigger refuse before delete on event for each row execute function refuse()`);
       const { rows } = await pool.query<{ id: string }>(
-        'select id from event order by id offset 700 limit 1'
+        `insert into refused
+         select id from (select id, row_number() over (order by id) as place from event) as all_events
+         where place = any($1) returning id`,
+        [places]
       );
-      await pool.query(`create trigger refuse before delete on event for each row
-        when (old.id = '${rows[0]?.id}') execute function refuse()`);
+      return rows.map(({ id }) => id).sort();
+    };
+
+    test('leaves only the events that cannot be deleted, and then ends', async () => {
+      const refused = await refuse(1200, [1, 700, 701, 1200]);
+      expect(refused).toHaveLength(4);
       await deleteExpiredEvents(db);
-      expect(await idsOf()).toHaveLength(500);
+      expect((await idsOf()).sort()).toEqual(refused);
       expect(log).toEqual([
-        'Some expired events could not be deleted (code P0001)',
-        'Expired events deleted: 700'
+        'Expired events that could not be deleted: 4 (code P0001)',
+        'Expired events deleted: 1196'
       ]);
 
       await pool.query('drop trigger refuse on event');
       await deleteExpiredEvents(db);
       expect(await idsOf()).toEqual([]);
+    });
+
+    test('ends when no event at all can be deleted', async () => {
+      const all = Array.from({ length: 100 }, (_, index) => index + 1);
+      await refuse(100, all);
+      const query = vi.spyOn(Pool.prototype, 'query');
+      await deleteExpiredEvents(db);
+      expect(await idsOf()).toHaveLength(100);
+      expect(log).toEqual([
+        'Expired events that could not be deleted: 100 (code P0001)',
+        'Expired events deleted: 0'
+      ]);
+      // Twice as many statements as events at most, however they fail.
+      expect(query.mock.calls.length).toBeGreaterThan(100);
+      expect(query.mock.calls.length).toBeLessThan(210);
+    });
+
+    test('does not repeat packages when the connection is lost', async () => {
+      await refuse(1200, []);
+      await pool.query(`
+        create or replace function refuse() returns trigger language plpgsql as
+          $$ begin perform pg_terminate_backend(pg_backend_pid()); return old; end $$`);
+      pool.on('error', () => {});
+      const query = vi.spyOn(Pool.prototype, 'query');
+      await deleteExpiredEvents(db);
+      // The clock, the list and one attempt for each of the three packages.
+      expect(query).toHaveBeenCalledTimes(5);
+      expect(log[0]).toMatch(/^Expired events that could not be deleted: 1200 \(/);
+      expect(log).toHaveLength(2);
     });
 
     test('several at once delete everything without an error', async () => {
