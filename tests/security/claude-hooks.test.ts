@@ -1,38 +1,86 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vitest';
 import { isolatedEnv, useRepository } from './repository.ts';
 
-const hook = path.resolve(import.meta.dirname, '../../.claude/hooks/protect-migrations.sh');
+const hooks = path.resolve(import.meta.dirname, '../../.claude/hooks');
+const migration = 'drizzle/0000_first/migration.sql';
 const repo = useRepository();
 let worktree: string;
+let outside: string;
 
-function edit(file: string, cwd = repo.dir) {
-  return spawnSync('/bin/bash', [hook], {
-    cwd,
+/** Runs a hook the way Claude Code does: started in the main folder, `cwd` names the worktree. */
+function run(hook: string, cwd: string, file?: string, env: NodeJS.ProcessEnv = {}) {
+  return spawnSync('/bin/bash', [path.join(hooks, hook)], {
+    cwd: repo.dir,
     input: JSON.stringify({ cwd, tool_input: { file_path: file } }),
-    env: { ...isolatedEnv, CLAUDE_PROJECT_DIR: repo.dir },
+    env: { ...isolatedEnv, CLAUDE_PROJECT_DIR: repo.dir, ...env },
     encoding: 'utf8'
   });
 }
 
+/** A Prettier that only leaves a mark, to see whether and where it was started. */
+function fakePrettier(root: string) {
+  const bin = path.join(root, 'node_modules/.bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, 'prettier'), '#!/bin/sh\npwd -P > ran-in\n', { mode: 0o755 });
+}
+
 beforeEach(() => {
+  outside = realpathSync(mkdtempSync(path.join(tmpdir(), 'vitein-outside-')));
   mkdirSync(path.join(repo.dir, 'drizzle/0000_first'), { recursive: true });
-  writeFileSync(path.join(repo.dir, 'drizzle/0000_first/migration.sql'), 'select 1;\n');
+  writeFileSync(path.join(repo.dir, migration), 'select 1;\n');
   repo.commitAll();
   worktree = path.join(realpathSync(repo.dir), '.claude/worktrees/agent');
   repo.git('worktree', 'add', '--quiet', '-b', 'agent', worktree);
 });
 
+afterEach(() => {
+  rmSync(outside, { recursive: true, force: true });
+});
+
+const blocked = (root: string, file: string) => {
+  const { status, stderr } = run('protect-migrations.sh', root, file);
+  expect({ file, status }).toEqual({ file, status: 2 });
+  expect(stderr).toContain('already committed');
+};
+
 test('a committed migration cannot be edited, neither in the main folder nor in a worktree', () => {
-  const file = 'drizzle/0000_first/migration.sql';
   for (const root of [repo.dir, worktree]) {
-    for (const spelling of [path.join(root, file), file, `${root}/drizzle/../${file}`]) {
-      const { status, stderr } = edit(spelling, root);
-      expect({ spelling, status }).toEqual({ spelling, status: 2 });
-      expect(stderr).toContain(`${file} is already committed`);
-    }
+    blocked(root, path.join(root, migration));
+    blocked(root, `${root}/drizzle/../${migration}`);
+    blocked(root, `${root}/Drizzle/0000_First/MIGRATION.sql`);
+    symlinkSync(path.join(root, migration), path.join(root, 'link.sql'));
+    blocked(root, path.join(root, 'link.sql'));
+  }
+});
+
+test('a relative path belongs to the folder in which the agent works', () => {
+  // Only the worktree still has the migration in its last commit.
+  repo.git('rm', '--quiet', '-r', 'drizzle');
+  repo.commitAll();
+  blocked(worktree, migration);
+  expect(run('protect-migrations.sh', repo.dir, migration).status).toBe(0);
+});
+
+test('a committed migration cannot be written again after it was deleted', () => {
+  for (const root of [repo.dir, worktree]) {
+    rmSync(path.join(root, migration));
+    blocked(root, path.join(root, migration));
+    rmSync(path.join(root, 'drizzle'), { recursive: true });
+    blocked(root, path.join(root, migration));
+    blocked(root, migration);
   }
 });
 
@@ -43,6 +91,31 @@ test('new migrations and other files can be edited in a worktree', () => {
     'drizzle/0001_next/migration.sql',
     'src/a.ts'
   ]) {
-    expect({ file, status: edit(path.join(worktree, file)).status }).toEqual({ file, status: 0 });
+    const { status } = run('protect-migrations.sh', worktree, path.join(worktree, file));
+    expect({ file, status }).toEqual({ file, status: 0 });
   }
+});
+
+test('a changed file is formatted from the root of its own checkout', () => {
+  fakePrettier(worktree);
+  run('format.sh', worktree, path.join(worktree, 'src/a.ts'));
+  expect(readFileSync(path.join(worktree, 'ran-in'), 'utf8').trim()).toBe(worktree);
+});
+
+test('no code from another repository runs', () => {
+  repo.git('init', '--quiet', outside);
+  fakePrettier(outside);
+  run('format.sh', worktree, path.join(outside, 'a.ts'));
+  expect(existsSync(path.join(outside, 'ran-in'))).toBe(false);
+});
+
+test.each([0, 1])('the check before the end runs in the worktree (pnpm ends with %i)', (code) => {
+  mkdirSync(path.join(worktree, 'node_modules'));
+  const pnpm = `#!/bin/sh\necho "$(pwd -P) $*"\nexit ${code}\n`;
+  writeFileSync(path.join(outside, 'pnpm'), pnpm, { mode: 0o755 });
+  const { status, stderr } = run('check-before-stop.sh', worktree, undefined, {
+    PATH: `${outside}:${process.env.PATH}`
+  });
+  expect(stderr).toContain(`${worktree} check:quick`);
+  expect(status).toBe(code === 0 ? 0 : 2);
 });
