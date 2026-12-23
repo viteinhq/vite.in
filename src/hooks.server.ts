@@ -33,6 +33,11 @@ export const handle: Handle = async ({ event, resolve }) => {
   // Everything that builds links from `event.url` relies on this check.
   if (event.url.origin !== ownOrigin) return new Response('Bad Request', { status: 400 });
 
+  // A secret link takes no form. SvelteKit would repeat the address in some answers.
+  if (event.request.method === 'POST' && /^\/[hr]\//.test(event.route.id ?? '')) {
+    return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
+  }
+
   // Before anything else can read it, and for every route that does not say otherwise.
   const larger = event.route.id === null ? undefined : LARGER_BODY_LIMITS[event.route.id];
   // SvelteKit hands this same object to every route. Only the type calls the field read-only.

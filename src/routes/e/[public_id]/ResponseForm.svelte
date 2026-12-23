@@ -15,10 +15,15 @@
     values?: ResponseValues;
     problems?: ResponseProblems;
     submitLabel: string;
+    /**
+     * The form changes a response that exists. After going back, the page may show another one, so
+     * browsers must not fill in what was entered before. With `off`, they do not.
+     */
+    changes?: boolean;
     /** Hidden fields of the page. */
     children: Snippet;
   }
-  let { values, problems, submitLabel, children }: Props = $props();
+  let { values, problems, submitLabel, changes = false, children }: Props = $props();
 
   // On the server, Svelte ignores the default value of a text area. So only there it is the value.
   const note = $derived(values?.note ?? '');
@@ -28,7 +33,7 @@
   A plain form on purpose: it works the same with and without JavaScript. The fields only get
   default values, so the scripts keep what the guest has entered before they arrived.
 -->
-<form method="POST">
+<form method="POST" autocomplete={changes ? 'off' : undefined}>
   {@render children()}
 
   <p>
@@ -38,7 +43,7 @@
       name="name"
       required
       maxlength={MAX_NAME}
-      autocomplete="name"
+      autocomplete={changes ? 'off' : 'name'}
       defaultValue={values?.name ?? ''}
       aria-invalid={problems?.name}
       aria-describedby={problems?.name && 'name-problem'}

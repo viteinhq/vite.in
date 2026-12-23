@@ -248,6 +248,25 @@ describe('a link that gives no access', () => {
     }
   });
 
+  test.each(['text/html', 'application/json', '*/*'])(
+    'takes no form, and the answer does not repeat it: %s',
+    async (accept) => {
+      const { token } = await newEvent();
+      for (const address of [`/h/${token}`, `/r/${token}`, `/h/${token}/`, `/%68/${token}`]) {
+        const { status, headers, body } = await submit(
+          port,
+          address,
+          {},
+          { origin: ORIGIN, accept }
+        );
+        expect(status).toBe(405);
+        expect(headers.allow).toBe('GET, HEAD');
+        expect(body.includes(token)).toBe(false);
+        expect(JSON.stringify(headers).includes(token)).toBe(false);
+      }
+    }
+  );
+
   test('a draft looks like an event that does not exist, also in its language', async () => {
     const { address } = await newEvent({ status: 'draft', locale: 'de' });
     const english = { 'accept-language': 'en' };
@@ -460,6 +479,47 @@ describe('sending a response', () => {
       expect(answer.body).toContain('My &lt;b>note');
     }
     expect(await namesOf(id)).toEqual(['Ada']);
+  });
+
+  test('that is no longer the one of this visitor changes and shows nothing', async () => {
+    const { id, address, publicId } = await newEvent();
+    const beat = await newResponse(publicId, 'Beat');
+    const cora = await newResponse(publicId, 'Cora', 'Secret note');
+    // The form still shows Beat, but Cora has responded on the same device in the meantime.
+    for (const name of ['', 'Beat B.']) {
+      const ids: Record<string, string>[] = [{ id: beat.id }, { id: '' }, { id: 'x' }, {}];
+      for (const field of ids) {
+        const fields = { ...field, name, status: 'no', note: 'My note' };
+        const { status, body } = await post(`${address}/reply`, fields, cora.cookie);
+        expect(status).toBe(404);
+        expect(body).not.toMatch(/Cora|Secret note/);
+        expect(body).not.toContain(cora.id);
+      }
+    }
+    expect(await namesOf(id)).toEqual(['Beat', 'Cora']);
+  });
+
+  test('with invalid fields keeps the response it belongs to', async () => {
+    const { id, address, publicId } = await newEvent();
+    const hidden = ({ body }: Answer, name: string) =>
+      new RegExp(`name="${name}" value="([^"]*)"`).exec(body)?.[1];
+    const guest = await newResponse(publicId, 'Ada');
+    const changed = await post(`${address}/reply`, { id: guest.id }, guest.cookie);
+    expect(changed.status).toBe(400);
+    expect(hidden(changed, 'id')).toBe(guest.id);
+
+    // Cora has responded in another tab. The first form stays what it was: a new response.
+    const token = newToken();
+    const sent = await post(address, { token, name: '' }, guest.cookie);
+    expect(sent.status).toBe(400);
+    expect(hidden(sent, 'token') === token).toBe(true);
+
+    // Going back and sending something invalid does not lead to a second response either.
+    await post(address, { token, name: 'Bob', status: 'yes' });
+    const again = await post(address, { token, name: '' });
+    const next = hidden(again, 'token') ?? '';
+    await post(address, { token: next, name: 'Bob B.', status: 'yes' });
+    expect(await namesOf(id)).toEqual(['Ada', 'Bob']);
   });
 
   test('is not possible after the start of the event', async () => {

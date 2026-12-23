@@ -28,12 +28,13 @@ export const actions: Actions = {
     const token = form.get('token');
     if (!isToken(token)) error(400);
     const { input, values, problems } = readResponse(form);
-    if (!input) return fail(400, { values, problems });
+    // Keeps the token, so that the corrected form still belongs to the same response.
+    if (!input) return fail(400, { token, values, problems });
 
     const response = await createResponse(getDatabase(), publicId, token, input);
     if (!response) error(404);
     // The page explains it, because `open` is false now.
-    if (response === 'closed') return fail(409, { values, problems });
+    if (response === 'closed') return fail(409, { token, values, problems });
     rememberToken(event, 'guest', token, { publicId, deleteAfter: response.deleteAfter });
     redirect(303, `/e/${publicId}/reply`);
   }

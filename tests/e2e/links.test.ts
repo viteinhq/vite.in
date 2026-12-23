@@ -212,6 +212,42 @@ test('an incomplete response keeps what the guest has entered', async ({ page })
   await showsAnswer(page, 'Ada', 'Maybe');
 });
 
+test('two guests on one device never change the response of each other', async ({ context }) => {
+  const { invitation, hostLink } = await createEvent();
+  const [first, second] = [await context.newPage(), await context.newPage()];
+  await first.goto(invitation);
+  await answer(first, 'Beat', 'Yes');
+  await showsAnswer(first, 'Beat', 'Yes');
+  await second.goto(invitation);
+  await answer(second, 'Cora', 'Maybe', 'Note of Cora');
+  await showsAnswer(second, 'Cora', 'Maybe');
+
+  // The first tab still shows Beat. An invalid form is no way to the response of Cora.
+  await answer(first, ' ', 'No', 'Note of Beat');
+  await expect(first.getByRole('heading')).toHaveText('Page not found');
+  // Going back shows the response of Cora now, and nothing that was entered for Beat.
+  await first.goBack();
+  await showsAnswer(first, 'Cora', 'Maybe');
+  await expect(first.getByLabel('Your name')).toHaveValue('Cora');
+  await expect(first.getByLabel('Maybe')).toBeChecked();
+  await expect(first.getByLabel('Note')).toHaveValue('Note of Cora');
+
+  // A rejected new response stays a new one, also when somebody else responds in between.
+  await first.goto(invitation);
+  await answer(first, ' ', 'No');
+  await expect(first.getByLabel('Your name')).toHaveAccessibleDescription(/Enter your name/);
+  await second.goto(invitation);
+  await answer(second, 'Dora', 'Yes');
+  await showsAnswer(second, 'Dora', 'Yes');
+  await answer(first, 'Emil', 'No');
+  await showsAnswer(first, 'Emil', 'No');
+
+  await first.goto(hostLink);
+  const names = await first.getByRole('term').allTextContents();
+  expect(names.sort()).toEqual(['Beat', 'Cora', 'Dora', 'Emil']);
+  await expect(first.getByText('Note of Cora')).toBeVisible();
+});
+
 test('a form with far too much text is explained', async ({ page }) => {
   const { invitation } = await createEvent();
   await page.goto(invitation);

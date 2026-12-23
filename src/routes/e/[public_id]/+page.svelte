@@ -15,7 +15,7 @@
   <p>{m.invitation_from({ host: data.hostName })}</p>
   {#if data.open}
     <ResponseForm values={form?.values} problems={form?.problems} submitLabel={m.response_send()}>
-      <input type="hidden" name="token" value={data.token} />
+      <input type="hidden" name="token" value={form?.token ?? data.token} />
     </ResponseForm>
   {:else}
     <p>{m.response_closed()}</p>
