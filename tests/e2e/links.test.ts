@@ -235,8 +235,10 @@ test('an unknown link is explained in both languages', async ({ page, context })
     await expect(page.getByRole('heading')).toHaveText('Page not found');
     await page.getByRole('button', { name: 'Deutsch' }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'de-CH');
+    // Only the browser history keeps the address of a secret link.
+    await expect(page).toHaveURL(address.startsWith('/e/') ? address : '/');
+    await page.goto(address);
     await expect(page.getByRole('heading')).toHaveText('Seite nicht gefunden');
-    await expect(page).toHaveURL(address);
   }
   await watched.expectNothing();
 });

@@ -1,37 +1,38 @@
 import { expect, test } from 'vitest';
-import { protectAnswer } from '#lib/server/headers.ts';
+import { addMissingPolicy, isPublicAddress } from '#lib/server/headers.ts';
 
 test.each([
-  ['/e/id', true],
-  ['/e', true],
-  ['/h/token/more', true],
-  ['/r/token', true],
-  // The router decodes addresses, so this is the same page.
-  ['/%68/token', true],
-  ['/h/%ff', true],
-  ['/', false],
-  ['/healthz', false],
-  ['/locale', false],
-  ['/x/e/id', false]
-])('%s is private: %s', (pathname, isPrivate) => {
-  const headers = new Headers({ 'cache-control': 'private' });
-  protectAnswer(headers, pathname);
-  expect(Object.fromEntries(headers)).toEqual(
-    isPrivate
-      ? { 'cache-control': 'no-store', 'referrer-policy': 'origin', 'x-robots-tag': 'noindex' }
-      : { 'cache-control': 'private' }
-  );
+  ['/', true],
+  ['/?a=/h/token', true],
+  ['/healthz', true],
+  ['/_app/immutable/start.js', true],
+  ['/e/id', false],
+  ['/h/token', false],
+  ['//h/token', false],
+  ['/H/token', false],
+  ['/nothing', false],
+  ['/_app/../h/token', false],
+  ['/_app/%2e%2e/h/token', false],
+  ['https://party.example/h/token', false],
+  ['*', false],
+  [undefined, false]
+])('%s is public: %s', (address, expected) => {
+  expect(isPublicAddress(address)).toBe(expected);
 });
 
 test('a page without a policy may not load anything', () => {
   const page = new Headers({ 'content-type': 'text/html; charset=utf-8' });
-  protectAnswer(page, '/');
+  addMissingPolicy(page);
   expect(page.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'");
 
   const other = new Headers({
     'content-type': 'text/html',
     'content-security-policy': "default-src 'self'"
   });
-  protectAnswer(other, '/');
+  addMissingPolicy(other);
   expect(other.get('content-security-policy')).toBe("default-src 'self'");
+
+  const text = new Headers({ 'content-type': 'text/plain' });
+  addMissingPolicy(text);
+  expect(text.has('content-security-policy')).toBe(false);
 });

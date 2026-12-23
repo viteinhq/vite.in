@@ -228,6 +228,26 @@ describe('a link that gives no access', () => {
     }
   });
 
+  test('never repeats its secret part, however the address is written', async () => {
+    const token = newToken();
+    for (const address of [
+      ...[
+        `/h/${token}`,
+        `/r/${token}`,
+        `/h/${token}/`,
+        `/h/${token}/more`,
+        `/h/${token}?a=${token}`
+      ],
+      ...[`//h/${token}`, `/H/${token}`, `/h%2F${token}`, `/%68/${token}`]
+    ]) {
+      const { status, headers, body } = await get(address);
+      expect(status).toBe(404);
+      expect(body).toContain('Page not found');
+      expect(body.includes(token)).toBe(false);
+      expect(JSON.stringify(headers).includes(token)).toBe(false);
+    }
+  });
+
   test('a draft looks like an event that does not exist, also in its language', async () => {
     const { address } = await newEvent({ status: 'draft', locale: 'de' });
     const english = { 'accept-language': 'en' };
@@ -310,6 +330,30 @@ describe('the right to one event or response', () => {
     expect(own.status).toBe(303);
     expect(own.headers.location).toBe(`${address}/reply`);
     expect(await namesOf(id)).toEqual(['Bob', 'Eve']);
+  });
+
+  test('a guest cannot open or change anything at another event', async () => {
+    const [a, b] = [await newEvent(), await newEvent({ title: 'Secret title' })];
+    const ada = await newResponse(a.publicId, 'Ada');
+    const bob = await newResponse(b.publicId, 'Bob');
+    // Browsers do not even send this cookie to the other event, but others can.
+    const { status, body } = await get(`${b.address}/reply`, ada.cookie);
+    expect(status).toBe(404);
+    expect(body).not.toMatch(/Secret title|Ada|Bob/);
+    for (const id of [ada.id, bob.id]) {
+      const eve = { id, name: 'Eve', status: 'no' };
+      expect((await post(`${b.address}/reply`, eve, ada.cookie)).status).toBe(404);
+    }
+    expect(await namesOf(a.id)).toEqual(['Ada']);
+    expect(await namesOf(b.id)).toEqual(['Bob']);
+  });
+
+  test('an invitation does not renew the cookies of another event', async () => {
+    const [a, b] = [await newEvent(), await newEvent()];
+    const guest = await newResponse(a.publicId);
+    const answer = await get(b.address, `${a.cookie}; ${guest.cookie}`);
+    expect(answer.status).toBe(200);
+    expect(answer.headers['set-cookie']).toBeUndefined();
   });
 
   test('pages contain neither a hash nor the secret link itself', async () => {
@@ -489,9 +533,11 @@ test('code in a title, a name or a note appears as text', async () => {
 describe('headers', () => {
   const PRIVATE = {
     'referrer-policy': 'origin',
-    'cache-control': 'no-store',
+    'cache-control': expect.stringMatching(/^(private, )?no-store$/) as string,
     'x-robots-tag': 'noindex'
   };
+  const protectedBy = ({ headers }: Answer) =>
+    Object.fromEntries(Object.keys(PRIVATE).map((name) => [name, headers[name]]));
   const directives = ({ headers }: Answer) => {
     const header = String(headers['content-security-policy']);
     return Object.fromEntries(
@@ -512,7 +558,16 @@ describe('headers', () => {
       'unknown, encoded': await get(`/%68/${newToken()}`),
       'trailing slash': await get(`/h/${token}/`),
       'too long': await get(`/h/${token}/more`),
-      malformed: await get('/h/%ff'),
+      malformed: await get(`/%68/${token}%ff`),
+      'two slashes': await get(`//h/${token}`),
+      'capital letter': await get(`/H/${token}`),
+      'encoded slash': await get(`/h%2F${token}`),
+      'route module': await get(`/h/${token}/__route.js`),
+      'another address': await get(`fo://h/${token}`),
+      'another website': await submit(port, address, {}, { origin: 'https://evil.example' }),
+      'invitation with a slash': await get(`${address}/`),
+      'host page with a slash': await get(`${address}/host/`, cookie),
+      'not a page': await get('/nothing'),
       invitation: await get(address),
       'unknown invitation': await get('/e/unknown'),
       'host page': await get(`${address}/host`, cookie),
@@ -522,8 +577,6 @@ describe('headers', () => {
       sent: await post(address, { token: newToken(), name: 'Bob', status: 'yes' }),
       invalid: await post(address, { token: newToken() })
     };
-    const protectedBy = ({ headers }: Answer) =>
-      Object.fromEntries(Object.keys(PRIVATE).map((name) => [name, headers[name]]));
     for (const [name, answer] of Object.entries(answers)) {
       expect({ name, ...protectedBy(answer) }).toEqual({ name, ...PRIVATE });
     }
@@ -531,9 +584,16 @@ describe('headers', () => {
     expect(answers['trailing slash'].headers.location).toBe(`${address}/host`);
   });
 
-  test('do not hide the home page', async () => {
-    const { headers } = await get('/');
-    expect(headers['x-robots-tag']).toBeUndefined();
+  test('leave the home page, the health check and the files of the app as they are', async () => {
+    const home = await get('/');
+    const [script] = /_app\/immutable\/[^"']+\.js/.exec(home.body) ?? [];
+    const file = await get(`/${script}`);
+    expect(file.status).toBe(200);
+    expect(file.headers['cache-control']).toBe('public,max-age=31536000,immutable');
+    for (const answer of [home, file, await get('/healthz')]) {
+      expect(answer.headers['x-robots-tag']).toBeUndefined();
+      expect(answer.headers['referrer-policy']).toBeUndefined();
+    }
   });
 
   test('allow only own content on every page, and no page inside of another', async () => {
@@ -579,6 +639,46 @@ describe('headers', () => {
       'frame-ancestors': ["'none'"]
     });
   });
+});
+
+test('while something else locks an event, all others stay reachable', async () => {
+  const [locked, other] = [await newEvent(), await newEvent()];
+  const fields = { name: 'Ada', status: 'yes' };
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await client.query('select 1 from event where id = $1 for update', [locked.id]);
+    // Twice as many as the app has connections to the database.
+    const waiting = Array.from({ length: 20 }, () =>
+      post(locked.address, { ...fields, token: newToken() })
+    );
+    await expect
+      .poll(async () => {
+        const { rows } = await pool.query<{ waiting: number }>(
+          "select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock'"
+        );
+        return rows[0]?.waiting;
+      })
+      .toBe(10);
+    const [sent, page, health] = await Promise.all([
+      post(other.address, { ...fields, token: newToken() }),
+      get(other.address),
+      get('/healthz')
+    ]);
+    expect([sent.status, page.status, health.status]).toEqual([303, 200, 200]);
+    for (const { status, body } of await Promise.all(waiting)) {
+      expect(status).toBe(500);
+      expect(body).toContain('Please try again later.');
+    }
+  } finally {
+    await client.query('rollback');
+    client.release();
+  }
+  expect(await namesOf(locked.id)).toEqual([]);
+  expect(await namesOf(other.id)).toEqual(['Ada']);
+  // Nothing stays locked.
+  expect((await post(locked.address, { ...fields, token: newToken() })).status).toBe(303);
+  expect(app.output()).toContain('code 55P03');
 });
 
 // These come last, because the log of all tests above belongs to them.
