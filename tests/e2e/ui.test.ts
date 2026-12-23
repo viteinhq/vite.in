@@ -790,7 +790,7 @@ for (const [name, before, then, expected] of [
     await page.keyboard.type(then);
     await expect(field).toHaveValue(expected);
     await page.getByRole('button', { name: 'Antwort senden' }).click();
-    await page.waitForURL(new RegExp(`${name}=${expected.replace(':', '%3A')}`));
+    await page.waitForURL((url) => url.searchParams.get(name) === expected);
   });
 }
 
