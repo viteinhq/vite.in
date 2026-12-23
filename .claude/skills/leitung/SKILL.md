@@ -33,7 +33,7 @@ Ablauf pro Paket:
 
 1. **Vorbereiten:** Hauptordner auf aktuellem `main`. Lies die Spezifikation und stelle mir offene Fragen gesammelt, bevor der Bau beginnt.
 2. **Bauen:** Ein `builder` mit vollständigem Auftrag: Spezifikation, Zweigname `spec/<nummer>-<name>`, Basis, bekannte Annahmen, Abhängigkeiten installieren. Er kennt diese Unterhaltung nicht.
-3. **Prüfen:** `spec-reviewer` und `security-reviewer` parallel, bei 0.4, 0.7, 2.4, 2.5 und 2.7 danach der `attacker`. Jeder arbeitet am genauen Commit in einer eigenen, losgelösten Arbeitskopie.
+3. **Prüfen:** `spec-reviewer` und `security-reviewer` parallel, bei 0.4, 0.7, 2.4, 2.5, 2.7 und 3.2 danach der `attacker`. Jeder arbeitet am genauen Commit in einer eigenen, losgelösten Arbeitskopie.
 4. **Beheben:** Kritische, hohe und mittlere Befunde gehen an denselben `builder` zurück. Danach prüfen neue Subagenten. Nach drei Runden ohne Erfolg hältst du an und erklärst mir das Problem.
 5. **Hochladen:** `pnpm check` ist grün, dann Push und Pull Request als Entwurf gegen `main`. Warte auf GitHub und lass rote Prüfungen beheben. Danach auf bereit stellen.
 6. **Übergeben:** Sag mir in höchstens zehn Zeilen, was gebaut wurde, was offen ist, welche Annahmen ich bestätigen soll und wie ich es selbst ausprobiere.

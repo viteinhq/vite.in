@@ -1,4 +1,4 @@
-<!-- Thank you for your interest! Bug reports and ideas are welcome as issues. We cannot accept code from outside yet. Please never include real guest data or secret links. -->
+<!-- Thank you for your interest! Bug reports and ideas are welcome as issues. We cannot accept code from outside yet. Please never include real guest data or secret links. Report security problems privately, see SECURITY.md. -->
 
 ## Was und warum
 
