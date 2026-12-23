@@ -9,6 +9,8 @@ export const MIGRATION_LOCK = 8_483_463;
 /** Relative to the folder the app is started from. */
 const MIGRATIONS_FOLDER = 'drizzle';
 
+const UNKNOWN = 'unknown error';
+
 /**
  * Describes a database error without its message, query, parameters or details.
  * Those can contain guest data. Codes and names of tables and constraints cannot. Never throws.
@@ -17,9 +19,9 @@ export function describeDatabaseError(error: unknown): string {
   try {
     // Drizzle wraps the error of the driver.
     const source = error instanceof Error && error.cause ? error.cause : error;
-    return safeDetails(source) || 'unknown error';
+    return safeDetails(source) || UNKNOWN;
   } catch {
-    return 'unknown error';
+    return UNKNOWN;
   }
 }
 
@@ -29,16 +31,23 @@ export function describeDatabaseError(error: unknown): string {
  */
 export async function migrateDatabase(databaseUrl: string): Promise<void> {
   let client: Client | undefined;
+  let connectionLost = false;
   try {
     client = new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 10_000 });
+    // Comes in addition to the error of the running query. Without a listener it would end the app.
+    client.on('error', () => (connectionLost = true));
     await client.connect();
     // Belongs to this connection. Postgres releases it when the connection ends, even after a crash.
     await client.query('select pg_advisory_lock($1)', [MIGRATION_LOCK]);
     await migrate(drizzle({ client }), { migrationsFolder: MIGRATIONS_FOLDER });
   } catch (error) {
+    const details = describeDatabaseError(error);
+    const reason = connectionLost
+      ? `the connection was lost, ${details}`.replace(`, ${UNKNOWN}`, '')
+      : details;
     // The original error is left out on purpose, see describeDatabaseError.
     // eslint-disable-next-line preserve-caught-error
-    throw new Error(`The database could not be migrated (${describeDatabaseError(error)})`);
+    throw new Error(`The database could not be migrated (${reason})`);
   } finally {
     // An error here would replace the one above, which is safe to log.
     await client?.end().catch(() => {});

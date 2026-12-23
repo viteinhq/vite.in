@@ -58,6 +58,6 @@ Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden inn
 
 - **Postgres:** Unterstützt sind die Hauptversionen, die das Postgres-Projekt noch pflegt. Getestet wird mit der ältesten und der neuesten, derzeit 15 und 19.
 - **Migrationen** laufen bei jedem Start automatisch. Starten mehrere Container gleichzeitig, migriert einer, die anderen warten.
-- **Scheitert eine Migration,** startet die App nicht. Alle Migrationen eines Starts laufen in einer Transaktion, die Datenbank bleibt also auf dem alten Stand. Das Log nennt nur den Fehlercode, denn die vollständige Meldung kann Gästedaten enthalten.
+- **Scheitert eine Migration,** startet die App nicht. Alle Migrationen eines Starts laufen in einer Transaktion, die Datenbank bleibt also auf dem alten Stand. Nur wenn die Verbindung genau beim Abschluss abbricht, kann die Migration schon vollständig übernommen sein. Der nächste Start erkennt das. Das Log nennt nur den Fehlercode oder dass die Verbindung abbrach, denn die vollständige Meldung kann Gästedaten enthalten.
 - Die App liest die Migrationen aus dem Ordner `drizzle/` und muss aus dem Ordner gestartet werden, der ihn enthält.
 - **Vor jedem Update** ein Backup der Datenbank anlegen.
