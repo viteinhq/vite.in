@@ -34,7 +34,7 @@
 - `compose.yaml` keeps names and notes of guests out of the log of Postgres. Operators with their own database find the setting in `docs/betrieb.md`.
 - The app processes no body of more than 64 KB, independent of `BODY_SIZE_LIMIT`. A larger form is answered with status 413 and an explanation in German or English. A body has to arrive within 30 seconds.
 - When a form that has already been used to respond arrives with other content, nothing is stored. The guest sees an explanation and can send it again as a new response.
-- Visits renew the cookies of a secret link at most once in 24 hours, except in the last two days before they end.
+- Visits renew the cookies of a secret link at most once in 24 hours, except in the last two days before they end and once after an event was postponed.
 - A form always belongs to the response it was opened for, also when several guests share one device.
 - A form that is not valid returns names and notes with at most twice their maximum length.
 - A design system: components, colours for light and dark mode, and three templates for invitations. The app delivers all fonts itself, an invitation loads only those of its template. The image contains the font licenses.
