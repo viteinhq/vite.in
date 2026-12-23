@@ -1,5 +1,5 @@
 import { isHttpError } from '@sveltejs/kit';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { limitBody, readForm } from '#lib/server/body.ts';
 
 const post = (body: BodyInit, headers: Record<string, string> = {}) =>
@@ -17,6 +17,10 @@ const statusOf = async (request: Promise<Request>, read = readForm) => {
     return isHttpError(error) ? error.status : error;
   }
 };
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const stream = (...chunks: string[]) =>
   new ReadableStream({
     start(controller) {
@@ -58,4 +62,29 @@ test('a body that ends early or cannot be read is a wrong request', async () => 
   expect(await statusOf(limitBody(post(failing({ status: 413 })), 9))).toBe(413);
   const multipart = { 'content-type': 'multipart/form-data; boundary=x' };
   expect(await statusOf(limitBody(post('nothing', multipart), 9))).toBe(400);
+});
+
+test('a body has to arrive in time, and a larger limit allows more time', async () => {
+  vi.useFakeTimers();
+  const endless = () =>
+    new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array(1)) });
+  const KB = 1024;
+  for (const [limit, seconds] of [
+    [64 * KB, 30],
+    [128 * KB, 60],
+    [Infinity, 300]
+  ] as const) {
+    let status: unknown;
+    void statusOf(limitBody(post(endless()), limit)).then((result) => (status = result));
+    await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
+    expect(status).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(status).toBe(408);
+  }
+  // The rest of a body that is too large gets less time.
+  let status: unknown;
+  void statusOf(limitBody(post(endless()), 0)).then((result) => (status = result));
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(status).toBe(413);
+  expect(vi.getTimerCount()).toBe(0);
 });

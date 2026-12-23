@@ -184,6 +184,31 @@ describe('a form that is larger than the limit', () => {
   }, 60_000);
 });
 
+test('one connection may send many forms that are answered before they have arrived', async () => {
+  const socket = connect(port, '127.0.0.1');
+  let answers = '';
+  socket.on('data', (chunk: Buffer) => (answers += chunk.toString()));
+  const count = () => answers.match(/HTTP\/1\.1 403/g)?.length ?? 0;
+  try {
+    // Node warns when more than ten functions wait for the same event.
+    for (let sent = 1; sent <= 15; sent++) {
+      socket.write(
+        [
+          ...['POST /locale HTTP/1.1', 'Host: party.example', 'Origin: https://other.example'],
+          ...[`Content-Type: ${URLENCODED}`, 'Content-Length: 10', '', 'a=1&b']
+        ].join('\r\n')
+      );
+      await expect.poll(count, { timeout: SOON }).toBe(sent);
+      socket.write('=2&c=');
+    }
+    expect(socket.destroyed).toBe(false);
+  } finally {
+    socket.destroy();
+  }
+  await isHealthy();
+  expect(app.output()).not.toContain('Warning');
+}, 60_000);
+
 describe('a form within the limit', () => {
   // As many fields as possible, which takes the longest time to read.
   test.each([
@@ -193,7 +218,8 @@ describe('a form within the limit', () => {
     expect(body.length).toBeLessThanOrEqual(LIMIT);
     for (const path of pages()) {
       const { status, duration } = await send(path, body, type);
-      expect(status).toBe(400);
+      // Without an ID, the form does not belong to the response of the guest.
+      expect(status).toBe(path.endsWith('/reply') ? 404 : 400);
       expect(duration).toBeLessThan(SOON);
     }
   });

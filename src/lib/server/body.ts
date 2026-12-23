@@ -9,36 +9,50 @@ const REST_TIMEOUT = 10_000;
 const DISCARD_TIMEOUT = 2_000;
 
 /**
- * Reads the body. Undefined if it is larger than the limit. The rest is then read and forgotten
- * for a short time, because many programs only look at the answer once they have sent everything.
+ * The slowest connection that still works, in bytes per millisecond: 64 KB in 30 seconds, about
+ * 17 kbit/s. Even the slow networks of old phones (EDGE) are usually several times faster.
+ */
+const MIN_SPEED = (64 * 1024) / 30_000;
+
+/** Node itself gives a request no more time than this. */
+const MAX_TIME = 300_000;
+
+/**
+ * Reads the body, or returns the status that explains why not: 413 if it is larger than the limit,
+ * 408 if it takes too long. The rest of a body that is too large is read and forgotten for a short
+ * time, because many programs only look at the answer once they have sent everything.
  */
 async function readBody(
   body: ReadableStream<Uint8Array<ArrayBuffer>>,
   limit: number,
   announced: number
-): Promise<Uint8Array<ArrayBuffer> | undefined> {
-  let chunks: Uint8Array[] | undefined = announced > limit ? undefined : [];
+): Promise<Uint8Array<ArrayBuffer> | 408 | 413> {
+  const chunks: Uint8Array[] = [];
   let size = 0;
-  let timer: NodeJS.Timeout | undefined;
-  let timeout: Promise<{ done: true; value?: undefined }> | undefined;
+  const late = Promise.withResolvers<'late'>();
+  const stopAfter = (time: number) => setTimeout(() => late.resolve('late'), time);
+  let isTooLarge = announced > limit;
+  let timer = stopAfter(isTooLarge ? DISCARD_TIMEOUT : Math.min(limit / MIN_SPEED, MAX_TIME));
   const reader = body.getReader();
   try {
     for (;;) {
-      if (!chunks) {
-        timeout ??= new Promise((resolve) => {
-          timer = setTimeout(resolve, DISCARD_TIMEOUT, { done: true });
-        });
-      }
       const next = reader.read();
-      const { done, value } = await (timeout ? Promise.race([next, timeout]) : next);
-      if (done) {
-        // Releasing the reader ends a read that is still waiting.
+      const result = await Promise.race([next, late.promise]);
+      if (result === 'late') {
+        // Releasing the reader ends the read that is still waiting.
         next.catch(() => {});
-        return chunks && Buffer.concat(chunks);
+        return isTooLarge ? 413 : 408;
       }
-      size += value.length;
-      if (size > limit) chunks = undefined;
-      chunks?.push(value);
+      if (result.done) return isTooLarge ? 413 : Buffer.concat(chunks);
+      if (isTooLarge) continue;
+      size += result.value.length;
+      chunks.push(result.value);
+      if (size > limit) {
+        isTooLarge = true;
+        chunks.length = 0;
+        clearTimeout(timer);
+        timer = stopAfter(DISCARD_TIMEOUT);
+      }
     }
   } finally {
     clearTimeout(timer);
@@ -53,24 +67,21 @@ async function readBody(
  */
 export async function limitBody(request: Request, limit: number): Promise<Request> {
   if (!request.body) return request;
+  // The announced size may be missing or wrong, so it can only reject.
   const announced = Number(request.headers.get('content-length'));
-  let body: BodyInit | undefined;
-  let status = 413;
-  try {
-    // The announced size may be missing or wrong, so it can only reject.
-    body = await readBody(request.body, limit, announced);
-  } catch (cause) {
+  const result = await readBody(request.body, limit, announced).catch((cause: unknown) =>
     // Either `BODY_SIZE_LIMIT` is even smaller, or the connection has ended.
-    if ((Object(cause) as { status?: number }).status !== 413) status = 400;
-  }
-  body ??= new ReadableStream({ pull: () => error(status) });
+    (Object(cause) as { status?: number }).status === 413 ? 413 : 400
+  );
+  const body =
+    typeof result === 'number' ? new ReadableStream({ pull: () => error(result) }) : result;
   const { method, headers, signal, url } = request;
   // Node needs `duplex` for a stream. The types do not know it yet.
   const init: RequestInit & { duplex: 'half' } = { method, headers, signal, body, duplex: 'half' };
   return new Request(url, init);
 }
 
-/** Reads the form of a request. Ends with status 413 if it is too large and 400 if unreadable. */
+/** Reads the form of a request. Ends with status 413, 408 or, if it is unreadable, 400. */
 export async function readForm(request: Request): Promise<FormData> {
   try {
     return await request.formData();
@@ -89,10 +100,9 @@ export function endUnfinishedRequests(): void {
     const { request, response } = message as { request: IncomingMessage; response: ServerResponse };
     response.once('finish', () => {
       if (request.complete) return;
-      const { socket } = request;
-      const timer = setTimeout(() => socket.destroy(), REST_TIMEOUT);
-      request.once('end', () => clearTimeout(timer));
-      socket.once('close', () => clearTimeout(timer));
+      const timer = setTimeout(() => request.socket.destroy(), REST_TIMEOUT);
+      // Also comes when the connection ends. The connection itself may serve many more requests.
+      request.once('close', () => clearTimeout(timer));
     });
   });
 }
