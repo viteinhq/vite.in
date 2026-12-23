@@ -31,3 +31,5 @@
 - On pages about an unknown address or a secret link that is not valid, the language switch leads to the home page.
 - A request waits at most 0.5 seconds for a lock and 2.5 seconds for a query, so that all other events stay reachable.
 - `compose.yaml` keeps names and notes of guests out of the log of Postgres. Operators with their own database find the setting in `docs/betrieb.md`.
+- Forms are limited to 64 KB, independent of `BODY_SIZE_LIMIT`. A larger one is answered with status 413 and an explanation in German or English.
+- A form that is not valid returns names and notes with at most twice their maximum length.

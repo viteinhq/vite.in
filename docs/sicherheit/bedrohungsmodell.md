@@ -32,5 +32,6 @@
 | B24 | Eine Link-Vorschau löst etwas aus oder zeigt den Titel eines Events hinter einem geheimen Link | GET und HEAD ändern keine Event- oder Gästedaten. Die Antwort auf einen geheimen Link nennt den Titel nicht | 0.4, `tests/security/links.test.ts` |
 | B25 | Fremde Website bettet eine Seite ein und verleitet zu Klicks | `frame-ancestors 'none'` auf allen Seiten | 0.4, `tests/security/links.test.ts` |
 | B26 | Ein hängender Zugriff auf ein Event blockiert die ganze App | Eine Anfrage wartet höchstens 0,5 Sekunden auf eine Sperre und 2,5 Sekunden auf eine Abfrage, dann gibt sie die Verbindung frei. **Grenze:** Warten sehr viele Anfragen gleichzeitig, erhalten auch andere kurz eine Fehlerseite | 0.4, `tests/security/links.test.ts` |
+| B27 | Ein übergrosses Formular belastet die App | Jede Anfrage darf höchstens 64 KB senden, geprüft vor dem Auswerten und auch ohne Angabe der Grösse. Das gilt für jede neue Seite, eine höhere Grenze muss in `src/lib/server/body-limits.ts` stehen. Darüber folgt Status 413. Die Verbindung endet spätestens 10 Sekunden nach der Antwort. Zu lange Eingaben kommen höchstens in doppelter Maximallänge zurück. **Grenze:** Wie viele Anfragen ein Absender stellt, begrenzt erst 3.1 | 0.4, `tests/security/forms.test.ts` |
 
 B11 und B12 müssen vor dem öffentlichen Gratisdienst geschlossen sein.

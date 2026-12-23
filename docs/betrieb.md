@@ -36,7 +36,7 @@ Alle Einstellungen kommen beim Start aus Umgebungsvariablen. Fehlt eine Pflichta
 | `DATABASE_URL` | ja | keiner | Postgres-Verbindung, etwa `postgres://USER:PASSWORD@localhost:5432/vitein` |
 | `PORT` | nein | `3000` | Port, auf dem die App Anfragen annimmt, 1 bis 65535 |
 | `RETENTION_DAYS` | nein | `30` | So viele Tage nach dem Event werden die Daten gelöscht, 1 bis 365. Eine Änderung gilt für neue Events und für solche, deren Datum oder Status sich danach ändert |
-| `BODY_SIZE_LIMIT` | nein | `12M` | Grösste erlaubte Anfrage in Bytes, auch mit `K`, `M` oder `G`. Den Standard setzt das Image. Ohne Image gelten 512 KB |
+| `BODY_SIZE_LIMIT` | nein | `12M` | Grösste erlaubte Anfrage in Bytes, auch mit `K`, `M` oder `G`. Den Standard setzt das Image. Ohne Image gelten 512 KB. Formulare sind unabhängig davon auf 64 KB begrenzt, der höhere Wert ist für Seiten mit Bildern vorgesehen |
 | `KEEP_ALIVE_TIMEOUT` | nein | Wert von Node | So viele Sekunden bleibt eine Verbindung ohne Anfrage offen. Ganze Zahl |
 | `HEADERS_TIMEOUT` | nein | Wert von Node | So viele Sekunden hat eine Anfrage Zeit, ihre Kopfzeilen zu senden. Ganze Zahl |
 
