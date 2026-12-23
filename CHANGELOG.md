@@ -29,9 +29,11 @@
 - `docs/betrieb.md` contains an example configuration for a proxy that keeps secret links out of its log.
 - Forms keep what a guest enters while the page is still loading. The name of a guest needs at least one visible character.
 - On pages about an unknown address or a secret link that is not valid, the language switch leads to the home page.
-- A request waits at most 0.5 seconds for a lock and 2.5 seconds for a query, so that all other events stay reachable. If the database does not answer at all, the app gives up a query after 2.75 seconds and opens a new connection.
+- Each query waits at most 0.5 seconds for a lock and takes at most 2.5 seconds, so that all other events stay reachable. If the database does not answer at all, the app gives up each query after 2.75 seconds and opens a new connection. A request with several queries can wait several times.
 - `docs/betrieb.md` explains why the app needs a direct connection to Postgres, without PgBouncer.
 - `compose.yaml` keeps names and notes of guests out of the log of Postgres. Operators with their own database find the setting in `docs/betrieb.md`.
 - The app processes no body of more than 64 KB, independent of `BODY_SIZE_LIMIT`. A larger form is answered with status 413 and an explanation in German or English. A body has to arrive within 30 seconds.
+- When a form that has already been used to respond arrives with other content, nothing is stored. The guest sees an explanation and can send it again as a new response.
+- Visits renew the cookies of a secret link at most once in 24 hours, except in the last two days before they end.
 - A form always belongs to the response it was opened for, also when several guests share one device.
 - A form that is not valid returns names and notes with at most twice their maximum length.
