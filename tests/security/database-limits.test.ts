@@ -189,3 +189,38 @@ test('a connection that was silent within a transaction is not used again', asyn
     .toBeGreaterThan(0);
   expect(await names()).toEqual(['Ada', 'Grace']);
 }, 60_000);
+
+test.each([
+  ['answers', false],
+  ['is silent', true]
+])(
+  'the app ends in time after SIGTERM when the database %s',
+  async (_, silent) => {
+    const url = new URL(await postgres.createDatabase());
+    if (!url.port) throw new Error('The port of the database is missing');
+    const own = await startNetwork({ host: url.hostname, port: Number(url.port) });
+    const address = new URL(url);
+    address.hostname = '127.0.0.1';
+    address.port = String(own.port);
+    const ownPort = await freePort();
+    const ending = startApp({ ORIGIN, PORT: String(ownPort), DATABASE_URL: address.href });
+    try {
+      await ending.listening;
+      // Both kinds of connections are open, some of them idle.
+      const checks = Array.from({ length: 5 }, () => request(ownPort, { path: '/healthz' }));
+      expect(statuses(await Promise.all(checks))).toEqual(Array(5).fill(200));
+      await expect.poll(ending.output, { timeout: LIMIT }).toContain('Expired events deleted');
+      expect(own.connections().length).toBeGreaterThan(0);
+      if (silent) own.silence();
+      const start = performance.now();
+      ending.signal('SIGTERM');
+      expect(await ending.ended()).toBe(0);
+      expect(performance.now() - start).toBeLessThan(silent ? 6_000 : 2_000);
+      expect(ending.output()).not.toMatch(/failed|lost|error/i);
+    } finally {
+      own.close();
+      await ending.stop();
+    }
+  },
+  60_000
+);

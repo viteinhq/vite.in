@@ -90,7 +90,7 @@ Nach einem unerwarteten Fehler ausserhalb einer Anfrage beendet sich die App mit
 
 ## Beenden
 
-Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden innert höchstens 30 Sekunden und schliesst dann die Verbindungen zur Datenbank. Ein laufender Löschlauf hat danach noch zwei Sekunden, der nächste Start setzt ihn fort. Docker bricht von sich aus schon nach 10 Sekunden ab, darum ohne Compose `docker stop --timeout 35` verwenden. `compose.yaml` wartet lange genug.
+Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden innert höchstens 30 Sekunden und schliesst dann die Verbindungen zur Datenbank. Dafür und für einen laufenden Löschlauf bleiben zwei Sekunden, auch wenn Postgres nicht mehr antwortet. Den Löschlauf setzt der nächste Start fort. Docker bricht von sich aus schon nach 10 Sekunden ab, darum ohne Compose `docker stop --timeout 35` verwenden. `compose.yaml` wartet lange genug.
 
 ## Löschung
 

@@ -1,3 +1,4 @@
+import { Socket } from 'node:net';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type Client, type PoolClient, type PoolConfig, type QueryConfig } from 'pg';
 import { describeDatabaseError } from './migrate.ts';
@@ -26,6 +27,9 @@ const QUERY_TIMEOUT = 2_750;
  */
 const JOBS = { max: 2, lock_timeout: 5_000, statement_timeout: 60_000, query_timeout: 65_000 };
 
+/** How long running queries and the goodbye to Postgres may take when the app ends. */
+const CLOSE_TIMEOUT = 2_000;
+
 let pool: Pool | undefined;
 
 /**
@@ -49,18 +53,37 @@ function closeWhenSilent(client: PoolClient): void {
   client.query = watched as typeof client.query;
 }
 
-function openPool(databaseUrl: string, limits: PoolConfig): Pool {
+/** Opens connections. `close` ends in time, whatever the database does. */
+function openPool(databaseUrl: string, limits: PoolConfig) {
+  const sockets = new Set<Socket>();
+  let closing = false;
   const opened = new Pool({
     connectionString: databaseUrl,
     connectionTimeoutMillis: TIMEOUT,
+    // The same socket that pg would open. Here, it can also be closed without an answer.
+    stream: () => {
+      const socket = new Socket();
+      sockets.add(socket);
+      return socket.once('close', () => sockets.delete(socket));
+    },
     ...limits
   });
   opened.on('connect', closeWhenSilent);
   // Without this listener, a restart of Postgres would end the app. The pool reconnects by itself.
   opened.on('error', (error) => {
-    console.error(`A database connection was lost (${describeDatabaseError(error)})`);
+    if (!closing) console.error(`A database connection was lost (${describeDatabaseError(error)})`);
   });
-  return opened;
+  /** Says goodbye to Postgres after `before`. What is still open after the limit just ends. */
+  const close = async (before?: () => Promise<void>) => {
+    closing = true;
+    // The pool does not wait for its connections, so this always stays. It keeps no app running.
+    setTimeout(() => {
+      for (const socket of sockets) socket.destroy();
+    }, CLOSE_TIMEOUT).unref();
+    await before?.();
+    await opened.end();
+  };
+  return { pool: opened, close };
 }
 
 /** Opens the connections that all requests share. They are closed after the last request. */
@@ -71,21 +94,13 @@ export function openDatabase(databaseUrl: string): void {
     query_timeout: QUERY_TIMEOUT
   });
   // The Node adapter sends this after SIGTERM, once every running request is answered.
-  process.once('sveltekit:shutdown', () => void opened.end());
-  pool = opened;
+  process.once('sveltekit:shutdown', () => void opened.close());
+  pool = opened.pool;
 }
 
-/** Opens the connections for background work. `closeNow` does not wait for running queries. */
-export function openJobPool(databaseUrl: string) {
-  const opened = openPool(databaseUrl, { ...JOBS, application_name: 'vitein-jobs' });
-  const clients = new Set<PoolClient>();
-  opened.on('connect', (client) => clients.add(client));
-  opened.on('remove', (client) => clients.delete(client));
-  const closeNow = () => {
-    for (const client of clients) void (client as unknown as Client).end();
-  };
-  return { pool: opened, closeNow };
-}
+/** Opens the connections for background work. Whoever opens them also closes them. */
+export const openJobPool = (databaseUrl: string) =>
+  openPool(databaseUrl, { ...JOBS, application_name: 'vitein-jobs' });
 
 export function getDatabase(): NodePgDatabase {
   if (!pool) throw new Error('The database is not open');

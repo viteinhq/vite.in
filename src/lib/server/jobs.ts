@@ -15,15 +15,12 @@ const POLLING_INTERVAL = 30;
 /** The longest pause between two attempts to reach pg-boss, in seconds. */
 const MAX_PAUSE = 60;
 
-/** How long running work may take after the last request, in milliseconds. */
-const STOP_TIMEOUT = 2_000;
-
 /**
  * Deletes expired events now and every day. Returns at once: neither the start of the app nor its
  * answers wait for it, and no error of it ends the app.
  */
 export function startJobs(databaseUrl: string): void {
-  const { pool, closeNow } = openJobPool(databaseUrl);
+  const { pool, close } = openJobPool(databaseUrl);
   const stopping = new AbortController();
   const { signal } = stopping;
 
@@ -67,10 +64,7 @@ export function startJobs(databaseUrl: string): void {
 
   const stop = async () => {
     stopping.abort();
-    const limit = setTimeout(closeNow, STOP_TIMEOUT);
-    await boss.stop({ graceful: false }).catch(() => {});
-    await pool.end();
-    clearTimeout(limit);
+    await close(() => boss.stop({ graceful: false }).catch(() => {}));
   };
   // The Node adapter sends this after SIGTERM, once every running request is answered.
   process.once('sveltekit:shutdown', () => void stop());
