@@ -763,6 +763,37 @@ for (const [name, address, first, then, expected] of [
   });
 }
 
+// The server has already filled in these fields. A part of each one is empty when the scripts
+// arrive, and the rest has to stay. Day and month get the same number, so their order is not
+// important.
+for (const [name, before, then, expected] of [
+  ['date', ['Backspace', 'ArrowRight', 'Backspace', 'ArrowLeft'], '1111', '2027-11-11'],
+  ['time', ['ArrowRight', 'Backspace'], '45', '18:45']
+] as const) {
+  test(`somebody can correct a part of the ${name} while the scripts arrive`, async ({
+    page,
+    javaScriptEnabled
+  }) => {
+    let release = () => {};
+    const begun = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\.js$/, async (route) => {
+      await begun;
+      await route.continue();
+    });
+    await page.goto(`${CASES}?filled`, { waitUntil: 'commit' });
+    const field = page.locator(`[name=${name}]`);
+    await field.focus();
+    for (const key of before) await page.keyboard.press(key);
+    await expect(field).toHaveValue('');
+    release();
+    if (javaScriptEnabled) await page.getByRole('button', { name: 'Mehr: Erwachsene' }).waitFor();
+    await page.keyboard.type(then);
+    await expect(field).toHaveValue(expected);
+    await page.getByRole('button', { name: 'Antwort senden' }).click();
+    await page.waitForURL(new RegExp(`${name}=${expected.replace(':', '%3A')}`));
+  });
+}
+
 test('the values of the server and the first option apply when nobody changes them', async ({
   page,
   javaScriptEnabled

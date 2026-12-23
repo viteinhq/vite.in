@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { browser } from '$app/env';
   import Field from './Field.svelte';
   import FieldError from './FieldError.svelte';
@@ -31,8 +32,10 @@
     required
   }: Props = $props();
   const id = $props.id();
-  // Without a value, the server leaves the attribute out. Svelte would remove it when the scripts
-  // arrive, and the browser would discard a date that is only half entered at that moment.
+  // When the scripts arrive, Svelte removes the values of the server from the markup, unless they
+  // are the default ones. The browser would then discard a date that is only half entered.
+  const given = untrack(() => ({ date: date || undefined, time: time || undefined }));
+  // For the same reason, an empty field has no such value in the markup of the server.
   const shown = (value: string) => (browser ? value : value || undefined);
   // The error belongs to both fields, so it stands below them only once.
   const state = $derived({
@@ -53,6 +56,7 @@
           name={dateName}
           {...attributes}
           {...state}
+          defaultValue={given.date}
           bind:value={() => shown(date), (entered) => (date = entered ?? '')}
         />
       {/snippet}
@@ -64,6 +68,7 @@
           name={timeName}
           {...attributes}
           {...state}
+          defaultValue={given.time}
           bind:value={() => shown(time), (entered) => (time = entered ?? '')}
         />
       {/snippet}
