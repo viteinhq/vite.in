@@ -42,6 +42,7 @@ All visible texts are in `messages/`, one file per language. `pnpm dev`, `pnpm b
 ## Documentation
 
 - Produkt: [docs/product.md](docs/product.md)
+- Roadmap: [docs/roadmap.md](docs/roadmap.md)
 - Arbeitsablauf: [docs/ablauf.md](docs/ablauf.md)
 - Spezifikationen: [docs/specs/](docs/specs/0.0-etappe-0.md)
 - Betrieb: [docs/betrieb.md](docs/betrieb.md)

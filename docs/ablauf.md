@@ -16,6 +16,7 @@ GitHub ist die einzige Quelle. Was dort nicht steht, gilt nicht.
 | Was | Wo | Wann nachgeführt |
 | --- | --- | --- |
 | Was das Projekt ist, wie man es startet | `README.md` | mit jeder Änderung am Start |
+| Was in welcher Etappe kommt | `docs/roadmap.md` | wenn sich die Planung ändert |
 | Was gebaut wird | `docs/specs/` | vor der Umsetzung |
 | Warum etwas so ist | `docs/decisions/` | bei jedem Grundsatzentscheid |
 | Risiken und Schutz | `docs/sicherheit/` | bei jeder neuen Eingabe, Berechtigung oder Schnittstelle |
