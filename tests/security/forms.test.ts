@@ -10,6 +10,7 @@ import { response } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { usePostgres } from '../db/postgres.ts';
+import { newResponseInput } from '../response.ts';
 import { request } from '../http.ts';
 
 const ORIGIN = 'https://party.example';
@@ -57,8 +58,7 @@ beforeAll(async () => {
     30
   );
   const token = newToken();
-  const input = { guestName: 'Ada', status: 'yes', note: null } as const;
-  const stored = await createResponse(db, event?.publicId ?? '', token, input);
+  const stored = await createResponse(db, event?.publicId ?? '', token, newResponseInput());
   if (!event || typeof stored !== 'object') throw new Error('The data was not created');
   eventId = event.id;
   invitation = `/e/${event.publicId}`;
@@ -95,7 +95,13 @@ const multipart = (fields: Record<string, string>) =>
   Object.entries(fields)
     .map(([name, value]) => part(name, value))
     .join('') + `--${BOUNDARY}--\r\n`;
-const pages = () => [invitation, `${invitation}/reply`, '/locale'];
+const pages = () => [
+  invitation,
+  `${invitation}/reply`,
+  '/locale',
+  '/new',
+  `${invitation}/host/delete`
+];
 const isHealthy = async () => {
   const start = performance.now();
   const { status } = await request(port, { path: '/healthz' });
@@ -216,8 +222,8 @@ describe('a form within the limit', () => {
     expect(body.length).toBeLessThanOrEqual(LIMIT);
     for (const path of pages()) {
       const { status, duration } = await send(path, body, type);
-      // Without an ID, the form does not belong to the response of the guest.
-      expect(status).toBe(path.endsWith('/reply') ? 404 : 400);
+      // Without an ID, the form does not belong to the response of the guest, who is no host either.
+      expect(status).toBe(/\/(reply|delete)$/.test(path) ? 404 : 400);
       expect(duration).toBeLessThan(SOON);
     }
   });

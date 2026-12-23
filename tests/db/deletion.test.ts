@@ -1,0 +1,362 @@
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { eq, sql } from 'drizzle-orm';
+import { Pool } from 'pg';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { updateEvent, type NewEvent } from '#lib/server/db/events.ts';
+import { deleteExpiredEvents } from '#lib/server/db/expired-events.ts';
+import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
+import { migrateDatabase } from '#lib/server/db/migrate.ts';
+import { createResponse } from '#lib/server/db/responses.ts';
+import { event } from '#lib/server/db/schema.ts';
+import { newToken } from '#lib/server/token.ts';
+import { freePort, startApp } from '../app.ts';
+import { request } from '../http.ts';
+import { newResponseInput } from '../response.ts';
+import { DUMP, POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
+
+const DAY = 24 * 60 * 60 * 1000;
+const SECRET = /Secret (title|host|guest|note)/;
+
+/** Creates an event with a guest and companions. `due` events should already be deleted. */
+async function newEvent(db: NodePgDatabase, due: boolean, values: Partial<NewEvent> = {}) {
+  const created = await createEventWithHostLink(
+    db,
+    {
+      title: 'Secret title',
+      theme: 'plain',
+      locale: 'de',
+      startsAt: new Date(Date.now() + 7 * DAY),
+      timezone: 'Europe/Zurich',
+      hostName: 'Secret host',
+      status: 'published',
+      maxCompanions: 3,
+      ...values
+    },
+    newToken(),
+    30
+  );
+  if (!created) throw new Error('The event was not created');
+  const input = newResponseInput({
+    guestName: 'Secret guest',
+    note: 'Secret note',
+    companionAdults: 1,
+    companionChildren: 2
+  });
+  await createResponse(db, created.publicId, newToken(), input);
+  if (due) {
+    await db
+      .update(event)
+      .set({ deleteAfter: sql`now() - interval '1 second'` })
+      .where(eq(event.id, created.id));
+  }
+  return created.id;
+}
+
+describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (version) => {
+  const postgres = usePostgres(version);
+  let url: string;
+  let pool: Pool;
+  let db: NodePgDatabase;
+
+  beforeEach(async () => {
+    url = await postgres.createDatabase();
+    await migrateDatabase(url);
+    pool = new Pool({ connectionString: url });
+    db = drizzle({ client: pool });
+  });
+
+  afterEach(() => pool.end());
+
+  const idsOf = async () => (await db.select({ id: event.id }).from(event)).map(({ id }) => id);
+  const dump = async () => {
+    const { rows } = await pool.query<{ name: string; content: string }>(DUMP);
+    return rows;
+  };
+  const waiting = async () => {
+    const { rows } = await pool.query<{ count: number }>(
+      `select count(*)::int as count from pg_stat_activity
+       where wait_event_type = 'Lock' and datname = current_database()`
+    );
+    return rows[0]?.count;
+  };
+
+  describe('one run', () => {
+    let log: string[];
+
+    beforeEach(() => {
+      log = [];
+      for (const method of ['log', 'error'] as const) {
+        vi.spyOn(console, method).mockImplementation((text: string) => void log.push(text));
+      }
+    });
+    afterEach(() => void vi.restoreAllMocks());
+
+    test('deletes what is due with everything that belongs to it, and nothing else', async () => {
+      await newEvent(db, true);
+      await newEvent(db, true, { title: 'Secret title 2' });
+      const kept = await newEvent(db, false, { title: 'Kept', hostName: 'Kept' });
+      const before = await dump();
+      expect(before.map(({ content }) => content).join()).toMatch(/Secret title 2/);
+      await deleteExpiredEvents(db);
+      expect(await idsOf()).toEqual([kept]);
+      for (const [table, count] of [
+        ['host_link', 1],
+        ['response', 1],
+        ['companion', 3]
+      ] as const) {
+        const { rowCount } = await pool.query(`select 1 from ${table}`);
+        expect(rowCount, table).toBe(count);
+      }
+      expect(log).toEqual(['Expired events deleted: 2']);
+    });
+
+    test('keeps an event that its host moves at the same moment', async () => {
+      const moved = await newEvent(db, true);
+      const renamed = await newEvent(db, true);
+      let run: Promise<void> | undefined;
+      await db.transaction(async (tx) => {
+        const startsAt = new Date(Date.now() + 100 * DAY);
+        await updateEvent(tx, moved, { startsAt }, 30);
+        await tx.update(event).set({ title: 'Other' }).where(eq(event.id, renamed));
+        run = deleteExpiredEvents(db);
+        // The run has already found the event and now waits for the host.
+        await expect.poll(waiting).toBe(1);
+      });
+      await run;
+      expect(await idsOf()).toEqual([moved]);
+      expect(log).toEqual(['Expired events deleted: 1']);
+    });
+
+    test('deletes an event whose host gives up moving it', async () => {
+      const id = await newEvent(db, true);
+      let run: Promise<void> | undefined;
+      const moving = db.transaction(async (tx) => {
+        await updateEvent(tx, id, { startsAt: new Date(Date.now() + 100 * DAY) }, 30);
+        run = deleteExpiredEvents(db);
+        await expect.poll(waiting).toBe(1);
+        tx.rollback();
+      });
+      await expect(moving).rejects.toThrow('Rollback');
+      await run;
+      expect(await idsOf()).toEqual([]);
+    });
+
+    test.each([
+      ['more than five minutes ahead', 5 * 60 + 5, false],
+      ['more than five minutes behind', -5 * 60 - 5, false],
+      ['a year ahead', 365 * 24 * 60 * 60, false],
+      ['a little ahead', 5 * 60 - 5, true],
+      ['a little behind', -5 * 60 + 5, true]
+    ])('with a clock that is %s', async (_, seconds, deletes) => {
+      const id = await newEvent(db, true);
+      const now = Date.now.bind(Date);
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + seconds * 1000);
+      await deleteExpiredEvents(db);
+      clock.mockRestore();
+      expect(await idsOf()).toEqual(deletes ? [] : [id]);
+      expect(log).toEqual([
+        deletes ? 'Expired events deleted: 1' : expect.stringContaining('more than five minutes')
+      ]);
+    });
+
+    test('continues after a package that fails, and then ends', async () => {
+      await pool.query(
+        `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after)
+         select 'id-' || n, 'Secret title', 'plain', 'de', now(), 'Europe/Zurich', 'Secret host', now()
+         from generate_series(1, 1200) n`
+      );
+      // One event in the middle cannot be deleted. The packages follow the order of the IDs.
+      await pool.query(`
+        create function refuse() returns trigger language plpgsql as
+          $$ begin raise exception 'Secret title' using errcode = 'P0001'; end $$`);
+      const { rows } = await pool.query<{ id: string }>(
+        'select id from event order by id offset 700 limit 1'
+      );
+      await pool.query(`create trigger refuse before delete on event for each row
+        when (old.id = '${rows[0]?.id}') execute function refuse()`);
+      await deleteExpiredEvents(db);
+      expect(await idsOf()).toHaveLength(500);
+      expect(log).toEqual([
+        'Some expired events could not be deleted (code P0001)',
+        'Expired events deleted: 700'
+      ]);
+
+      await pool.query('drop trigger refuse on event');
+      await deleteExpiredEvents(db);
+      expect(await idsOf()).toEqual([]);
+    });
+
+    test('several at once delete everything without an error', async () => {
+      await pool.query(
+        `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after)
+         select 'id-' || n, 'Party', 'plain', 'de', now(), 'Europe/Zurich', 'Kim', now()
+         from generate_series(1, 1700) n`
+      );
+      await Promise.all(Array.from({ length: 4 }, () => deleteExpiredEvents(db)));
+      expect(await idsOf()).toEqual([]);
+      const counts = log.map((line) => Number(/^Expired events deleted: (\d+)$/.exec(line)?.[1]));
+      expect(counts).toHaveLength(4);
+      expect(counts.reduce((sum, count) => sum + count, 0)).toBe(1700);
+    });
+
+    test('never fails when the database is away', async () => {
+      const away = new Pool({ connectionString: `postgres://x@127.0.0.1:${await freePort()}/x` });
+      await deleteExpiredEvents(drizzle({ client: away }));
+      expect(log).toEqual(['The expired events could not be read (code ECONNREFUSED)']);
+      await away.end();
+    });
+
+    test('stops when the app ends', async () => {
+      const id = await newEvent(db, true);
+      await deleteExpiredEvents(db, AbortSignal.abort());
+      expect(await idsOf()).toEqual([id]);
+    });
+  });
+
+  describe('the app', { timeout: 180_000 }, () => {
+    const apps: ReturnType<typeof startApp>[] = [];
+    afterEach(async () => {
+      await Promise.all(apps.splice(0).map((app) => app.stop()));
+    });
+    const start = async (probe?: URL) => {
+      const port = await freePort();
+      const app = startApp(
+        { ORIGIN: `http://localhost:${port}`, PORT: String(port), DATABASE_URL: url },
+        probe
+      );
+      apps.push(app);
+      await app.listening;
+      return { ...app, health: () => request(port, { path: '/healthz' }) };
+    };
+    const jobs = async () => {
+      const { rows } = await pool.query<{ state: string; data: unknown; output: unknown }>(
+        "select state, data, output from pgboss.job where name = 'delete-expired-events'"
+      );
+      return rows;
+    };
+    const isPlanned = async () => {
+      const { rows } = await pool
+        .query<{ cron: string; missed: string }>(
+          `select cron, options ->> 'missed' as missed from pgboss.schedule
+           where name = 'delete-expired-events'`
+        )
+        .catch(() => ({ rows: [] }));
+      return rows;
+    };
+    const PLANNED = [{ cron: '17 3 * * *', missed: 'once' }];
+
+    test('deletes at its start what became due while it was off', async () => {
+      const first = await start();
+      await expect.poll(isPlanned, { timeout: 30_000 }).toEqual(PLANNED);
+      await first.stop();
+      const kept = await newEvent(db, false, { title: 'Kept', hostName: 'Kept' });
+      await newEvent(db, true);
+
+      const second = await start();
+      await expect.poll(idsOf, { timeout: 30_000 }).toEqual([kept]);
+      expect(second.output()).not.toMatch(SECRET);
+    });
+
+    test('catches up once on the daily run that it missed, and no table keeps a trace', async () => {
+      const first = await start();
+      await expect.poll(isPlanned, { timeout: 30_000 }).toEqual(PLANNED);
+      await first.stop();
+      expect(await jobs()).toEqual([]);
+      // As if the app had been off for three days.
+      await pool.query("update pgboss.version set cron_on = now() - interval '3 days'");
+      await pool.query(`update pgboss.schedule
+         set created_on = now() - interval '9 days', sent_on = now() - interval '3 days'`);
+
+      const both = await Promise.all([start(), start()]);
+      await expect
+        .poll(jobs, { timeout: 60_000, interval: 500 })
+        .toEqual([{ state: 'completed', data: null, output: null }]);
+      // Becomes due while the app is running. The next daily run finds it.
+      await newEvent(db, true);
+      const [job] = (
+        await pool.query<{ id: string }>(
+          `insert into pgboss.job (name) values ('delete-expired-events') returning id`
+        )
+      ).rows;
+      await expect
+        .poll(async () => (await jobs()).length, { timeout: 60_000, interval: 500 })
+        .toBe(2);
+      expect(job).toBeDefined();
+      await expect.poll(idsOf, { timeout: 60_000, interval: 500 }).toEqual([]);
+
+      const tables = await dump();
+      const names = tables.map(({ name }) => name);
+      expect(names).toEqual(expect.arrayContaining(['public.event', 'pgboss.job_common']));
+      expect(names.filter((name) => name.startsWith('pgboss.')).length).toBeGreaterThan(5);
+      expect(tables.filter(({ content }) => SECRET.test(content))).toEqual([]);
+      expect(both.map((app) => app.output()).join('\n')).not.toMatch(SECRET);
+    });
+
+    test('deletes nothing when its clock is wrong, and reports it', async () => {
+      const id = await newEvent(db, true);
+      const probe = new URL('clock-probe.ts', import.meta.url);
+      probe.searchParams.set('seconds', '600');
+      const app = await start(probe);
+      await expect.poll(app.output, { timeout: 30_000 }).toContain('more than five minutes');
+      expect(app.output()).not.toContain('Expired events deleted');
+      expect(await idsOf()).toEqual([id]);
+    });
+
+    test('answers while the first run waits, and ends in time', async () => {
+      const id = await newEvent(db, true);
+      const blocker = await pool.connect();
+      try {
+        await blocker.query('begin');
+        await blocker.query('select 1 from event where id = $1 for update', [id]);
+        const app = await start();
+        expect((await app.health()).status).toBe(200);
+        await expect.poll(waiting, { timeout: 5_000 }).toBe(1);
+        const begin = performance.now();
+        app.signal('SIGTERM');
+        expect(await app.ended()).toBe(0);
+        // Docker waits 35 seconds, and running requests may already need 30 of them.
+        expect(performance.now() - begin).toBeLessThan(5_000);
+        expect(app.output()).not.toMatch(/failed|could not/);
+      } finally {
+        await blocker.query('rollback');
+        blocker.release();
+      }
+    });
+
+    test('needs no other rights than those in the guide', async () => {
+      const own = await postgres.createDatabase();
+      const { hostname, port, pathname } = new URL(own);
+      const role = `app_${pathname.slice(1)}`;
+      await pool.query(`create role "${role}" login password 'test'`);
+      await pool.query(`grant create on database "${pathname.slice(1)}" to "${role}"`);
+      const admin = new Pool({ connectionString: own });
+      try {
+        await admin.query(`grant create, usage on schema public to "${role}"`);
+        url = `postgres://${role}:test@${hostname}:${port}${pathname}`;
+        const app = await start();
+        const planned = async () =>
+          (await admin.query('select name from pgboss.schedule').catch(() => ({ rows: [] }))).rows;
+        await expect
+          .poll(planned, { timeout: 30_000 })
+          .toEqual([{ name: 'delete-expired-events' }]);
+        expect(app.output()).toContain('Expired events deleted: 0');
+        expect(app.output()).not.toMatch(/failed|could not/);
+      } finally {
+        await admin.end();
+      }
+    });
+
+    test('works without pg-boss and tries again until it is ready', async () => {
+      // Something else is in the way of the tables that pg-boss needs.
+      await pool.query('create schema pgboss; create table pgboss.version (other int)');
+      await newEvent(db, true);
+      const app = await start();
+      expect((await app.health()).status).toBe(200);
+      await expect.poll(idsOf, { timeout: 30_000 }).toEqual([]);
+      await expect.poll(app.output, { timeout: 30_000 }).toMatch(/A background job failed \(code/);
+      await pool.query('drop schema pgboss cascade');
+      await expect.poll(isPlanned, { timeout: 60_000 }).toEqual(PLANNED);
+      expect(app.output()).not.toMatch(SECRET);
+    });
+  });
+});
