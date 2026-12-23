@@ -20,12 +20,19 @@
   ];
 </script>
 
+<!--
+  `radiogroup` is the only role here that can be invalid: ARIA allows `aria-invalid` neither on
+  the plain group of a fieldset nor on a single radio button.
+-->
 <fieldset
   {disabled}
+  role="radiogroup"
+  aria-labelledby="{id}-legend"
+  aria-invalid={error ? true : undefined}
   class={{ invalid: error }}
   aria-describedby={error ? `${id}-error` : undefined}
 >
-  <legend>{legend}</legend>
+  <legend id="{id}-legend">{legend}</legend>
   <div class="options">
     {#each replies as { reply, label } (reply)}
       <label>
@@ -52,7 +59,7 @@
 
   .options {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.75rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--column-reply)), 1fr));
     gap: var(--space-2);
   }
 
@@ -94,7 +101,7 @@
   input:hover + .face {
     text-decoration: underline;
     text-decoration-thickness: var(--border-strong);
-    text-underline-offset: 0.2em;
+    text-underline-offset: var(--underline-offset);
   }
 
   input:checked + .face {
@@ -106,10 +113,10 @@
   input:checked + .face::after {
     content: '';
     position: absolute;
-    inset-block-start: 0.45em;
-    inset-inline-end: 0.75em;
-    inline-size: 0.3em;
-    block-size: 0.6em;
+    inset-block-start: var(--tick-top);
+    inset-inline-end: var(--tick-end);
+    inline-size: var(--tick-width);
+    block-size: var(--tick-height);
     border: solid;
     border-width: 0 var(--focus-width) var(--focus-width) 0;
     rotate: 45deg;

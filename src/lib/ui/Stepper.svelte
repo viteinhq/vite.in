@@ -10,10 +10,22 @@
     value?: number | null;
     min?: number;
     max?: number;
+    hint?: string;
     error?: string;
     disabled?: boolean;
+    required?: boolean;
   }
-  let { label, name, min = 0, max, value = $bindable(min), error, disabled }: Props = $props();
+  let {
+    label,
+    name,
+    min = 0,
+    max,
+    value = $bindable(min),
+    hint,
+    error,
+    disabled,
+    required
+  }: Props = $props();
   const id = $props.id();
 
   let input: HTMLInputElement;
@@ -66,7 +78,10 @@
 {/snippet}
 
 <div class="stepper">
-  <label for={id}>{label}</label>
+  <div class="text">
+    <label for={id}>{label}</label>
+    {#if hint}<p class="hint" id="{id}-hint">{hint}</p>{/if}
+  </div>
   <div class={['controls', { invalid: error }]}>
     {#if hasScript}
       {@render button(less)}
@@ -77,12 +92,14 @@
       {min}
       {max}
       {disabled}
+      {required}
       type="number"
       step="1"
       inputmode="numeric"
       class={{ plain: hasScript }}
       aria-invalid={error ? true : undefined}
-      aria-describedby={error ? `${id}-error` : undefined}
+      aria-describedby={[hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') ||
+        undefined}
       bind:this={input}
       bind:value
     />
@@ -106,8 +123,14 @@
     border-block-end: var(--border) solid var(--color-line);
   }
 
-  label {
+  .text {
+    flex: 1 1 var(--column-number);
     min-inline-size: 0;
+  }
+
+  .hint {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .controls {
@@ -136,7 +159,7 @@
   }
 
   input {
-    inline-size: 4.5rem;
+    inline-size: var(--counter-native);
     min-inline-size: 0;
     padding: var(--space-1) 0;
     background: var(--color-field-bg);
@@ -145,7 +168,7 @@
 
   /* The own buttons replace the small arrows of the browser. */
   .plain {
-    inline-size: 3.25rem;
+    inline-size: var(--counter);
     appearance: textfield;
   }
 
@@ -160,7 +183,7 @@
     padding: 0;
     background: transparent;
     font-size: var(--text-lg);
-    line-height: 1;
+    line-height: var(--leading-none);
     cursor: pointer;
     transition:
       background-color var(--duration) var(--ease),
