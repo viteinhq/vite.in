@@ -89,12 +89,14 @@ test('a manipulated cookie or header never reaches the page', async () => {
 // Comes last, because it breaks the database.
 test('after a database error the page still appears, and the log hides the invitation', async () => {
   await postgres.run(database, 'drop table event cascade');
-  const { status, body } = await request(port, {
-    path: '/e/secret-invitation',
-    headers: { 'accept-language': 'de' }
-  });
-  expect(status).toBe(404);
-  expect(body).toContain('<html lang="de-CH">');
+  for (const [path, expected] of [
+    ['/e/secret-invitation/nothing', 404],
+    ['/e/secret-invitation', 500]
+  ] as const) {
+    const { status, body } = await request(port, { path, headers: { 'accept-language': 'de' } });
+    expect(status).toBe(expected);
+    expect(body).toContain('<html lang="de-CH">');
+  }
   expect(app.output()).toContain('The language of an event is unknown (code 42P01)');
   expect(app.output()).not.toContain('secret-invitation');
 });

@@ -11,11 +11,28 @@ export default defineConfig({
         runes: ({ filename }) =>
           filename.split(/[/\\]/).includes('node_modules') ? undefined : true
       },
-      adapter: adapter()
+      adapter: adapter(),
+      // SvelteKit adds a new nonce to its own inline script for every answer.
+      csp: {
+        mode: 'nonce',
+        directives: {
+          'default-src': ['none'],
+          'script-src': ['self'],
+          'style-src': ['self'],
+          'img-src': ['self'],
+          'font-src': ['self'],
+          'connect-src': ['self'],
+          'form-action': ['self'],
+          'base-uri': ['none'],
+          'frame-ancestors': ['none']
+        }
+      }
     }),
     // Turns messages/*.json into functions. `pnpm check:sync` does the same for the type check.
     paraglideVitePlugin({ project: './project.inlang', outdir: './src/lib/paraglide' })
   ],
+  // Small images and fonts stay files. As part of a style sheet, the policy above would block them.
+  build: { assetsInlineLimit: 0 },
   test: {
     expect: { requireAssertions: true },
     projects: [

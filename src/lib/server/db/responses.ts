@@ -13,7 +13,6 @@ const fields = {
   status: response.status,
   note: response.note
 };
-type OwnResponse = ResponseInput & { id: string };
 
 /** The rights of a guest: the token belongs to exactly one response. */
 const ownResponse = (token: string) => eq(response.editTokenHash, hashToken(token));
@@ -24,7 +23,7 @@ const ownResponse = (token: string) => eq(response.editTokenHash, hashToken(toke
  */
 async function lockEvent(tx: NodePgDatabase, publicId: string) {
   const [found] = await tx
-    .select({ id: event.id, open: isOpen })
+    .select({ id: event.id, open: isOpen, deleteAfter: event.deleteAfter })
     .from(event)
     .where(and(eq(event.publicId, publicId), visibleToGuests))
     .for('share');
@@ -41,7 +40,7 @@ export async function createResponse(
   publicId: string,
   token: string,
   input: ResponseInput
-): Promise<OwnResponse | 'closed' | undefined> {
+): Promise<(ResponseInput & { id: string; deleteAfter: Date }) | 'closed' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockEvent(tx, publicId);
@@ -57,7 +56,8 @@ export async function createResponse(
       .select(fields)
       .from(response)
       .where(and(ownResponse(token), eq(response.eventId, found.id)));
-    return stored ?? (found.open ? undefined : 'closed');
+    if (stored) return { ...stored, deleteAfter: found.deleteAfter };
+    return found.open ? undefined : 'closed';
   });
 }
 

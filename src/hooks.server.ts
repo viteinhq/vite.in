@@ -4,6 +4,7 @@ import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { readConfig } from '#lib/server/config.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
+import { protectAnswer } from '#lib/server/headers.ts';
 import { resolveLocale } from '#lib/server/locale.ts';
 import { describeError, stopApp } from '#lib/server/log.ts';
 
@@ -39,6 +40,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (response.headers.get('content-type')?.startsWith('text/html')) {
     response.headers.append('vary', 'Cookie, Accept-Language');
   }
+  protectAnswer(response.headers, event.url.pathname);
   return response;
 };
 

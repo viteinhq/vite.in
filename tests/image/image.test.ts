@@ -47,7 +47,7 @@ async function start(name: string): Promise<Instance> {
 }
 
 beforeAll(async () => {
-  // The app has no invitation yet. So the image is built from a copy with a few more pages.
+  // The image is built from a copy of the app with a few more pages.
   // Dockerfile, .dockerignore and everything else are the real ones.
   context = mkdtempSync(path.join(tmpdir(), 'vitein-image-'));
   for (const name of [
@@ -72,8 +72,8 @@ beforeAll(async () => {
     ['page.svelte', '+page.svelte'],
     ['slow.ts', 'slow/+server.ts'],
     ['broken.ts', 'broken/+server.ts'],
-    ['invitation.server.ts', '../e/[publicId]/+page.server.ts'],
-    ['invitation.svelte', '../e/[publicId]/+page.svelte']
+    ['invitation.server.ts', '../e/[public_id]/probe/+page.server.ts'],
+    ['invitation.svelte', '../e/[public_id]/probe/+page.svelte']
   ] as const) {
     cpSync(
       path.join(import.meta.dirname, 'probe', from),
@@ -193,11 +193,11 @@ describe('the language of an invitation', () => {
   beforeAll(async () => {
     const values = Object.entries(EVENTS).map(
       ([id, locale]) =>
-        `('${id}', 'Party', 'plain', '${locale}', '2027-03-27T17:00:00Z', 'Europe/Zurich', 'Ada', now())`
+        `('${id}', 'Party', 'plain', '${locale}', '2027-03-27T17:00:00Z', 'Europe/Zurich', 'Ada', 'published', '2099-01-01T00:00:00Z')`
     );
     await docker([
       ...['exec', db, 'psql', '--host=127.0.0.1', '--username=postgres', '--dbname=a', '--command'],
-      `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after) values ${values.join()}`
+      `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, status, delete_after) values ${values.join()}`
     ]);
   });
 
@@ -229,7 +229,7 @@ describe('the language of an invitation', () => {
     test('an English browser shows a German event in German first', async () => {
       expect.hasAssertions();
       await visit('en-US', async (page) => {
-        await page.goto('/e/german');
+        await page.goto('/e/german/probe');
         await shows(page, german);
       });
     });
@@ -237,18 +237,18 @@ describe('the language of an invitation', () => {
     test('a guest switches one invitation, also for the next visit', async () => {
       expect.hasAssertions();
       await visit('en-US', async (page) => {
-        await page.goto('/e/german?a=b');
+        await page.goto('/e/german/probe?a=b');
         await choose(page, 'English');
         await shows(page, english);
-        expect(page.url()).toBe(`${instance(0).origin}/e/german?a=b`);
+        expect(page.url()).toBe(`${instance(0).origin}/e/german/probe?a=b`);
 
         const next = await page.context().newPage();
-        await next.goto('/e/german');
+        await next.goto('/e/german/probe');
         await shows(next, english);
         expect(await next.getByRole('heading').innerText()).toBe('Party');
         await next.goto('/probe');
         await choose(next, 'Deutsch');
-        await next.goto('/e/english');
+        await next.goto('/e/english/probe');
         await shows(next, english);
       });
     });
@@ -256,7 +256,7 @@ describe('the language of an invitation', () => {
     test('an event in a language without translation follows the browser', async () => {
       expect.hasAssertions();
       await visit('de-AT', async (page) => {
-        await page.goto('/e/french');
+        await page.goto('/e/french/probe');
         await shows(page, german);
       });
     });
@@ -266,18 +266,18 @@ describe('the language of an invitation', () => {
     test('a link to an event in another language changes all texts', async () => {
       expect.hasAssertions();
       await visit('de-DE', async (page) => {
-        await page.goto('/e/english', { waitUntil: 'networkidle' });
+        await page.goto('/e/english/probe', { waitUntil: 'networkidle' });
         await shows(page, english);
         // No page of the app contains such a link yet.
         await page.evaluate(() => {
           const link = document.createElement('a');
-          link.href = '/e/german';
+          link.href = '/e/german/probe';
           link.textContent = 'next';
           document.body.append(link);
           Object.assign(window, { samePage: true });
         });
         await page.getByRole('link').click();
-        await page.waitForURL('**/e/german');
+        await page.waitForURL('**/e/german/probe');
         await shows(page, german);
         await expect.poll(() => page.getByRole('form').getAttribute('aria-label')).toBe('Sprache');
         expect(await page.evaluate(() => 'samePage' in window)).toBe(true);
