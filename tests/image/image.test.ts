@@ -358,6 +358,19 @@ describe('when something stops', () => {
     expect(await inspect(container, '{{.State.StartedAt}}')).toBe(startedAt);
   }, 90_000);
 
+  test('an unexpected error outside of a request ends the app and is logged without data', async () => {
+    const { container, port } = instance(0);
+    // The answer may get lost, because the app ends at the same time.
+    await request(port, { path: '/probe/broken?unawaited' }).catch(() => {});
+    expect(await docker(['wait', container])).toBe('1');
+    const log = await docker(['logs', container]);
+    expect(log).toMatch(/^Unexpected error, the app stops: /m);
+    expect(log.split('Unexpected error, the app stops: ')[1]).toContain(
+      'code 23514, table event, constraint event_max_companions_check'
+    );
+    expect(log).not.toMatch(/Secret (title|host|address)|Failing row/);
+  });
+
   test('SIGTERM lets a running request finish, then the app ends without an error', async () => {
     const { container, port } = instance(1);
     const slow = request(port, { path: '/probe/slow' });

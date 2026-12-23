@@ -48,6 +48,8 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 
 `GET /healthz` antwortet mit 200, wenn die Datenbank erreichbar ist, sonst mit 503. Ist Postgres kurz weg, läuft die App weiter und verbindet sich von selbst neu.
 
+Nach einem unerwarteten Fehler ausserhalb einer Anfrage beendet sich die App mit Exit-Code 1. Das Log nennt Art, Fehlercode und Stelle im Code, aber keine Meldung. `compose.yaml` startet die App danach neu. Ohne Compose `--restart unless-stopped` angeben.
+
 ## Beenden
 
 Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden innert höchstens 30 Sekunden und schliesst dann die Verbindungen zur Datenbank. Docker bricht von sich aus schon nach 10 Sekunden ab, darum ohne Compose `docker stop --timeout 35` verwenden. `compose.yaml` wartet lange genug.

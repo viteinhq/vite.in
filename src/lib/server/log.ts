@@ -1,3 +1,7 @@
+import { writeSync } from 'node:fs';
+
+// Runs before all other code of the app, so it only imports what belongs to Node.
+
 const UNKNOWN = 'Unknown error';
 
 /** No real error has more causes. Ends the description of an error that always names another one. */
@@ -47,4 +51,44 @@ export function describeError(error: unknown): string {
   } catch {
     return UNKNOWN;
   }
+}
+
+/** Writes to the log before it returns. Gives up after two seconds if nobody reads the log. */
+function writeNow(text: string): void {
+  try {
+    // Once this stream is open, writing to a full pipe fails instead of waiting without limit.
+    const { fd } = process.stderr;
+    const pause = new Int32Array(new SharedArrayBuffer(4));
+    let rest: Uint8Array = Buffer.from(`${text}\n`);
+    for (let pauses = 0; rest.length > 0 && pauses < 200;) {
+      try {
+        rest = rest.subarray(writeSync(fd, rest));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') return;
+        Atomics.wait(pause, 0, 0, 10);
+        pauses++;
+      }
+    }
+  } catch {
+    // Without a log there is nothing left to do but to end.
+  }
+}
+
+/** Logs a text that contains no data and ends the app at once, with exit code 1. */
+export function stopApp(text: string): never {
+  writeNow(text);
+  // Other code could throw here or change the exit code.
+  process.removeAllListeners('exit');
+  process.exit(1);
+}
+
+/**
+ * Ends the app on every error that nothing has caught, because its state is unknown then.
+ * Replaces the default of Node, which logs such errors with all their data.
+ */
+export function stopOnUnexpectedErrors(): void {
+  const stop = (error: unknown) =>
+    stopApp(`Unexpected error, the app stops: ${describeError(error)}`);
+  process.on('uncaughtException', stop);
+  process.on('unhandledRejection', stop);
 }

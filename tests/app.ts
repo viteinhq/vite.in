@@ -18,14 +18,20 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
-/** Starts the production build, the same code the image will ship, with exactly these settings. */
-export function startApp(settings: Settings) {
+/**
+ * Starts the production build, the same code the image will ship, with exactly these settings.
+ * Node loads the module `probe` before the app.
+ */
+export function startApp(settings: Settings, probe?: URL) {
   if (!existsSync(entry)) throw new Error('Run `pnpm build` first.');
   const env: NodeJS.ProcessEnv = { ...process.env, HOST: '127.0.0.1' };
   for (const name of SETTINGS) delete env[name];
   Object.assign(env, settings);
 
-  const child = spawn(process.execPath, [entry], { cwd: root, env });
+  const child = spawn(process.execPath, [...(probe ? ['--import', probe.href] : []), entry], {
+    cwd: root,
+    env
+  });
   let output = '';
   const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
   const listening = new Promise<void>((resolve, reject) => {
@@ -44,6 +50,7 @@ export function startApp(settings: Settings) {
     listening,
     exited,
     output: () => output,
+    signal: (name: NodeJS.Signals) => child.kill(name),
     async stop() {
       child.kill();
       await exited;

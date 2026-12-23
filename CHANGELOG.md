@@ -16,6 +16,7 @@
 - `pnpm check:quick` reports missing translations, visible text in the markup and the letter ß in German texts.
 - The app rejects requests whose address does not match `ORIGIN`.
 - Unexpected errors are logged with their kind, database code and place in the code, never with their message or data.
+- An unexpected error outside of a request is logged in the same way, then the app ends with exit code 1.
 - Events only accept known IANA time zones.
 - The Git hook stops the push when Git cannot read the commits, and works with coloured Git output. Run `pnpm run prepare` to update the hook.
 - The checks also report visible text in the properties of components and settings that are read in unusual ways.
