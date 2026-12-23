@@ -58,11 +58,19 @@ export async function createEvent(
   return created;
 }
 
-/** Finds what everybody with the public ID may see. Undefined for drafts and expired events. */
+/**
+ * Finds what everybody with the public ID may see, and until when. Undefined for drafts and expired
+ * events.
+ */
 export async function findInvitation(db: NodePgDatabase, publicId: string) {
   if (!isPublicId(publicId)) return undefined;
   const [found] = await db
-    .select({ title: event.title, hostName: event.hostName, open: isOpen })
+    .select({
+      title: event.title,
+      hostName: event.hostName,
+      open: isOpen,
+      deleteAfter: event.deleteAfter
+    })
     .from(event)
     .where(and(eq(event.publicId, publicId), visibleToGuests));
   return found;

@@ -129,9 +129,7 @@ describe('a form that is larger than the limit', () => {
           'x-robots-tag': 'noindex',
           'content-security-policy': expect.stringContaining("default-src 'none'") as string
         });
-        // `/reply` renews the cookie that the guest already has. Nothing else is stored.
-        const names = (answer.headers['set-cookie'] ?? []).map((cookie) => cookie.split('=')[0]);
-        expect(names).toEqual(path.endsWith('/reply') ? ['response_token'] : []);
+        expect(answer.headers['set-cookie']).toBeUndefined();
       }
     }
     expect(app.output()).not.toContain('Secret text');

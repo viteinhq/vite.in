@@ -11,10 +11,10 @@ import type { Actions, PageServerLoad } from './$types';
 /** Shows the view of the guests, also to the host. */
 export const load: PageServerLoad = async (event) => {
   const publicId = event.params.public_id;
-  const invitation = await findInvitation(getDatabase(), publicId);
-  if (!invitation) error(404);
-  // Not after a form that was rejected. That one changes no cookie.
-  if (event.request.method !== 'POST') await renewAccess(event, publicId);
+  const found = await findInvitation(getDatabase(), publicId);
+  if (!found) error(404);
+  const { deleteAfter, ...invitation } = found;
+  await renewAccess(event, { publicId, deleteAfter });
   return {
     ...invitation,
     // Part of the form, so that sending it twice does not create two responses.

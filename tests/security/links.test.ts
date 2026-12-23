@@ -191,18 +191,19 @@ describe('opening a secret link', () => {
       get(address + page, `${cookie}${end}; ${guest.cookie}${end}`);
     for (const [page, names] of pages) {
       for (const end of [
-        // A day old, or about to end.
-        ...[`.${times(-25, 500)}`, `.${times(-1, 47)}`],
+        // A day old, about to end, or the event is deleted later than the cookie ends.
+        ...[`.${times(-25, 2400)}`, `.${times(-1, 47)}`],
         // Nobody knows when it was set.
-        ...['', '.', '.x', `.${times(-1, 500)}.1`, `.-1.-1`, `.${'9'.repeat(400)}`],
-        `.${times(1, 500)}`
+        ...['', '.', '.x', `.${times(-1, 2400)}.1`, `.-1.-1`, `.${'9'.repeat(400)}`],
+        `.${times(1, 2400)}`,
+        `.${times(-1, 2399)}`
       ]) {
         const answer = await visit(page, end);
         expect(answer.status).toBe(200);
         expect([...cookiesOf(answer).keys()].sort()).toEqual([...names].sort());
         for (const name of names) expect(maxAge(answer, name) / DAY).toBeCloseTo(100, 1);
       }
-      for (const end of [`.${times(-23, 500)}`, `.${times(0, 49)}`]) {
+      for (const end of [`.${times(-23, 2400)}`, `.${times(0, 2500)}`]) {
         const answer = await visit(page, end);
         expect(answer.status).toBe(200);
         expect(answer.headers['set-cookie']).toBeUndefined();
@@ -224,6 +225,54 @@ describe('opening a secret link', () => {
     }
     // Opening the link always does.
     expect([...cookiesOf(await get(`/h/${token}`, host)).keys()]).toEqual([HOST]);
+  });
+
+  test('a postponed event renews each cookie once, an earlier date none', async () => {
+    const cookieOf = (answer: Answer) => String(answer.headers['set-cookie']?.[0]).split(';')[0];
+    for (const [who, page] of [
+      ['host', ''],
+      ['host', '/host'],
+      ['guest', ''],
+      ['guest', '/reply']
+    ]) {
+      const { id, address, publicId, token } = await newEvent();
+      const link = who === 'host' ? `/h/${token}` : `/r/${(await newResponse(publicId)).token}`;
+      const visit = async (cookie: string | undefined) => {
+        const answer = await get(`${address}${page}`, cookie);
+        expect(answer.status).toBe(200);
+        return answer;
+      };
+      let cookie = cookieOf(await get(link));
+      // The last one is beyond the 400 days that a cookie can last.
+      for (const days of [38, 100, 700]) {
+        await changeEvent(id, { deleteAfter: inDays(days) });
+        const renewed = await visit(cookie);
+        expect(renewed.headers['set-cookie']).toHaveLength(1);
+        const name = who === 'host' ? HOST : GUEST;
+        expect(maxAge(renewed, name) / DAY).toBeCloseTo(Math.min(days, 400), 1);
+        cookie = cookieOf(renewed);
+        expect((await visit(cookie)).headers['set-cookie']).toBeUndefined();
+      }
+      await changeEvent(id, { deleteAfter: inDays(10) });
+      expect((await visit(cookie)).headers['set-cookie']).toBeUndefined();
+    }
+  });
+
+  test('a rejected form changes no cookie, even when a visit would renew it', async () => {
+    const { id, address, publicId, cookie } = await newEvent();
+    const guest = await newResponse(publicId);
+    await changeEvent(id, { deleteAfter: inDays(100) });
+    const both = `${cookie}; ${guest.cookie}`;
+    for (const [page, fields, status] of [
+      ['', { token: newToken() }, 400],
+      ['', {}, 400],
+      ['/reply', { id: guest.id }, 400],
+      ['/reply', { id: 'x' }, 404]
+    ] as [string, Record<string, string>, number][]) {
+      const answer = await post(address + page, fields, both);
+      expect(answer.status).toBe(status);
+      expect(answer.headers['set-cookie']).toBeUndefined();
+    }
   });
 
   test('the times in a cookie give no access', async () => {
@@ -395,6 +444,7 @@ describe('the right to one event or response', () => {
       expect(status).toBe(200);
       expect(body).not.toMatch(/Bob|Secret note/);
     }
+    expect((await get(`${address}/__data.json`)).body).not.toContain('deleteAfter');
     // Another ID in the form gives no access and changes nothing, not even the own response.
     const eve = { id: bob.id, name: 'Eve', status: 'no' };
     expect((await post(`${address}/reply`, eve, ada.cookie)).status).toBe(404);

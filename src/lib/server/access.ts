@@ -9,9 +9,6 @@ import { findOwnResponse, findResponseLink } from './db/responses.ts';
 const COOKIES = { host: 'host_token', guest: 'response_token' } as const;
 type Role = keyof typeof COOKIES;
 
-/** Browsers do not keep cookies any longer. */
-const MAX_AGE = 400 * 24 * 60 * 60;
-
 interface Target {
   publicId: string;
   deleteAfter: Date;
@@ -24,9 +21,8 @@ export function rememberToken(
   token: string,
   { publicId, deleteAfter }: Target
 ): void {
-  const seconds = Math.floor((deleteAfter.getTime() - Date.now()) / 1000);
-  const maxAge = Math.min(seconds, MAX_AGE);
-  cookies.set(COOKIES[role], writeCookie(token, maxAge), {
+  const { value, maxAge } = writeCookie(token, deleteAfter);
+  cookies.set(COOKIES[role], value, {
     path: `/e/${publicId}`,
     maxAge,
     httpOnly: true,
@@ -36,14 +32,23 @@ export function rememberToken(
   });
 }
 
-const read = ({ cookies }: RequestEvent, role: Role) => readCookie(cookies.get(COOKIES[role]));
+/** Reads the cookie of a visitor. A form never renews it, also not when it is rejected. */
+function read({ cookies, request }: RequestEvent, role: Role) {
+  const cookie = readCookie(cookies.get(COOKIES[role]));
+  return (
+    cookie && {
+      token: cookie.token,
+      isDue: (deleteAfter: Date) => request.method !== 'POST' && cookie.isDue(deleteAfter)
+    }
+  );
+}
 
 /** Returns the event if the visitor may manage it. Otherwise the request ends with status 404. */
 export async function requireHost(event: RequestEvent, publicId: string) {
   const cookie = read(event, 'host');
   const hosted = cookie && (await findHostedEvent(getDatabase(), publicId, cookie.token));
   if (!hosted) error(404);
-  if (cookie.isDue) rememberToken(event, 'host', cookie.token, hosted);
+  if (cookie.isDue(hosted.deleteAfter)) rememberToken(event, 'host', cookie.token, hosted);
   return hosted;
 }
 
@@ -53,16 +58,20 @@ export async function requireResponse(event: RequestEvent, publicId: string) {
   const response = cookie && (await findOwnResponse(getDatabase(), publicId, cookie.token));
   if (!response) error(404);
   const { token, isDue } = cookie;
-  if (isDue) rememberToken(event, 'guest', token, { publicId, deleteAfter: response.deleteAfter });
+  const { deleteAfter } = response;
+  if (isDue(deleteAfter)) rememberToken(event, 'guest', token, { publicId, deleteAfter });
   return { token, response };
 }
 
 /** Renews the cookies of a visitor on the page that everybody may see. */
-export async function renewAccess(event: RequestEvent, publicId: string): Promise<void> {
+export async function renewAccess(
+  event: RequestEvent,
+  { publicId, deleteAfter }: Target
+): Promise<void> {
   const find = { host: findHostLink, guest: findResponseLink };
   for (const role of ['host', 'guest'] as const) {
     const cookie = read(event, role);
-    if (!cookie?.isDue) continue;
+    if (!cookie?.isDue(deleteAfter)) continue;
     const target = await find[role](getDatabase(), cookie.token);
     if (target?.publicId === publicId) rememberToken(event, role, cookie.token, target);
   }
