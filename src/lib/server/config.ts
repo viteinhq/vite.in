@@ -45,7 +45,7 @@ function parseRetentionDays(value: string | undefined): number {
   return days;
 }
 
-// The Node adapter reads the next two settings itself. They are only checked here.
+// The Node adapter reads the next settings itself. They are only checked here.
 
 function checkPort(value: string | undefined): void {
   if (value === undefined) return;
@@ -61,10 +61,26 @@ function checkBodySizeLimit(value: string | undefined): void {
   }
 }
 
+/** The adapter ignores an empty value. */
+function checkSeconds(name: string, value: string | undefined): void {
+  if (value && !/^\d+$/.test(value)) throw invalid(name, 'must be a whole number of seconds', '60');
+}
+
+/** Set by systemd when it opens the port for the app. Follows the way the adapter reads them. */
+function checkSocketActivation(pid = '0', sockets = '0'): void {
+  if (![0, process.pid].includes(parseInt(pid))) {
+    throw invalid('LISTEN_PID', 'must be 0 or the process ID of the app', '0');
+  }
+  if (parseInt(sockets) > 1) throw invalid('LISTEN_FDS', 'must be 0 or 1', '1');
+}
+
 /** Reads and checks all settings in one place. Throws an error that is safe to log. */
 export function readConfig(env: Env = process.env): Config {
   checkPort(env.PORT);
   checkBodySizeLimit(env.BODY_SIZE_LIMIT);
+  checkSeconds('KEEP_ALIVE_TIMEOUT', env.KEEP_ALIVE_TIMEOUT);
+  checkSeconds('HEADERS_TIMEOUT', env.HEADERS_TIMEOUT);
+  checkSocketActivation(env.LISTEN_PID, env.LISTEN_FDS);
   return {
     origin: parseOrigin(env.ORIGIN),
     databaseUrl: parseDatabaseUrl(env.DATABASE_URL),

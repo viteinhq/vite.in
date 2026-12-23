@@ -1,9 +1,13 @@
+import type { RequestEvent } from '@sveltejs/kit';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { createEvent } from '#lib/server/db/events.ts';
 
-/** Violates a rule of the database, whose error then contains the whole row. */
-export const GET = async () => {
-  await createEvent(
+/**
+ * Violates a rule of the database, whose error then contains the whole row.
+ * With `?unawaited`, nobody waits for the promise that fails.
+ */
+export const GET = async ({ url }: RequestEvent) => {
+  const created = createEvent(
     getDatabase(),
     {
       title: 'Secret title',
@@ -17,5 +21,6 @@ export const GET = async () => {
     },
     30
   );
+  if (!url.searchParams.has('unawaited')) await created;
   return new Response('created');
 };
