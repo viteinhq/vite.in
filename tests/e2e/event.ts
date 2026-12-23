@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import type { NewEvent } from '#lib/server/db/events.ts';
@@ -11,7 +12,7 @@ export function databaseUrl(): string {
   return url;
 }
 
-/** Creates an event the way a host will do it. The product has no page for that yet. */
+/** Creates an event without its form, so that a test can choose every value. */
 export async function createEvent(values: Partial<NewEvent> = {}) {
   const pool = new Pool({ connectionString: databaseUrl() });
   try {
@@ -37,3 +38,7 @@ export async function createEvent(values: Partial<NewEvent> = {}) {
     await pool.end();
   }
 }
+
+/** The rows that show responses, for host and guest. The totals above them are another list. */
+export const responses = (page: Page) =>
+  page.getByRole('listitem').filter({ has: page.locator('strong') });

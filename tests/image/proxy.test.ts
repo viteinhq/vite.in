@@ -10,6 +10,7 @@ import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { createResponse } from '#lib/server/db/responses.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort } from '../app.ts';
+import { newResponseInput } from '../response.ts';
 import { request } from '../http.ts';
 import { docker, waitFor } from './docker.ts';
 
@@ -126,11 +127,7 @@ test('the proxy of the guide keeps secret links out of its log', async () => {
     30
   );
   const page = `/e/${event?.publicId}`;
-  await createResponse(database, event?.publicId ?? '', guest, {
-    guestName: 'Ada',
-    status: 'yes',
-    note: null
-  });
+  await createResponse(database, event?.publicId ?? '', guest, newResponseInput());
   const links = [`/h/${host}`, `/r/${guest}`];
 
   // The first visit may come without https. The proxy answers it on its own.
