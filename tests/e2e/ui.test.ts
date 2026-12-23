@@ -289,16 +289,33 @@ test.describe('templates', () => {
   });
 
   test('dark mode does not change an invitation', async ({ page, javaScriptEnabled }) => {
+    const readColors = () =>
+      page.locator('[data-theme], [data-theme] *').evaluateAll((elements) =>
+        elements.flatMap((element) =>
+          [undefined, '::before', '::after', '::placeholder'].map((pseudo) => {
+            const style = getComputedStyle(element, pseudo);
+            const { color, backgroundColor, borderColor, outlineColor, colorScheme } = style;
+            const values = [color, backgroundColor, borderColor, outlineColor, colorScheme];
+            return `${element.tagName}${pseudo ?? ''}: ${values.join(' | ')}`;
+          })
+        )
+      );
+    const backgrounds = new Set<string>();
     for (const theme of THEMES) {
-      const pictures = new Set<string>();
+      const colors: string[][] = [];
       for (const colorScheme of MODES) {
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await open(page, invitation(theme), javaScriptEnabled);
-        await page.evaluate(() => document.fonts.ready);
-        pictures.add((await page.screenshot({ fullPage: true })).toString('base64'));
+        colors.push(await readColors());
+        // Proves that the browser really uses this mode: the page behind the invitation changes.
+        backgrounds.add(
+          await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+        );
       }
-      expect(pictures.size, theme).toBe(1);
+      expect(colors[0]?.length).toBeGreaterThan(100);
+      expect(colors[1], theme).toEqual(colors[0]);
     }
+    expect(backgrounds.size).toBe(2);
   });
 
   const FONTS = {
