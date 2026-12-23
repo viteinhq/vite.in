@@ -362,7 +362,12 @@ describe('when something stops', () => {
     const { container, port } = instance(0);
     // The answer may get lost, because the app ends at the same time.
     await request(port, { path: '/probe/broken?unawaited' }).catch(() => {});
-    expect(await docker(['wait', container])).toBe('1');
+    await waitFor(
+      'the app ends',
+      async () => (await inspect(container, '{{.State.Status}}')) === 'exited',
+      30
+    );
+    expect(await inspect(container, '{{.State.ExitCode}}')).toBe('1');
     const log = await docker(['logs', container]);
     expect(log).toMatch(/^Unexpected error, the app stops: /m);
     expect(log.split('Unexpected error, the app stops: ')[1]).toContain(

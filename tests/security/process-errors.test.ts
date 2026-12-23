@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, type AddressInfo, type Server } from 'node:net';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
-import { freePort, startApp } from '../app.ts';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { endOf, freePort, startApp } from '../app.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const DATA = /Example|Failing row|Failed query/;
@@ -42,43 +42,56 @@ test.each([
   ['a second error while the app ends', 'second error', DESCRIPTION]
 ])('%s ends the app and is logged without data', async (_, kind, description) => {
   const app = startApp(settings, probe(kind));
-  await Promise.race([once(database, 'connection'), app.exited]);
+  await Promise.race([once(database, 'connection'), app.ended()]);
   app.signal('SIGUSR2');
-  expect(await app.exited).toBe(1);
+  expect(await app.ended()).toBe(1);
   expect(app.output()).toMatch(/^Unexpected error, the app stops: /);
   expect(app.output()).toContain(description);
   expect(app.output()).not.toMatch(DATA);
 });
 
-test.each([
-  ['arrives in a log that is read late', true],
-  ['does not keep the app running if nobody reads the log', false]
-])('the description %s', async (_, isRead) => {
-  const child = spawn(
-    process.execPath,
-    ['--import', probe('full pipe').href, path.join(root, 'build/index.js')],
-    {
-      cwd: root,
-      env: { ...process.env, ...settings, HOST: '127.0.0.1' },
-      stdio: ['ignore', 'ignore', 'pipe', 'ipc']
+test('an error is already handled while the settings are read', async () => {
+  // Without ORIGIN, the app would end with another message right after that.
+  const app = startApp({ DATABASE_URL: settings.DATABASE_URL }, probe('settings'));
+  expect(await app.ended()).toBe(1);
+  expect(app.output()).toMatch(/^Unexpected error, the app stops: /);
+  expect(app.output()).toContain(DESCRIPTION);
+  expect(app.output()).not.toMatch(DATA);
+});
+
+describe.each([
+  ['while the settings are read', 'settings, full pipe'],
+  ['during the migration', 'full pipe']
+])('with a full log %s', (_, kind) => {
+  test.each([
+    ['arrives if the log is read late', true],
+    ['does not keep the app running if nobody reads the log', false]
+  ])('the description %s', async (_, isRead) => {
+    const child = spawn(
+      process.execPath,
+      ['--import', probe(kind).href, path.join(root, 'build/index.js')],
+      {
+        cwd: root,
+        env: { ...process.env, ...settings, HOST: '127.0.0.1' },
+        stdio: ['ignore', 'ignore', 'pipe', 'ipc']
+      }
+    );
+    const exited = endOf(child);
+    const closed = once(child, 'close');
+    const full = once(child, 'message');
+    if (kind === 'full pipe') {
+      await Promise.race([once(database, 'connection'), exited]);
+      child.kill('SIGUSR2');
     }
-  );
-  const exited = once(child, 'exit');
-  const closed = once(child, 'close');
-  try {
-    await Promise.race([once(database, 'connection'), exited]);
-    child.kill('SIGUSR2');
-    await Promise.race([once(child, 'message'), exited]);
+    await Promise.race([full, exited]);
     let output = '';
     if (isRead) {
       await new Promise((resolve) => setTimeout(resolve, 300));
       child.stderr?.on('data', (chunk: Buffer) => (output += chunk.toString()));
       await closed;
     }
-    expect(await exited).toEqual([1, null]);
+    expect(await exited).toBe(1);
     expect(output.includes(DESCRIPTION)).toBe(isRead);
     expect(output).not.toMatch(DATA);
-  } finally {
-    child.kill('SIGKILL');
-  }
+  });
 });

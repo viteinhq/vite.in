@@ -110,7 +110,7 @@ describe.each(POSTGRES_VERSIONS)(
       await postgres.run(url, 'create table event (id int)');
       const app = await start(url);
 
-      expect(await app.exited).toBe(1);
+      expect(await app.ended()).toBe(1);
       expect(app.output()).not.toContain('Listening on');
       expect(app.output()).toContain('The database could not be migrated (code 42P07)');
       expect(await tables(url)).toEqual(['event']);

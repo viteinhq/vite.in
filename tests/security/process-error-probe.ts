@@ -1,5 +1,6 @@
-// Loaded before the app. Causes the error that the address of this module names, on SIGUSR2.
-import { writeSync } from 'node:fs';
+// Loaded before the app. Causes the error that the address of this module names: while the app reads
+// its settings, or else on SIGUSR2.
+import { spawnSync } from 'node:child_process';
 
 const kind = new URL(import.meta.url).searchParams.get('kind');
 
@@ -17,14 +18,34 @@ const refuse = () => {
   throw databaseError();
 };
 
-/** Fills the pipe until it accepts nothing more. */
+/**
+ * Fills the pipe of the log until it accepts nothing more. Another process does that, because this
+ * one must not open `process.stderr`, which changes how it writes to the pipe. The other process
+ * gets the pipe as number 3, because Node would reset the pipe for the numbers 0 to 2.
+ */
 function fillPipe() {
-  const { fd } = process.stderr;
-  try {
-    for (;;) writeSync(fd, '.'.repeat(1024));
-  } catch {
-    process.send?.('full');
-  }
+  // Goes on for the whole time, because the reader takes a first part out of the pipe.
+  const fill = "for (;;) try { fs.writeSync(3, '.'.repeat(512)) } catch {}";
+  spawnSync(process.execPath, ['--eval', fill], {
+    stdio: ['ignore', 'ignore', 'ignore', 2],
+    timeout: 1_000,
+    killSignal: 'SIGKILL'
+  });
+  process.send?.('full');
+}
+
+if (kind?.startsWith('settings')) {
+  const { env } = process;
+  process.env = new Proxy(env, {
+    get(target, name) {
+      if (name === 'ORIGIN') {
+        process.env = env;
+        if (kind === 'settings, full pipe') fillPipe();
+        process.emit('uncaughtException', databaseError());
+      }
+      return Reflect.get(target, name) as unknown;
+    }
+  });
 }
 
 process.once('SIGUSR2', () => {

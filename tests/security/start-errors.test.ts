@@ -42,7 +42,7 @@ test.each([
   ]
 ])('a start %s fails without showing the password', async (_, settings, message) => {
   const app = startApp({ PORT: String(await freePort()), ...settings });
-  expect(await app.exited).toBe(1);
+  expect(await app.ended()).toBe(1);
   expect(app.output()).toContain(message);
   expect(app.output()).not.toContain('Listening on');
   expect(app.output()).not.toContain(PASSWORD);
