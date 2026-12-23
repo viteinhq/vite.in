@@ -13,5 +13,26 @@
       }
     }
   ],
-  "language_label": "Sprache"
+  "language_label": "Sprache",
+  "invitation_from": "{host} lädt dich ein",
+  "response_name": "Dein Name",
+  "response_name_problem": "Gib deinen Namen an, höchstens 80 Zeichen.",
+  "response_status": "Kommst du?",
+  "response_status_problem": "Wähle eine Antwort.",
+  "response_yes": "Ja",
+  "response_no": "Nein",
+  "response_maybe": "Vielleicht",
+  "response_note": "Notiz (freiwillig)",
+  "response_note_problem": "Die Notiz darf höchstens 500 Zeichen haben.",
+  "response_send": "Antwort senden",
+  "response_change": "Antwort ändern",
+  "response_closed": "Antworten sind nicht mehr möglich.",
+  "response_own": "Deine Antwort",
+  "host_title": "Verwaltung",
+  "host_responses": "Antworten",
+  "host_no_responses": "Noch keine Antworten.",
+  "not_found_title": "Seite nicht gefunden",
+  "not_found_text": "Öffne den Link, den du erhalten hast, noch einmal. Funktioniert er nicht, ist er nicht mehr gültig.",
+  "error_title": "Etwas hat nicht geklappt",
+  "error_text": "Versuche es später noch einmal."
 }

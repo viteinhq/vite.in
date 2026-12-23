@@ -13,5 +13,26 @@
       }
     }
   ],
-  "language_label": "Language"
+  "language_label": "Language",
+  "invitation_from": "{host} invites you",
+  "response_name": "Your name",
+  "response_name_problem": "Enter your name, 80 characters at most.",
+  "response_status": "Will you come?",
+  "response_status_problem": "Choose an answer.",
+  "response_yes": "Yes",
+  "response_no": "No",
+  "response_maybe": "Maybe",
+  "response_note": "Note (optional)",
+  "response_note_problem": "The note can have 500 characters at most.",
+  "response_send": "Send response",
+  "response_change": "Change response",
+  "response_closed": "Responses are no longer possible.",
+  "response_own": "Your response",
+  "host_title": "Manage your event",
+  "host_responses": "Responses",
+  "host_no_responses": "No responses yet.",
+  "not_found_title": "Page not found",
+  "not_found_text": "Open the link you received again. If it does not work, it is no longer valid.",
+  "error_title": "Something went wrong",
+  "error_text": "Please try again later."
 }
