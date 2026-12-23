@@ -210,9 +210,10 @@ test.describe('in a browser that does not know where a page starts', () => {
     });
 
   for (const [kind, name, height, fields] of [
-    // At these heights, the end of the field or its message is below the window at first.
-    ['/new', 'max_companions', 913, { ...EVENT, max_companions: '11' }],
-    ['an invitation', 'note', 831, { ...RESPONSE, note: 'Kuchen '.repeat(80) }]
+    // At these heights, the whole field is in the window at first, but its message is not. If the
+    // end of the field was missing, too, the browser could scroll a little by itself.
+    ['/new', 'max_companions', 940, { ...EVENT, max_companions: '11' }],
+    ['an invitation', 'note', 900, { ...RESPONSE, note: 'Kuchen '.repeat(80) }]
   ] as const) {
     test(`the script shows the field and its message on ${kind}`, async ({ page }) => {
       await page.setViewportSize({ width: 360, height });
@@ -225,7 +226,7 @@ test.describe('in a browser that does not know where a page starts', () => {
   for (const [kind, height, first, last, other, fieldsOfFirst, fieldsOfLast] of [
     [
       '/new',
-      913,
+      940,
       'host_name',
       'max_companions',
       'location',
@@ -234,7 +235,7 @@ test.describe('in a browser that does not know where a page starts', () => {
     ],
     [
       'an invitation',
-      831,
+      900,
       'name',
       'note',
       'note',
@@ -303,7 +304,7 @@ test.describe('in a browser that does not know where a page starts', () => {
       });
 
       test('a field above that somebody works in stays as it is', async ({ page }) => {
-        // The problem starts at the lower end of the window, so nothing has to scroll.
+        // The field with the problem is in the window, too, so nothing has to scroll.
         await page.setViewportSize({ width: 360, height });
         const before = await staysAfter(page, last, fieldsOfLast, async () => {
           await page.locator(`[name=${first}]`).fill('');
