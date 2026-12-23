@@ -16,16 +16,30 @@ export function safeDetails(error: unknown): string {
     .join(', ');
 }
 
-/** The lines of the stack that name functions and files, without the message above them. */
+/**
+ * A line of the stack as V8 writes it: a file with line and column, or a fixed word for code that
+ * has no file.
+ */
+const LOCATION = String.raw`(?:file:|node:|/|[A-Za-z]:\\|eval at |<anonymous>).*:\d+:\d+`;
+const PLACE = new RegExp(
+  String.raw`^ +at (?:.* \((?:${LOCATION}|<anonymous>|native|index \d+)\)|(?:async )?${LOCATION})$`
+);
+
+/**
+ * The lines of the stack that name functions and files, without the message above them. None at all
+ * if the stack does not consist of a first line, exactly this message and such lines. That happens
+ * when somebody has changed the message, because the stack keeps the first one.
+ */
 function places(error: Error): string[] {
   // Anybody can overwrite these fields, whatever their type says.
   const { message, stack } = error as { message: unknown; stack?: unknown };
   if (typeof message !== 'string' || typeof stack !== 'string') return [];
-  if (!stack.includes(message)) return [];
-  return stack
-    .slice(stack.indexOf(message) + message.length)
-    .split('\n')
-    .filter((line) => /^ +at /.test(line));
+  const start = stack.indexOf(`${message}\n`);
+  if (start < 0) return [];
+  // The name of the error. Without a message, a longer first line contains the previous one.
+  const header = message ? /^(?:[^\n]*: )?$/ : /^[^\n:]*(?:: )?$/;
+  const lines = stack.slice(start + message.length + 1).split('\n');
+  return header.test(stack.slice(0, start)) && lines.every((line) => PLACE.test(line)) ? lines : [];
 }
 
 /**
