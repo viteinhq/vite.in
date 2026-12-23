@@ -8,6 +8,13 @@ export const POSTGRES_VERSIONS = [15, 19];
 /** Leaves room for downloading the image, which a fresh CI runner has to do first. */
 const START_TIMEOUT_MS = 180_000;
 
+/** Selects everything that a database contains, as one text per table, in all schemas of the app. */
+export const DUMP = `
+  select table_schema || '.' || table_name as name,
+    query_to_xml(format('select * from %I.%I', table_schema, table_name), true, false, '')::text as content
+  from information_schema.tables
+  where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE'`;
+
 /** Starts one server for the surrounding describe block. */
 export function usePostgres(version: number) {
   let container: Awaited<ReturnType<PostgreSqlContainer['start']>> | undefined;

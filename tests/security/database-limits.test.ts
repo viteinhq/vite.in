@@ -23,6 +23,8 @@ let invitation: string;
 async function startNetwork(database: { host: string; port: number }) {
   const open = new Set<Socket>();
   const pairs = new Set<[Socket, Socket]>();
+  /** Belong to background work. The first message of a connection names its purpose. */
+  const background = new Set<Socket>();
   let silent = false;
   let trigger: string | undefined;
   const silence = () => {
@@ -36,6 +38,7 @@ async function startNetwork(database: { host: string; port: number }) {
     open.add(client);
     const forward = (from: Socket, to: Socket) => {
       from.on('data', (chunk: Buffer) => {
+        if (from === client && chunk.includes('vitein-jobs')) background.add(client);
         to.write(chunk);
         if (from === client && trigger && chunk.includes(trigger)) {
           trigger = undefined;
@@ -64,7 +67,7 @@ async function startNetwork(database: { host: string; port: number }) {
       silent = false;
       for (const pair of pairs) for (const socket of pair) socket.resume();
     },
-    connections: () => [...open],
+    connections: () => [...open].filter((socket) => !background.has(socket)),
     isOpen: (socket: Socket) => open.has(socket),
     close() {
       for (const pair of pairs) for (const socket of pair) socket.destroy();

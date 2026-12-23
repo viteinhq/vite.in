@@ -1,5 +1,5 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { Pool, type Client, type PoolClient, type QueryConfig } from 'pg';
+import { Pool, type Client, type PoolClient, type PoolConfig, type QueryConfig } from 'pg';
 import { describeDatabaseError } from './migrate.ts';
 
 /** How long a request waits for a free connection or a new one. */
@@ -19,6 +19,12 @@ const STATEMENT_TIMEOUT = 2_500;
  * it leaves Postgres enough time to answer first.
  */
 const QUERY_TIMEOUT = 2_750;
+
+/**
+ * Background work has its own connections and more time, because one statement deletes many events.
+ * It never takes a connection from a request.
+ */
+const JOBS = { max: 2, lock_timeout: 5_000, statement_timeout: 60_000, query_timeout: 65_000 };
 
 let pool: Pool | undefined;
 
@@ -43,23 +49,42 @@ function closeWhenSilent(client: PoolClient): void {
   client.query = watched as typeof client.query;
 }
 
-/** Opens the connections that all requests share. They are closed after the last request. */
-export function openDatabase(databaseUrl: string): void {
+function openPool(databaseUrl: string, limits: PoolConfig): Pool {
   const opened = new Pool({
     connectionString: databaseUrl,
     connectionTimeoutMillis: TIMEOUT,
-    lock_timeout: LOCK_TIMEOUT,
-    statement_timeout: STATEMENT_TIMEOUT,
-    query_timeout: QUERY_TIMEOUT
+    ...limits
   });
   opened.on('connect', closeWhenSilent);
   // Without this listener, a restart of Postgres would end the app. The pool reconnects by itself.
   opened.on('error', (error) => {
     console.error(`A database connection was lost (${describeDatabaseError(error)})`);
   });
+  return opened;
+}
+
+/** Opens the connections that all requests share. They are closed after the last request. */
+export function openDatabase(databaseUrl: string): void {
+  const opened = openPool(databaseUrl, {
+    lock_timeout: LOCK_TIMEOUT,
+    statement_timeout: STATEMENT_TIMEOUT,
+    query_timeout: QUERY_TIMEOUT
+  });
   // The Node adapter sends this after SIGTERM, once every running request is answered.
   process.once('sveltekit:shutdown', () => void opened.end());
   pool = opened;
+}
+
+/** Opens the connections for background work. `closeNow` does not wait for running queries. */
+export function openJobPool(databaseUrl: string) {
+  const opened = openPool(databaseUrl, { ...JOBS, application_name: 'vitein-jobs' });
+  const clients = new Set<PoolClient>();
+  opened.on('connect', (client) => clients.add(client));
+  opened.on('remove', (client) => clients.delete(client));
+  const closeNow = () => {
+    for (const client of clients) void (client as unknown as Client).end();
+  };
+  return { pool: opened, closeNow };
 }
 
 export function getDatabase(): NodePgDatabase {

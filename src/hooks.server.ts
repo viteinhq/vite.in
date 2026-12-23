@@ -6,6 +6,7 @@ import { limitBody } from '#lib/server/body.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
+import { startJobs } from '#lib/server/jobs.ts';
 import { addMissingPolicy } from '#lib/server/headers.ts';
 import { resolveLocale } from '#lib/server/locale.ts';
 import { describeError, stopApp } from '#lib/server/log.ts';
@@ -23,6 +24,7 @@ export const init: ServerInit = async () => {
     stopApp(error instanceof Error ? error.message : 'The database could not be migrated');
   }
   openDatabase(databaseUrl);
+  startJobs(databaseUrl);
 };
 
 // Every request has its own language. Code without a request has to name one for each text.
