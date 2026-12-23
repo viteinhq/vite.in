@@ -25,4 +25,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install-deps chromium
+      # The tests of the secret scan run the real gitleaks.
+      - uses: ./.github/actions/install-gitleaks
       - run: pnpm check

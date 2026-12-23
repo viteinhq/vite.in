@@ -8,4 +8,4 @@ paths:
 - Eingecheckte Migrationen nie bearbeiten. Schema ändern und eine neue Migration erzeugen.
 - Jede neue Tabelle mit Gäste- oder Eventdaten muss mit dem Event gelöscht werden. Dazu gehört ein Test.
 - Datenbank-Tests laufen gegen echtes Postgres, nie gegen einen Ersatz.
-- Fehler von Drizzle nie ungefiltert loggen. Sie enthalten alle Parameter, also auch Gästedaten.
+- Fehler von Drizzle nie ungefiltert loggen. Gästedaten stehen in Meldung, Parametern und `cause.detail`. Dafür gibt es `describeError` und `describeDatabaseError`.

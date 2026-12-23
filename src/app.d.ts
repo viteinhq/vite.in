@@ -1,6 +1,15 @@
+import type { Locale } from '#lib/paraglide/runtime.js';
+
 declare global {
-  // Interfaces such as App.Locals are added here when a feature needs them.
-  namespace App {}
+  namespace App {
+    interface Locals {
+      /** The language of the answer, see `resolveLocale`. */
+      locale: Locale;
+    }
+    interface PageData {
+      locale: Locale;
+    }
+  }
 }
 
 export {};

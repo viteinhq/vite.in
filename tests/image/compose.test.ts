@@ -1,0 +1,55 @@
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+import { afterAll, expect, test } from 'vitest';
+import { freePort } from '../app.ts';
+import { request } from '../http.ts';
+import { docker } from './docker.ts';
+
+const root = path.resolve(import.meta.dirname, '../..');
+const project = `vitein-test-${randomBytes(4).toString('hex')}`;
+const settings = {
+  ORIGIN: 'https://party.example',
+  POSTGRES_PASSWORD: randomBytes(16).toString('hex')
+};
+
+/** Uses exactly these settings, never the .env file of the developer. */
+function compose(args: string[], env: Record<string, string> = settings) {
+  const clean: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of Object.keys(clean)) {
+    if (/^(ORIGIN|PORT|POSTGRES_PASSWORD|RETENTION_DAYS|BODY_SIZE_LIMIT|COMPOSE_.*)$/.test(name)) {
+      delete clean[name];
+    }
+  }
+  const file = path.join(root, 'compose.yaml');
+  return docker(
+    ['compose', '--file', file, '--env-file', '/dev/null', '--project-name', project, ...args],
+    { ...clean, ...env }
+  );
+}
+
+afterAll(async () => {
+  await compose(['down', '--volumes', '--rmi', 'local', '--timeout', '5']);
+}, 60_000);
+
+test.each(['ORIGIN', 'POSTGRES_PASSWORD'])('compose.yaml has no default for %s', async (name) => {
+  const env = Object.fromEntries(Object.entries(settings).filter(([key]) => key !== name));
+  await expect(compose(['config'], env)).rejects.toThrow(`${name} is missing`);
+});
+
+test('compose.yaml publishes only the port of the app, and only on this computer', async () => {
+  const { services } = JSON.parse(await compose(['config', '--format', 'json'])) as {
+    services: Record<string, { ports?: { host_ip?: string }[] }>;
+  };
+  expect(services.db?.ports).toBeUndefined();
+  expect(services.app?.ports).toMatchObject([{ host_ip: '127.0.0.1' }]);
+});
+
+test('compose.yaml starts the app and Postgres until both are healthy', async () => {
+  const port = await freePort();
+  await compose(['up', '--build', '--detach', '--wait', '--wait-timeout', '120'], {
+    ...settings,
+    PORT: String(port)
+  });
+  expect((await request(port, { path: '/healthz' })).status).toBe(200);
+  expect((await request(port)).status).toBe(200);
+}, 600_000);

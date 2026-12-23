@@ -1,0 +1,111 @@
+import { describe, expect, test } from 'vitest';
+import { readConfig } from '#lib/server/config.ts';
+
+const ORIGIN = 'https://example.com';
+const DATABASE_URL = 'postgres://app:hunter2@db:5432/vitein';
+const required = { ORIGIN, DATABASE_URL };
+
+test('reads the settings', () => {
+  expect(readConfig({ ...required, RETENTION_DAYS: '90' })).toEqual({
+    origin: ORIGIN,
+    databaseUrl: DATABASE_URL,
+    retentionDays: 90
+  });
+});
+
+test.each([undefined, ''])('keeps guest data for 30 days when RETENTION_DAYS is %j', (value) => {
+  expect(readConfig({ ...required, RETENTION_DAYS: value }).retentionDays).toBe(30);
+});
+
+test.each(['1', '365'])('accepts the limit RETENTION_DAYS=%s', (value) => {
+  expect(readConfig({ ...required, RETENTION_DAYS: value }).retentionDays).toBe(Number(value));
+});
+
+test.each(['0', '366', '-1', '1.5', '30d', '1e2', ' '])('rejects RETENTION_DAYS=%j', (value) => {
+  expect(() => readConfig({ ...required, RETENTION_DAYS: value })).toThrow(
+    'RETENTION_DAYS must be a whole number from 1 to 365. Example: RETENTION_DAYS=30'
+  );
+});
+
+test.each([undefined, ''])('rejects the missing DATABASE_URL %j', (value) => {
+  expect(() => readConfig({ ORIGIN, DATABASE_URL: value })).toThrow(
+    'DATABASE_URL is missing. Example: DATABASE_URL=postgres://'
+  );
+});
+
+describe('an invalid DATABASE_URL', () => {
+  test.each([
+    'mysql://app:hunter2@db/vitein',
+    'app:hunter2@db/vitein',
+    'postgres://app:hunter2@:x'
+  ])('is rejected without showing the password (%#)', (value) => {
+    let message = '';
+    try {
+      readConfig({ ORIGIN, DATABASE_URL: value });
+    } catch (error) {
+      message = String(error);
+    }
+    expect(message).toContain('DATABASE_URL is not a valid Postgres address');
+    expect(message).not.toContain('hunter2');
+  });
+});
+
+test.each([
+  ['http://a.localhost:3001', 'http://a.localhost:3001'],
+  ['https://example.com/', 'https://example.com'],
+  ['HTTPS://Example.com:443', 'https://example.com'],
+  ['http://[::1]:3000', 'http://[::1]:3000']
+])('accepts ORIGIN=%s', (value, origin) => {
+  expect(readConfig({ ...required, ORIGIN: value }).origin).toBe(origin);
+});
+
+test.each([undefined, ''])('rejects the missing ORIGIN %j', (value) => {
+  expect(() => readConfig({ ...required, ORIGIN: value })).toThrow(
+    'ORIGIN is missing. Example: ORIGIN=https://example.com'
+  );
+});
+
+test.each([
+  'example.ch',
+  'localhost:3000',
+  'ftp://example.ch',
+  'https:example.ch',
+  'https://',
+  'https://example.ch/party',
+  'https://example.ch?a=b',
+  'https://example.ch#a',
+  'https://user:hunter2@example.ch',
+  'https://example.ch:99999',
+  'https://example.ch, https://example.com',
+  ' https://example.ch'
+])('rejects ORIGIN=%s', (value) => {
+  expect(() => readConfig({ ...required, ORIGIN: value })).toThrow(
+    /^ORIGIN must be a full address that starts with http:\/\/ or https:\/\/ and has no path\. Example: ORIGIN=https:\/\/example\.com$/
+  );
+});
+
+test.each([undefined, '1', '3000', '65535'])('accepts PORT=%s', (value) => {
+  expect(() => readConfig({ ...required, PORT: value })).not.toThrow();
+});
+
+test.each(['', '0', '65536', '-1', '3000.5', '0x50', 'http'])('rejects PORT=%j', (value) => {
+  expect(() => readConfig({ ...required, PORT: value })).toThrow(
+    'PORT must be a whole number from 1 to 65535. Example: PORT=3000'
+  );
+});
+
+test.each([undefined, '1', '524288', '512K', '12M', '1g'])(
+  'accepts BODY_SIZE_LIMIT=%s',
+  (value) => {
+    expect(() => readConfig({ ...required, BODY_SIZE_LIMIT: value })).not.toThrow();
+  }
+);
+
+test.each(['', '0', '0M', 'M', '12MB', '1.5M', '-1', 'Infinity'])(
+  'rejects BODY_SIZE_LIMIT=%j',
+  (value) => {
+    expect(() => readConfig({ ...required, BODY_SIZE_LIMIT: value })).toThrow(
+      'BODY_SIZE_LIMIT must be a number of bytes, or one with K, M or G. Example: BODY_SIZE_LIMIT=12M'
+    );
+  }
+);

@@ -4,24 +4,47 @@ Invitations without accounts. Self-hostable, no tracking, guest data deletes its
 
 **Status:** under development, not ready for use.
 
+## Run it
+
+Requires Docker. Set `ORIGIN` and `POSTGRES_PASSWORD` as described in [docs/betrieb.md](docs/betrieb.md), then:
+
+```sh
+docker compose up --detach --wait
+```
+
 ## Development
 
-Requires Node 24, pnpm and, for the full check, a running Docker.
+Requires Node 24, pnpm and, for the full check, a running Docker. The full check and pushing also require [gitleaks](https://github.com/gitleaks/gitleaks).
 
 ```sh
 pnpm install
-pnpm dev          # start the app locally
-pnpm check:quick  # format, lint, types, unit tests
-pnpm check        # everything, including build, licenses, database and browser tests
+pnpm dev          # start the app locally, needs Postgres (see below)
+pnpm db:generate  # create a migration after a change to src/lib/server/db/schema.ts
+pnpm check:quick  # format, translations, lint, types, unit tests
+pnpm check        # everything, including build, licenses, workflows, docs, database, browser and image tests
 ```
 
-The first `pnpm check` downloads a browser and a Postgres image.
+The first `pnpm check` downloads a browser, two Postgres images and the base images of the Docker image.
+
+The app needs a Postgres database, for example a temporary one:
+
+```sh
+docker run --rm -d --name vitein-db -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:19-alpine
+ORIGIN=http://localhost:5173 DATABASE_URL=postgres://postgres@localhost:5432/postgres pnpm dev
+```
+
+It creates the schema at the start. All settings are described in [docs/betrieb.md](docs/betrieb.md).
+
+`pnpm install` also sets up a Git hook that searches for secrets before every push. It copies `.githooks/pre-push` into the Git folder, so that a checked-out branch cannot run its own hooks. After a change to that file, or if `.git/hooks/pre-push` is missing, run `pnpm run prepare`.
+
+All visible texts are in `messages/`, one file per language. `pnpm dev`, `pnpm build` and `pnpm check:quick` turn them into code.
 
 ## Documentation
 
 - Produkt: [docs/product.md](docs/product.md)
 - Arbeitsablauf: [docs/ablauf.md](docs/ablauf.md)
 - Spezifikationen: [docs/specs/](docs/specs/0.0-etappe-0.md)
+- Betrieb: [docs/betrieb.md](docs/betrieb.md)
 - Entscheide: [docs/decisions/](docs/decisions/)
 - Sicherheit: [docs/sicherheit/](docs/sicherheit/pruefprozess.md)
 

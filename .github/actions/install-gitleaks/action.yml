@@ -1,0 +1,17 @@
+name: Install gitleaks
+description: Downloads a fixed version, verifies its checksum and adds it to the PATH.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 8.30.1
+        SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      run: |
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+          "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+        echo "$SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+        mkdir -p "$RUNNER_TEMP/gitleaks-bin"
+        tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/gitleaks-bin" gitleaks
+        echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"

@@ -3,6 +3,17 @@
 packages:
   - '.'
 
+# New versions wait seven days (in minutes), so that a hijacked release is likely
+# noticed before it gets here. The lockfile is checked against this as well.
+# Urgent security fixes: list the exact version under minimumReleaseAgeExclude,
+# see docs/sicherheit/pruefprozess.md.
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+
+# An install script of a package that is not listed below fails the install.
+strictDepBuilds: true
+
 # Install scripts stay off. These packages work without them:
 # the native parts of ssh2 are optional, protobufjs only prints a version hint.
 allowBuilds:

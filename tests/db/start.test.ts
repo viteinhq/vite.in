@@ -1,0 +1,120 @@
+import { afterEach, describe, expect, test } from 'vitest';
+import { Client } from 'pg';
+import { MIGRATION_LOCK } from '#lib/server/db/migrate.ts';
+import { freePort, startApp } from '../app.ts';
+import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
+
+const TABLES = ['companion', 'event', 'host_link', 'response'];
+
+describe.each(POSTGRES_VERSIONS)(
+  'starting the app with Postgres %i',
+  { timeout: 60_000 },
+  (version) => {
+    const postgres = usePostgres(version);
+    const apps: ReturnType<typeof startApp>[] = [];
+    const start = async (url: string) => {
+      const port = await freePort();
+      const app = startApp({
+        ORIGIN: `http://localhost:${port}`,
+        PORT: String(port),
+        DATABASE_URL: url
+      });
+      apps.push(app);
+      return app;
+    };
+
+    afterEach(async () => {
+      await Promise.all(apps.splice(0).map((app) => app.stop()));
+    });
+
+    const rows = async (url: string, query: string) => (await postgres.run(url, query)).rows;
+    const tables = async (url: string) =>
+      (
+        await rows(
+          url,
+          "select table_name from information_schema.tables where table_schema = 'public' order by 1"
+        )
+      ).map((row) => row.table_name);
+    const migrations = (url: string) => rows(url, 'select * from drizzle.__drizzle_migrations');
+    /** Everything that a migration could change: columns, constraints, indexes and the history. */
+    const state = async (url: string) => ({
+      columns: await rows(
+        url,
+        "select table_name, column_name, data_type, column_default, is_nullable, character_maximum_length from information_schema.columns where table_schema = 'public' order by 1, 2"
+      ),
+      constraints: await rows(
+        url,
+        "select oid, conname, pg_get_constraintdef(oid) from pg_constraint where connamespace = 'public'::regnamespace order by oid"
+      ),
+      indexes: await rows(
+        url,
+        "select indexname, indexdef from pg_indexes where schemaname = 'public' order by 1"
+      ),
+      migrations: await migrations(url),
+      events: await rows(url, 'select * from event')
+    });
+
+    test('an empty database gets the schema, a second start changes nothing', async () => {
+      const url = await postgres.createDatabase();
+      const first = await start(url);
+      await first.listening;
+      await first.stop();
+      expect(await tables(url)).toEqual(TABLES);
+
+      await postgres.run(
+        url,
+        "insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after) values ('id', 'Party', 'plain', 'de', now(), 'Europe/Zurich', 'Kim', now())"
+      );
+      const before = await state(url);
+      expect(before.migrations).toHaveLength(1);
+      expect(before.events).toHaveLength(1);
+
+      await (
+        await start(url)
+      ).listening;
+      expect(await state(url)).toEqual(before);
+    });
+
+    test('two apps that start at the same time migrate exactly once', async () => {
+      const url = await postgres.createDatabase();
+      const blocker = new Client({ connectionString: url });
+      await blocker.connect();
+      try {
+        // Holding the lock makes sure that both apps really arrive at the same time.
+        await blocker.query('select pg_advisory_lock($1)', [MIGRATION_LOCK]);
+        const both = [await start(url), await start(url)];
+        await expect
+          .poll(
+            () =>
+              rows(
+                url,
+                "select count(*)::int as waiting from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())"
+              ),
+            { timeout: 30_000 }
+          )
+          .toEqual([{ waiting: 2 }]);
+        expect(await tables(url)).toEqual([]);
+
+        await blocker.query('select pg_advisory_unlock($1)', [MIGRATION_LOCK]);
+        await Promise.all(both.map((app) => app.listening));
+      } finally {
+        await blocker.end();
+      }
+      expect(await tables(url)).toEqual(TABLES);
+      expect(await migrations(url)).toHaveLength(1);
+    });
+
+    test('a failed migration keeps the app from starting and leaves nothing half done', async () => {
+      const url = await postgres.createDatabase();
+      // The migration creates the tables in alphabetical order, so "companion" succeeds first.
+      await postgres.run(url, 'create table event (id int)');
+      const app = await start(url);
+
+      expect(await app.exited).toBe(1);
+      expect(app.output()).not.toContain('Listening on');
+      expect(app.output()).toContain('The database could not be migrated (code 42P07)');
+      expect(await tables(url)).toEqual(['event']);
+      expect(await migrations(url)).toEqual([]);
+    });
+  }
+);

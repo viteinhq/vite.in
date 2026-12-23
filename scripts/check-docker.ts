@@ -10,7 +10,7 @@ if (result.status !== 0) {
   console.error(
     [
       '',
-      `pnpm check needs Docker for the database tests. ${reason}`,
+      `pnpm check needs Docker for the database and image tests. ${reason}`,
       'Start Docker (or install it from https://docs.docker.com/get-docker/) and try again.',
       'Without Docker you can still run: pnpm check:quick',
       ''

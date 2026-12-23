@@ -12,24 +12,36 @@
     "#lib/*": "./src/lib/*"
   },
   "scripts": {
+    "prepare": "node scripts/install-hooks.ts || true",
     "dev": "vite dev",
     "build": "vite build",
+    "db:generate": "drizzle-kit generate",
     "format": "prettier --write .",
-    "check:quick": "pnpm check:format && pnpm check:sync && pnpm check:lint && pnpm check:types && pnpm test:unit",
-    "check": "pnpm check:docker && pnpm check:quick && pnpm check:licenses && pnpm build && pnpm test:security && pnpm test:db && pnpm test:e2e",
+    "check:quick": "pnpm check:format && pnpm check:messages && pnpm check:sync && pnpm check:lint && pnpm check:types && pnpm test:unit",
+    "check": "pnpm check:docker && pnpm check:quick && pnpm check:licenses && pnpm check:workflows && pnpm check:docs && pnpm build && pnpm test:security && pnpm test:db && pnpm test:e2e && pnpm test:image",
     "check:docker": "node scripts/check-docker.ts",
     "check:format": "prettier --check .",
-    "check:sync": "svelte-kit sync",
+    "check:messages": "node scripts/check-messages.ts",
+    "check:sync": "paraglide-js compile --silent --outdir ./src/lib/paraglide && svelte-kit sync",
     "check:lint": "eslint --max-warnings 0 .",
     "check:types": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "check:licenses": "node scripts/check-licenses.ts",
+    "check:workflows": "node scripts/check-workflows.ts",
+    "check:docs": "node scripts/check-docs.ts",
     "test:unit": "vitest run --project unit",
     "test:security": "vitest run --project security",
     "test:db": "vitest run --project db",
-    "test:e2e": "playwright install chromium && playwright test"
+    "test:e2e": "playwright install chromium && playwright test",
+    "test:image": "playwright install chromium && vitest run --project image"
+  },
+  "dependencies": {
+    "drizzle-orm": "1.0.0-rc.6",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@inlang/paraglide-js": "~2.23.2",
+    "@inlang/plugin-message-format": "4.4.4",
     "@playwright/test": "^1.66.0",
     "@sveltejs/adapter-node": "^6.0.7",
     "@sveltejs/kit": "^3.5.3",
@@ -37,11 +49,11 @@
     "@testcontainers/postgresql": "^12.2.3",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
+    "drizzle-kit": "1.0.0-rc.6",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-svelte": "^3.24.1",
     "globals": "^17.15.0",
-    "pg": "^8.23.1",
     "prettier": "^3.10.3",
     "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.61.1",
@@ -49,6 +61,7 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",
     "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

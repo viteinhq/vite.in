@@ -1,0 +1,46 @@
+import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
+import { getRequestEvent } from '$app/server';
+import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
+import { readConfig } from '#lib/server/config.ts';
+import { openDatabase } from '#lib/server/db/client.ts';
+import { migrateDatabase } from '#lib/server/db/migrate.ts';
+import { resolveLocale } from '#lib/server/locale.ts';
+import { describeError } from '#lib/server/log.ts';
+
+let ownOrigin: string;
+
+/** Runs before the server accepts requests. An error here keeps the app from starting. */
+export const init: ServerInit = async () => {
+  const { databaseUrl, origin } = readConfig();
+  ownOrigin = origin;
+  await migrateDatabase(databaseUrl);
+  openDatabase(databaseUrl);
+};
+
+// Every request has its own language. Code without a request has to name one for each text.
+overwriteGetLocale(() => getRequestEvent().locals.locale);
+
+export const handle: Handle = async ({ event, resolve }) => {
+  // The adapter appends the request line to ORIGIN, so an unusual one can lead to another domain.
+  // Everything that builds links from `event.url` relies on this check.
+  if (event.url.origin !== ownOrigin) return new Response('Bad Request', { status: 400 });
+
+  const locale = await resolveLocale(event);
+  event.locals.locale = locale;
+  const response = await resolve(event, {
+    transformPageChunk: ({ html }) =>
+      html.replace('<html lang="%lang%">', `<html lang="${locale}">`)
+  });
+  if (response.headers.get('content-type')?.startsWith('text/html')) {
+    response.headers.append('vary', 'Cookie, Accept-Language');
+  }
+  return response;
+};
+
+/** Replaces the default of SvelteKit, which logs errors with all their data. */
+export const handleError: HandleServerError = ({ kind, error, event }) => {
+  // All other kinds are expected, such as a page that does not exist.
+  if (kind !== 'unknown') return;
+  // The route is a pattern such as `/h/[token]`. The address could contain a secret link.
+  console.error(`Unexpected error in ${event.route.id ?? 'no route'}: ${describeError(error)}`);
+};

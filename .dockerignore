@@ -1,0 +1,13 @@
+# Only what the build needs. Nothing else, such as .env or .git, ever reaches the image.
+*
+!.npmrc
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!vite.config.ts
+!drizzle
+!messages
+!project.inlang/settings.json
+!src
+**/*.test.ts
