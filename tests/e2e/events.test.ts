@@ -82,42 +82,140 @@ test.describe('the pages of the shortest way', () => {
 
 test.describe('the time zone of a new event', () => {
   test.use({ locale: 'en-GB', timezoneId: 'America/New_York' });
+  const ZURICH = 'Europe/Zurich';
   const zone = (page: Page) => page.getByLabel('Time zone');
-
-  test('is the one of the browser with JavaScript, otherwise the one of Zurich', async ({
-    page,
-    javaScriptEnabled
-  }) => {
-    await page.goto('/new');
-    await expect(zone(page)).toHaveValue(javaScriptEnabled ? 'America/New_York' : 'Europe/Zurich');
-  });
-
-  test('stays what the visitor has chosen', async ({ page, javaScriptEnabled }) => {
+  /** The buttons of the stepper appear when the scripts are ready. */
+  const ready = (page: Page) => page.getByRole('button', { name: /^More/ }).waitFor();
+  /** Waits longer than the page needs for its own choice, to see that it makes none. */
+  const stays = async (page: Page, expected: string) => {
+    await ready(page);
+    await page.waitForLoadState('load');
+    await page.waitForTimeout(300);
+    await expect(zone(page)).toHaveValue(expected);
+  };
+  /** Uses the keyboard, so that the browser knows that somebody has chosen. */
+  const choose = async (page: Page, first: string) => {
+    await zone(page).focus();
+    await page.keyboard.type(first);
+    await page.keyboard.press('Tab');
+  };
+  const holdScripts = async (page: Page) => {
     let release = () => {};
     const begun = new Promise<void>((resolve) => (release = resolve));
     await page.route(/\.js$/, async (route) => {
       await begun;
       await route.continue();
     });
-    await page.goto('/new', { waitUntil: 'commit' });
-    await zone(page).selectOption('Asia/Tokyo');
-    release();
-    // The button of the stepper appears when the scripts are ready.
-    if (javaScriptEnabled) await page.getByRole('button', { name: /^More/ }).waitFor();
-    await expect(zone(page)).toHaveValue('Asia/Tokyo');
-    // A rejected form brings back what was chosen, also when it is the preset one.
-    for (const chosen of ['Asia/Tokyo', 'Europe/Zurich']) {
-      await zone(page).selectOption(chosen);
-      await page.getByLabel('Title', { exact: true }).fill('Party');
-      await page.getByLabel('Your name').fill('Lena');
-      const start = page.getByRole('group', { name: 'Start' });
-      await start.getByLabel('Date').fill('2020-01-01');
-      await start.getByLabel('Time').fill('18:00');
-      await page.getByRole('button', { name: 'Publish' }).click();
-      await expect(start.getByLabel('Date')).toHaveAttribute('aria-invalid', 'true');
-      if (javaScriptEnabled) await page.getByRole('button', { name: /^More/ }).waitFor();
-      await expect(zone(page)).toHaveValue(chosen);
+    return release;
+  };
+
+  test('is the one of Zurich without JavaScript', async ({ page, javaScriptEnabled }) => {
+    test.skip(javaScriptEnabled !== false);
+    await page.goto('/new');
+    await expect(zone(page)).toHaveValue(ZURICH);
+  });
+
+  test.describe('with JavaScript', () => {
+    test.skip(({ javaScriptEnabled }) => javaScriptEnabled === false, 'Needs scripts');
+
+    test('is the one of the browser on a new visit and after a reload', async ({ page }) => {
+      await page.goto('/new');
+      await expect(zone(page)).toHaveValue('America/New_York');
+      await choose(page, 'Asia/Tok');
+      await expect(zone(page)).toHaveValue('Asia/Tokyo');
+      // Chromium empties the form.
+      await page.reload();
+      await expect(zone(page)).toHaveValue('America/New_York');
+    });
+
+    for (const visit of ['a new visit', 'a reload']) {
+      test(`is the one of the browser when the scripts of ${visit} arrive late`, async ({
+        page
+      }) => {
+        if (visit === 'a reload') await page.goto('/new');
+        const release = await holdScripts(page);
+        if (visit === 'a reload') await page.reload({ waitUntil: 'commit' });
+        else await page.goto('/new', { waitUntil: 'commit' });
+        // Other fields do not matter, also the one that is in use.
+        await page.getByLabel('Title', { exact: true }).focus();
+        await page.keyboard.type('Party');
+        await page.keyboard.press('Tab');
+        await page.keyboard.type('Lena');
+        await expect(zone(page)).toHaveValue(ZURICH);
+        release();
+        await expect(zone(page)).toHaveValue('America/New_York');
+        await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Party');
+        await expect(page.getByLabel('Your name')).toHaveValue('Lena');
+      });
     }
+
+    for (const chosen of ['Asia/Tokyo', ZURICH]) {
+      test(`stays ${chosen} when the visitor has chosen it before the scripts arrive`, async ({
+        page
+      }) => {
+        const release = await holdScripts(page);
+        await page.goto('/new', { waitUntil: 'commit' });
+        await choose(page, 'Asia/Tok');
+        await expect(zone(page)).toHaveValue('Asia/Tokyo');
+        if (chosen === ZURICH) await choose(page, 'Europe/Zur');
+        await expect(zone(page)).toHaveValue(chosen);
+        release();
+        await stays(page, chosen);
+      });
+    }
+
+    test('stays as it is while the visitor uses the field', async ({ page }) => {
+      const release = await holdScripts(page);
+      await page.goto('/new', { waitUntil: 'commit' });
+      await zone(page).focus();
+      release();
+      await stays(page, ZURICH);
+    });
+
+    test('stays what the browser shows after going back', async ({ page }) => {
+      for (const [first, expected] of [
+        ['Asia/Tok', 'Asia/Tokyo'],
+        ['Europe/Zur', ZURICH]
+      ] as const) {
+        await page.goto('/new');
+        await expect(zone(page)).toHaveValue('America/New_York');
+        await choose(page, first);
+        await expect(zone(page)).toHaveValue(expected);
+        await page.goto('/');
+        await page.goBack();
+        const shown = await zone(page).inputValue();
+        await stays(page, shown);
+      }
+    });
+
+    test('stays as it is when a reload brings back what was entered', async ({ page }) => {
+      await page.goto('/new');
+      await expect(zone(page)).toHaveValue('America/New_York');
+      // Some browsers fill in the form again. Chromium does not, so the test does it.
+      await page.addInitScript(() => {
+        addEventListener('DOMContentLoaded', () => {
+          const title = document.querySelector<HTMLInputElement>('[name=title]');
+          if (title) title.value = 'Party';
+        });
+      });
+      await page.reload();
+      await stays(page, ZURICH);
+    });
+
+    test('stays what was sent when the form is rejected', async ({ page }) => {
+      await page.goto('/new');
+      for (const chosen of ['Asia/Tokyo', ZURICH]) {
+        await zone(page).selectOption(chosen);
+        await page.getByLabel('Title', { exact: true }).fill('Party');
+        await page.getByLabel('Your name').fill('Lena');
+        const start = page.getByRole('group', { name: 'Start' });
+        await start.getByLabel('Date').fill('2020-01-01');
+        await start.getByLabel('Time').fill('18:00');
+        await page.getByRole('button', { name: 'Publish' }).click();
+        await expect(start.getByLabel('Date')).toHaveAttribute('aria-invalid', 'true');
+        await stays(page, chosen);
+      }
+    });
   });
 });
 

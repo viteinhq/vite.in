@@ -11,6 +11,7 @@
   import Stepper from '#lib/ui/Stepper.svelte';
   import TextField from '#lib/ui/TextField.svelte';
   import type { PageProps } from './$types';
+  import { isUntouched } from './untouched.ts';
 
   let { data, form }: PageProps = $props();
   const values = $derived(form?.values);
@@ -41,13 +42,11 @@
     return all.map((zone) => ({ value: zone, label: zone.replaceAll('_', ' ') }));
   });
 
-  onMount(() => {
-    // After going back or loading the page again, the browser restores what was chosen before.
-    const [visit] = performance.getEntriesByType('navigation');
-    const isNew = visit instanceof PerformanceNavigationTiming && visit.type === 'navigate';
-    if (!isNew || form || timeZone !== DEFAULT_TIME_ZONE) return;
+  onMount(async () => {
+    const field = document.querySelector<HTMLSelectElement>('select[name=time_zone]');
+    if (form || !field || !(await isUntouched(field))) return;
     const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (isTimeZone(zone)) timeZone = ofBrowser = zone;
+    if (timeZone === DEFAULT_TIME_ZONE && isTimeZone(zone)) timeZone = ofBrowser = zone;
   });
 </script>
 
