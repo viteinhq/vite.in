@@ -474,6 +474,15 @@ test('a required field stops an empty form', async ({ page, javaScriptEnabled })
   await expect(first).toHaveJSProperty('required', true);
   await first.fill('');
   expect(await first.evaluate((field: HTMLInputElement) => field.validity.valueMissing)).toBe(true);
+
+  await page.goto(FORMS);
+  for (const name of ['date', 'time', 'reply'] as const) {
+    const field = page.locator(`[name=${name}]`).first();
+    if (name === 'time') await page.locator('[name=date]').fill('2027-07-03');
+    await formOf(page, name).getByRole('button', { name: 'Antwort senden' }).click();
+    await expect(field).toBeFocused();
+    await expect(page).toHaveURL(FORMS);
+  }
 });
 
 const formOf = (page: Page, name: string) =>
