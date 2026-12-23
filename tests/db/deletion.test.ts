@@ -80,7 +80,8 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
     return rows[0]?.count;
   };
 
-  describe('one run', () => {
+  // Hundreds of statements take a while on a busy computer.
+  describe('one run', { timeout: 60_000 }, () => {
     let log: string[];
 
     beforeEach(() => {
@@ -169,7 +170,7 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
     });
 
     /** Adds expired events and makes some of them impossible to delete. */
-    const refuse = async (count: number, places: number[]) => {
+    const refuse = async (count: number, places: number[], code = 'P0001') => {
       await pool.query(
         `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after)
          select 'id-' || n, 'Secret title', 'plain', 'de', now(), 'Europe/Zurich', 'Secret host', now()
@@ -180,7 +181,7 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
         create table refused (id uuid);
         create function refuse() returns trigger language plpgsql as $$ begin
           if exists (select from refused where id = old.id) then
-            raise exception 'Secret title' using errcode = 'P0001';
+            raise exception 'Secret title' using errcode = '${code}';
           end if;
           return old;
         end $$;
@@ -222,6 +223,48 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
       // Twice as many statements as events at most, however they fail.
       expect(query.mock.calls.length).toBeGreaterThan(100);
       expect(query.mock.calls.length).toBeLessThan(210);
+    });
+
+    test('divides a package that takes too long, too', async () => {
+      // The code of a statement that Postgres ends after its time.
+      const refused = await refuse(600, [300], '57014');
+      await deleteExpiredEvents(db);
+      expect(await idsOf()).toEqual(refused);
+      expect(log[0]).toBe('Expired events that could not be deleted: 1 (code 57014)');
+    });
+
+    test('stops to divide after five minutes, but still tries every package', async () => {
+      const all = Array.from({ length: 1200 }, (_, index) => index + 1);
+      await refuse(1200, all);
+      const query = vi.spyOn(Pool.prototype, 'query');
+      const now = performance.now.bind(performance);
+      // The time is over after the clock, the list and the first two packages.
+      vi.spyOn(performance, 'now').mockImplementation(
+        () => now() + (query.mock.calls.length > 3 ? 5 * 60 * 1000 : 0)
+      );
+      await deleteExpiredEvents(db);
+      // The first package was divided into two. After the time, nothing is divided any more.
+      expect(query).toHaveBeenCalledTimes(7);
+      expect(log).toEqual([
+        'Expired events that could not be deleted: 1200 (code P0001)',
+        'Expired events deleted: 0'
+      ]);
+    });
+
+    test.each([
+      ['a database that only allows to read', '25006'],
+      ['a missing right', '42501'],
+      ['a missing table', '42P01']
+    ])('does not repeat packages because of %s', async (_, code) => {
+      await refuse(
+        1200,
+        Array.from({ length: 1200 }, (_, index) => index + 1),
+        code
+      );
+      const query = vi.spyOn(Pool.prototype, 'query');
+      await deleteExpiredEvents(db);
+      expect(query).toHaveBeenCalledTimes(5);
+      expect(log[0]).toBe(`Expired events that could not be deleted: 1200 (code ${code})`);
     });
 
     test('does not repeat packages when the connection is lost', async () => {

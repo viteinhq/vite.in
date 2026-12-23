@@ -26,12 +26,13 @@ async function clockDifference(db: NodePgDatabase): Promise<number> {
 }
 
 /**
- * True when Postgres rejects what a statement does. False when the connection is lost or Postgres
- * takes no work at all, because smaller packages would fail in the same way.
+ * True when Postgres rejects what a statement does. False when smaller packages would fail in the
+ * same way: the connection is lost, Postgres takes no work at all or only allows to read (25006),
+ * or a right or a table is missing (class 42).
  */
 function isAboutEvents(error: unknown): boolean {
   for (let cause = error; cause instanceof Error; cause = cause.cause) {
-    if (cause instanceof DatabaseError) return !/^(08|53|57P)/.test(cause.code ?? '08');
+    if (cause instanceof DatabaseError) return !/^(08|25006|42|53|57P)/.test(cause.code ?? '08');
   }
   return false;
 }
