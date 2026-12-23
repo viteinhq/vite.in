@@ -25,12 +25,13 @@ const refuse = () => {
  */
 function fillPipe() {
   // Goes on for the whole time, because the reader takes a first part out of the pipe.
-  const fill = "for (;;) try { fs.writeSync(3, '.'.repeat(512)) } catch {}";
-  spawnSync(process.execPath, ['--eval', fill], {
-    stdio: ['ignore', 'ignore', 'ignore', 2],
-    timeout: 1_000,
-    killSignal: 'SIGKILL'
-  });
+  const fill = "for (;;) try { require('node:fs').writeSync(3, '.'.repeat(512)) } catch {}";
+  // The process ends itself after a second, even if this one is gone or a write never returns.
+  const helper = `
+    new (require('node:worker_threads').Worker)(${JSON.stringify(fill)}, { eval: true });
+    setTimeout(() => process.kill(process.pid, 'SIGKILL'), 1_000);
+  `;
+  spawnSync(process.execPath, ['--eval', helper], { stdio: ['ignore', 'ignore', 'ignore', 2] });
   process.send?.('full');
 }
 
