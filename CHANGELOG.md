@@ -9,7 +9,7 @@
 - New dependency versions are installed only after seven days.
 - `pnpm check` verifies that workflows follow the security rules and that the documentation matches the code.
 - The app needs Postgres and `DATABASE_URL`. It creates and updates the database schema at every start, and does not start if that fails.
-- The app needs `ORIGIN`, the public address of the instance. It checks all settings before it starts and explains what is wrong.
+- The app needs `ORIGIN`, the public address of the instance. It checks all settings before it starts, also those of the Node adapter, and explains what is wrong.
 - `GET /healthz` reports whether the database is reachable. The app survives a restart of Postgres.
 - A Docker image that runs on any domain, without root rights, and `compose.yaml` to start it together with Postgres.
 - The app speaks German and English. Every page has a language switch that works without JavaScript. Invitations appear in the language of the event first.

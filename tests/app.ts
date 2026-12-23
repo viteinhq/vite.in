@@ -7,7 +7,14 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const entry = path.join(root, 'build/index.js');
 
-const SETTINGS = ['ORIGIN', 'DATABASE_URL', 'PORT', 'RETENTION_DAYS', 'BODY_SIZE_LIMIT'] as const;
+const SETTINGS = [
+  'ORIGIN',
+  'DATABASE_URL',
+  'PORT',
+  'RETENTION_DAYS',
+  'BODY_SIZE_LIMIT',
+  'KEEP_ALIVE_TIMEOUT'
+] as const;
 type Settings = Partial<Record<(typeof SETTINGS)[number], string>>;
 
 /** Longer than any start or end takes, but shorter than the time limit of the tests. */

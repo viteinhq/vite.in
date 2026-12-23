@@ -29,6 +29,11 @@ test.each([
     { ORIGIN, DATABASE_URL, RETENTION_DAYS: '0' },
     'RETENTION_DAYS must be a whole number'
   ],
+  [
+    'with a wrong KEEP_ALIVE_TIMEOUT',
+    { ORIGIN, DATABASE_URL, KEEP_ALIVE_TIMEOUT: PASSWORD },
+    'KEEP_ALIVE_TIMEOUT must be a whole number of seconds'
+  ],
   ['without DATABASE_URL', { ORIGIN }, 'DATABASE_URL is missing'],
   [
     'with a wrong address',
