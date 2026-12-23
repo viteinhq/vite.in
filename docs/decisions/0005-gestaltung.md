@@ -7,5 +7,5 @@
 **Gründe:** Fällt in einem Chat sofort auf, braucht keine Illustrationen und lässt sich leicht abwandeln.
 
 **Folgen**
-- Verbindlich sind die Werte in `docs/design/tokens.css`. Die Bilder daneben zeigen die Absicht, nicht jedes Pixel.
+- Verbindlich sind die Werte in `src/lib/ui/tokens.css`. Die Bilder in `docs/design/` zeigen die Absicht, nicht jedes Pixel.
 - Gelb ist die Farbe der Marke, nicht der Knöpfe. Auf Weiss wäre es als Schrift oder Linie unlesbar. Handlungen sind blau.
