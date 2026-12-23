@@ -45,6 +45,10 @@ Working with Claude Code also requires `jq` for the hooks in `.claude/hooks/` an
 
 All visible texts are in `messages/`, one file per language. `pnpm dev`, `pnpm build` and `pnpm check:quick` turn them into code.
 
+## Contributing
+
+Bug reports and ideas are welcome as issues. We cannot accept code from outside yet. This will change with the first public release. Please never put real guest data or secret links into an issue, and report security problems privately, see [SECURITY.md](SECURITY.md).
+
 ## Documentation
 
 - Produkt: [docs/product.md](docs/product.md)
