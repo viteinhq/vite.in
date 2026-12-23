@@ -15,6 +15,20 @@ test('names code, table and constraint, but no guest data', () => {
   );
 });
 
-test.each([new Error('Ada'), 'Ada', null, undefined])('hides an unknown error (%#)', (error) => {
+const refuse = () => {
+  throw new Error('Ada');
+};
+
+test.each([
+  new Error('Ada'),
+  'Ada',
+  null,
+  undefined,
+  Object.defineProperty(new Error('Ada'), 'cause', { get: refuse }),
+  Object.defineProperty(new Error('Ada'), 'code', { get: refuse }),
+  Object.assign(new Error('Ada'), { code: Object.create(null) as unknown }),
+  new Error('Ada', { cause: new Proxy(new Error('Ada'), { get: refuse }) }),
+  new Proxy(new Error('Ada'), { getPrototypeOf: refuse })
+])('hides an unknown error (%#)', (error) => {
   expect(describeDatabaseError(error)).toBe('unknown error');
 });

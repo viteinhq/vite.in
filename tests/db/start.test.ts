@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { afterEach, describe, expect, test } from 'vitest';
 import { Client } from 'pg';
 import { MIGRATION_LOCK } from '#lib/server/db/migrate.ts';
@@ -104,13 +106,53 @@ describe.each(POSTGRES_VERSIONS)(
       expect(await migrations(url)).toHaveLength(1);
     });
 
+    test.each([
+      ['breaks', 'the connection was lost'],
+      ['is ended by Postgres', 'code 57P01']
+    ])('a connection that %s during the migration is reported', async (how, reason) => {
+      const url = await postgres.createDatabase();
+      // Stands between the app and Postgres, so that the test can break the connection.
+      const sockets: Socket[] = [];
+      const proxy = createServer((incoming) => {
+        const outgoing = connect(Number(new URL(url).port), new URL(url).hostname);
+        for (const socket of [incoming, outgoing]) sockets.push(socket.on('error', () => {}));
+        incoming.pipe(outgoing).pipe(incoming);
+      });
+      await once(proxy.listen(0, '127.0.0.1'), 'listening');
+      const proxied = new URL(url);
+      proxied.hostname = '127.0.0.1';
+      proxied.port = String((proxy.address() as AddressInfo).port);
+
+      const blocker = new Client({ connectionString: url });
+      await blocker.connect();
+      try {
+        await blocker.query('select pg_advisory_lock($1)', [MIGRATION_LOCK]);
+        const app = await start(proxied.href);
+        const waiting =
+          "from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())";
+        await expect
+          .poll(() => rows(url, `select 1 ${waiting}`), { timeout: 30_000 })
+          .toHaveLength(1);
+        if (how === 'breaks') for (const socket of sockets) socket.destroy();
+        else await rows(url, `select pg_terminate_backend(pid) ${waiting}`);
+
+        expect(await app.ended()).toBe(1);
+        expect(app.output()).toBe(`The database could not be migrated (${reason})\n`);
+        expect(await tables(url)).toEqual([]);
+      } finally {
+        await blocker.end();
+        for (const socket of sockets) socket.destroy();
+        proxy.close();
+      }
+    });
+
     test('a failed migration keeps the app from starting and leaves nothing half done', async () => {
       const url = await postgres.createDatabase();
       // The migration creates the tables in alphabetical order, so "companion" succeeds first.
       await postgres.run(url, 'create table event (id int)');
       const app = await start(url);
 
-      expect(await app.exited).toBe(1);
+      expect(await app.ended()).toBe(1);
       expect(app.output()).not.toContain('Listening on');
       expect(app.output()).toContain('The database could not be migrated (code 42P07)');
       expect(await tables(url)).toEqual(['event']);

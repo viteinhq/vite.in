@@ -5,7 +5,7 @@ import { readConfig } from '#lib/server/config.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { resolveLocale } from '#lib/server/locale.ts';
-import { describeError } from '#lib/server/log.ts';
+import { describeError, stopApp } from '#lib/server/log.ts';
 
 let ownOrigin: string;
 
@@ -13,7 +13,12 @@ let ownOrigin: string;
 export const init: ServerInit = async () => {
   const { databaseUrl, origin } = readConfig();
   ownOrigin = origin;
-  await migrateDatabase(databaseUrl);
+  try {
+    await migrateDatabase(databaseUrl);
+  } catch (error) {
+    // Safe to log, and it helps more than the description of an unexpected error.
+    stopApp(error instanceof Error ? error.message : 'The database could not be migrated');
+  }
   openDatabase(databaseUrl);
 };
 
