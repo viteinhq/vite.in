@@ -286,9 +286,13 @@ test.describe('templates', () => {
       }
     }, theme);
   const markup = (page: Page) =>
-    page.evaluate(() =>
-      document.body.innerHTML.replace(/data-theme="[^"]*"|<script[\s\S]*?<\/script>/g, '')
-    );
+    page.evaluate(() => {
+      const body = document.body.cloneNode(true) as HTMLElement;
+      for (const element of body.querySelectorAll('[data-theme]')) {
+        element.removeAttribute('data-theme');
+      }
+      return body.outerHTML;
+    });
 
   test('data-theme alone changes how the same invitation looks', async ({
     page,
