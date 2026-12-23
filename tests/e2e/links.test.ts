@@ -125,6 +125,12 @@ const showsAnswer = async (page: Page, name: string, status: string) => {
   await expect(page.getByRole('term')).toHaveText(name);
   await expect(page.getByRole('definition').first()).toHaveText(status);
 };
+/** The explanation has the focus, so screen readers also announce it without JavaScript. */
+const usedNotice = async (page: Page) => {
+  const notice = page.getByRole('alert');
+  await expect(notice).toContainText('This form has already been used to respond.');
+  await expect(notice).toBeFocused();
+};
 const showsAddress = async (page: Page, address: string) => {
   await expect.poll(() => page.url() === address).toBe(true);
 };
@@ -161,7 +167,7 @@ for (const kind of ['localhost', 'http', 'https'] as const) {
     const otherWatched = watch(other);
     const next = await other.newPage();
     expect((await next.goto(`${origin}${invitation}/reply`))?.status()).toBe(404);
-    await next.goto(`${origin}/r/${cookie?.value}`);
+    await next.goto(`${origin}/r/${cookie?.value.split('.')[0]}`);
     await showsAddress(next, `${origin}${invitation}/reply`);
     await answer(next, 'Ada', 'No');
     await showsAnswer(next, 'Ada', 'No');
@@ -195,6 +201,33 @@ test('going back and sending another name keeps the first response', async ({ pa
   await page.goto(hostLink);
   await expect(page.getByRole('term').first()).toHaveText('Ada');
   await expect(page.getByRole('definition').first()).toHaveText('Yes');
+});
+
+test('a rejected form that appears again never leads to an earlier response', async ({ page }) => {
+  const { invitation, hostLink } = await createEvent();
+  await page.goto(invitation);
+  await answer(page, ' ', 'Yes');
+  await expect(page.getByLabel('Your name')).toHaveAccessibleDescription(/Enter your name/);
+  const rejected = await page.locator('input[name=token]').inputValue();
+  await answer(page, 'Ada', 'Yes');
+  await showsAnswer(page, 'Ada', 'Yes');
+
+  // Browsers show the rejected form again in different ways. What counts is its hidden field.
+  await page.goto(invitation);
+  await page.locator('input[name=token]').evaluate((field, value) => {
+    (field as HTMLInputElement).value = value;
+  }, rejected);
+  await answer(page, 'Bob', 'No', 'Note of Bob');
+  await usedNotice(page);
+  await expect(page.getByLabel('Your name')).toHaveValue('Bob');
+  await expect(page.getByLabel('No', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('Note')).toHaveValue('Note of Bob');
+  await page.getByRole('button', { name: 'Send response' }).click();
+  await showsAnswer(page, 'Bob', 'No');
+
+  await page.goto(hostLink);
+  expect((await page.getByRole('term').allTextContents()).sort()).toEqual(['Ada', 'Bob']);
+  await expect(page.getByRole('definition').filter({ hasText: 'Yes' })).toHaveCount(1);
 });
 
 test('an incomplete response keeps what the guest has entered', async ({ page }) => {

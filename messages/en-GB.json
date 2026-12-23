@@ -27,6 +27,7 @@
   "response_send": "Send response",
   "response_change": "Change response",
   "response_closed": "Responses are no longer possible.",
+  "response_used": "This form has already been used to respond. Send it again to add a new response.",
   "response_own": "Your response",
   "host_title": "Manage your event",
   "host_responses": "Responses",

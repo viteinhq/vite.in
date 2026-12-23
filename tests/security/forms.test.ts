@@ -59,7 +59,7 @@ beforeAll(async () => {
   const token = newToken();
   const input = { guestName: 'Ada', status: 'yes', note: null } as const;
   const stored = await createResponse(db, event?.publicId ?? '', token, input);
-  if (!event || !stored || stored === 'closed') throw new Error('The data was not created');
+  if (!event || typeof stored !== 'object') throw new Error('The data was not created');
   eventId = event.id;
   invitation = `/e/${event.publicId}`;
   guest = { id: stored.id, cookie: `response_token=${token}` };

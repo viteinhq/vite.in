@@ -62,7 +62,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
     db.update(event).set(values).where(eq(event.id, id));
   const respond = async (publicId: string, token = newToken()) => {
     const created = await createResponse(db, publicId, token, ada);
-    if (!created || created === 'closed') throw new Error('The response was not created');
+    if (typeof created !== 'object') throw new Error('The response was not created');
     return { id: created.id, token };
   };
   const responsesTo = (eventId: string) =>
@@ -202,8 +202,37 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
     test('with a used token does not overwrite the first one', async () => {
       const { publicId } = await create();
       const { token } = await respond(publicId);
-      expect(await createResponse(db, publicId, token, bob)).toMatchObject(ada);
+      for (const other of [bob, { ...ada, note: null }, { ...ada, status: 'no' } as const]) {
+        expect(await createResponse(db, publicId, token, other)).toBe('different');
+      }
+      expect(await createResponse(db, publicId, token, ada)).toMatchObject(ada);
       expect(await findOwnResponse(db, publicId, token)).toMatchObject(ada);
+    });
+
+    test('with one token and two contents at once is stored once', async () => {
+      for (let round = 0; round < 10; round++) {
+        const { id, publicId } = await create();
+        const token = newToken();
+        const results = await Promise.all(
+          [ada, bob].map((input) => createResponse(db, publicId, token, input))
+        );
+        expect(results.filter((result) => result === 'different')).toHaveLength(1);
+        const stored = await responsesTo(id);
+        expect(stored).toHaveLength(1);
+        expect(results.find((result) => typeof result === 'object')).toMatchObject({
+          id: stored[0]?.id,
+          guestName: stored[0]?.guestName
+        });
+      }
+    });
+
+    test('that differs from the stored one is closed after the start', async () => {
+      const { id, publicId } = await create();
+      const { token } = await respond(publicId);
+      await change(id, { startsAt: inDays(-1) });
+      expect(await createResponse(db, publicId, token, bob)).toBe('closed');
+      expect(await createResponse(db, publicId, token, ada)).toMatchObject(ada);
+      expect(await responsesTo(id)).toMatchObject([ada]);
     });
 
     test('with a token from another event is not stored', async () => {

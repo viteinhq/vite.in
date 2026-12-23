@@ -31,16 +31,18 @@ async function lockEvent(tx: NodePgDatabase, publicId: string) {
 }
 
 /**
- * Stores a response. When the same form arrives again, nothing is created or changed, and the
- * result is the response that exists already. Undefined when guests cannot open the event, or when
- * the token belongs to another one.
+ * Stores a response. When the same form arrives again, nothing is created or changed. The result is
+ * the response that exists already, or `different` if the form contains something else now.
+ * Undefined when guests cannot open the event, or when the token belongs to another one.
  */
 export async function createResponse(
   db: NodePgDatabase,
   publicId: string,
   token: string,
   input: ResponseInput
-): Promise<(ResponseInput & { id: string; deleteAfter: Date }) | 'closed' | undefined> {
+): Promise<
+  (ResponseInput & { id: string; deleteAfter: Date }) | 'closed' | 'different' | undefined
+> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockEvent(tx, publicId);
@@ -56,8 +58,13 @@ export async function createResponse(
       .select(fields)
       .from(response)
       .where(and(ownResponse(token), eq(response.eventId, found.id)));
-    if (stored) return { ...stored, deleteAfter: found.deleteAfter };
-    return found.open ? undefined : 'closed';
+    const isSame =
+      stored?.guestName === input.guestName &&
+      stored.status === input.status &&
+      stored.note === input.note;
+    if (isSame) return { ...stored, deleteAfter: found.deleteAfter };
+    if (!found.open) return 'closed';
+    return stored && 'different';
   });
 }
 

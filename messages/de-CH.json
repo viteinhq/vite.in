@@ -27,6 +27,7 @@
   "response_send": "Antwort senden",
   "response_change": "Antwort ändern",
   "response_closed": "Antworten sind nicht mehr möglich.",
+  "response_used": "Mit diesem Formular wurde schon geantwortet. Sende es nochmals, um eine neue Antwort anzulegen.",
   "response_own": "Deine Antwort",
   "host_title": "Verwaltung",
   "host_responses": "Antworten",

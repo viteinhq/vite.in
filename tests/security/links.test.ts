@@ -45,13 +45,20 @@ type Answer = Awaited<ReturnType<typeof request>>;
 const HOST = 'host_token';
 const GUEST = 'response_token';
 
-/** Reads the cookies of an answer, by name. */
+/** Reads the cookies of an answer, by name. The value is only the token, without the times. */
 const cookiesOf = ({ headers }: Answer) =>
   new Map(
     headers['set-cookie']?.map((line) => {
       const [pair = '', ...rules] = line.split('; ');
       const [name = '', value = ''] = pair.split('=');
-      return [name, { value, rules: rules.filter((rule) => !rule.startsWith('Max-Age=')), line }];
+      return [
+        name,
+        {
+          value: value.split('.')[0],
+          rules: rules.filter((rule) => !rule.startsWith('Max-Age=')),
+          line
+        }
+      ];
     })
   );
 const maxAge = (answer: Answer, name: string) =>
@@ -90,7 +97,7 @@ const newEvent = async (values: Partial<NewEvent> = {}) => {
 const newResponse = async (publicId: string, guestName = 'Ada', note: string | null = null) => {
   const token = newToken();
   const created = await createResponse(db, publicId, token, { guestName, status: 'yes', note });
-  if (!created || created === 'closed') throw new Error('The response was not created');
+  if (typeof created !== 'object') throw new Error('The response was not created');
   return { id: created.id, token, cookie: `${GUEST}=${token}` };
 };
 const changeEvent = (id: string, values: Partial<typeof event.$inferInsert>) =>
@@ -167,22 +174,71 @@ describe('opening a secret link', () => {
     expect(maxAge(await get(`/h/${token}`), HOST)).toBe(400 * DAY);
   });
 
-  test('every visit renews the cookies, so they follow a postponed event', async () => {
+  /** The times in a cookie that was set and ends so many hours from now. */
+  const times = (set: number, end: number) =>
+    [set, end].map((hours) => Math.floor(Date.now() / 1000) + hours * 60 * 60).join('.');
+
+  test('a visit renews the cookies when they are old, so they follow a postponed event', async () => {
     const { id, address, publicId, cookie } = await newEvent();
     const guest = await newResponse(publicId);
     await changeEvent(id, { deleteAfter: inDays(100) });
-    const both = `${cookie}; ${guest.cookie}`;
-    for (const [page, names] of [
+    const pages = [
       ['', [GUEST, HOST]],
       ['/host', [HOST]],
       ['/reply', [GUEST]]
-    ] as const) {
-      const answer = await get(address + page, both);
-      expect(answer.status).toBe(200);
-      expect([...cookiesOf(answer).keys()].sort()).toEqual([...names].sort());
-      for (const name of names) expect(maxAge(answer, name) / DAY).toBeCloseTo(100, 1);
+    ] as const;
+    const visit = (page: string, end: string) =>
+      get(address + page, `${cookie}${end}; ${guest.cookie}${end}`);
+    for (const [page, names] of pages) {
+      for (const end of [
+        // A day old, or about to end.
+        ...[`.${times(-25, 500)}`, `.${times(-1, 47)}`],
+        // Nobody knows when it was set.
+        ...['', '.', '.x', `.${times(-1, 500)}.1`, `.-1.-1`, `.${'9'.repeat(400)}`],
+        `.${times(1, 500)}`
+      ]) {
+        const answer = await visit(page, end);
+        expect(answer.status).toBe(200);
+        expect([...cookiesOf(answer).keys()].sort()).toEqual([...names].sort());
+        for (const name of names) expect(maxAge(answer, name) / DAY).toBeCloseTo(100, 1);
+      }
+      for (const end of [`.${times(-23, 500)}`, `.${times(0, 49)}`]) {
+        const answer = await visit(page, end);
+        expect(answer.status).toBe(200);
+        expect(answer.headers['set-cookie']).toBeUndefined();
+      }
     }
     expect((await get(address)).headers['set-cookie']).toBeUndefined();
+  });
+
+  test('sets a cookie that the next visit does not renew', async () => {
+    const { address, token } = await newEvent();
+    const cookieOf = (answer: Answer) => String(answer.headers['set-cookie']?.[0]).split(';')[0];
+    const host = cookieOf(await get(`/h/${token}`));
+    const sent = await post(address, { token: newToken(), name: 'Ada', status: 'yes' });
+    const own = cookieOf(sent);
+    for (const page of [address, `${address}/host`, `${address}/reply`]) {
+      const answer = await get(page, `${host}; ${own}`);
+      expect(answer.status).toBe(200);
+      expect(answer.headers['set-cookie']).toBeUndefined();
+    }
+    // Opening the link always does.
+    expect([...cookiesOf(await get(`/h/${token}`, host)).keys()]).toEqual([HOST]);
+  });
+
+  test('the times in a cookie give no access', async () => {
+    const { address, publicId } = await newEvent();
+    await newResponse(publicId);
+    for (const [page, name] of [
+      ['/host', HOST],
+      ['/reply', GUEST]
+    ]) {
+      for (const token of [newToken(), '']) {
+        const answer = await get(`${address}${page}`, `${name}=${token}.${times(-1, 500)}`);
+        expect(answer.status).toBe(404);
+        expect(answer.headers['set-cookie']).toBeUndefined();
+      }
+    }
   });
 
   test('host and guest at the same time see the page of the guests', async () => {
@@ -417,14 +473,49 @@ describe('sending a response', () => {
     expect((await get(`${address}/reply`, `${GUEST}=${token}`)).status).toBe(200);
   });
 
-  test('again with the same token and another name keeps the first response', async () => {
+  test('again with the same token and other content changes nothing and explains it', async () => {
+    const { id, address, publicId } = await newEvent();
+    const [token, other] = [newToken(), await newResponse(publicId, 'Cora')];
+    const first = { token, name: 'Secret Ada', status: 'maybe', note: 'Secret note' };
+    await post(address, first);
+    // The cookie of somebody else on this device stays, although a visit would renew it.
+    for (const cookie of ['', other.cookie]) {
+      const again = await post(address, { token, name: 'Bob', status: 'no', note: 'Mine' }, cookie);
+      expect(again.status).toBe(409);
+      expect(again.headers['set-cookie']).toBeUndefined();
+      expect(again.body).toContain('This form has already been used to respond.');
+      expect(again.body).toMatch(/value="Bob"/);
+      expect(again.body).toMatch(/value="no" checked/);
+      expect(again.body).toContain('>Mine</textarea>');
+      expect(again.body).not.toMatch(/Secret|value="maybe" checked/);
+      const next = /name="token" value="([^"]*)"/.exec(again.body)?.[1] ?? '';
+      expect(next.length).toBe(43);
+      expect(again.body.includes(token)).toBe(false);
+    }
+    expect(await namesOf(id)).toEqual(['Cora', 'Secret Ada']);
+    // The same content after the clean-up is the same response.
+    const same = await post(address, { ...first, name: ' Secret Ada\u0007 ' });
+    expect(same.status).toBe(303);
+    expect(cookiesOf(same).get(GUEST)?.value === token).toBe(true);
+
+    // The explanation of a closed event comes first.
+    await changeEvent(id, { startsAt: inDays(-1) });
+    const closed = await post(address, { token, name: 'Bob', status: 'no' });
+    expect(closed.status).toBe(409);
+    expect(closed.body).toContain('Responses are no longer possible.');
+    expect(closed.body).not.toContain('already been used');
+    expect(closed.headers['set-cookie']).toBeUndefined();
+    expect(await namesOf(id)).toEqual(['Cora', 'Secret Ada']);
+  });
+
+  test('twice at once with other content stores one and explains the other', async () => {
     const { id, address } = await newEvent();
     const token = newToken();
-    await post(address, { token, name: 'Ada', status: 'yes' });
-    const again = await post(address, { token, name: 'Bob', status: 'no' });
-    expect(again.status).toBe(303);
-    expect(cookiesOf(again).get(GUEST)?.value === token).toBe(true);
-    expect(await namesOf(id)).toEqual(['Ada']);
+    const answers = await Promise.all(
+      ['Ada', 'Bob'].map((name) => post(address, { token, name, status: 'yes' }))
+    );
+    expect(answers.map(({ status }) => status).sort()).toEqual([303, 409]);
+    expect(await namesOf(id)).toHaveLength(1);
   });
 
   test('with the token of another event stores nothing', async () => {

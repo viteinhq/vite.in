@@ -17,7 +17,8 @@
     submitLabel: string;
     /**
      * The form changes a response that exists. After going back, the page may show another one, so
-     * browsers must not fill in what was entered before. With `off`, they do not.
+     * browsers must not fill in what was entered before. With `off`, Chromium does not. The HTML
+     * standard asks the same of all browsers.
      */
     changes?: boolean;
     /** Hidden fields of the page. */

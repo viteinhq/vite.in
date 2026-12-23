@@ -27,7 +27,7 @@
       submitLabel={m.response_change()}
       changes
     >
-      <input type="hidden" name="id" value={form?.id ?? data.id} />
+      <input type="hidden" name="id" value={data.id} />
     </ResponseForm>
   {:else}
     <p>{m.response_closed()}</p>

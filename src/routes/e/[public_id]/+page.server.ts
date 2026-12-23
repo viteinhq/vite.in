@@ -13,7 +13,8 @@ export const load: PageServerLoad = async (event) => {
   const publicId = event.params.public_id;
   const invitation = await findInvitation(getDatabase(), publicId);
   if (!invitation) error(404);
-  await renewAccess(event, publicId);
+  // Not after a form that was rejected. That one changes no cookie.
+  if (event.request.method !== 'POST') await renewAccess(event, publicId);
   return {
     ...invitation,
     // Part of the form, so that sending it twice does not create two responses.
@@ -35,6 +36,8 @@ export const actions: Actions = {
     if (!response) error(404);
     // The page explains it, because `open` is false now.
     if (response === 'closed') return fail(409, { token, values, problems });
+    // Without the token, so that the form gets a new one and belongs to a new response.
+    if (response === 'different') return fail(409, { used: true, values, problems });
     rememberToken(event, 'guest', token, { publicId, deleteAfter: response.deleteAfter });
     redirect(303, `/e/${publicId}/reply`);
   }
