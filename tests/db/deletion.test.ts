@@ -254,7 +254,9 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
     test.each([
       ['a database that only allows to read', '25006'],
       ['a missing right', '42501'],
-      ['a missing table', '42P01']
+      ['a missing table', '42P01'],
+      ['a failed connection', '08006'],
+      ['too many connections', '53300']
     ])('does not repeat packages because of %s', async (_, code) => {
       await refuse(
         1200,
@@ -279,6 +281,21 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
       expect(query).toHaveBeenCalledTimes(5);
       expect(log[0]).toMatch(/^Expired events that could not be deleted: 1200 \(/);
       expect(log).toHaveLength(2);
+    });
+
+    test('does not repeat packages because of an error that is not from Postgres', async () => {
+      await refuse(1200, []);
+      const send = pool.query.bind(pool) as (...values: unknown[]) => unknown;
+      const query = vi.spyOn(pool, 'query');
+      const answer = (...values: unknown[]) =>
+        JSON.stringify(values[0]).includes('delete from')
+          ? Promise.reject(new Error('Query read timeout'))
+          : send(...values);
+      query.mockImplementation(answer);
+      await deleteExpiredEvents(db);
+      expect(query).toHaveBeenCalledTimes(5);
+      expect(log[0]).toMatch(/^Expired events that could not be deleted: 1200 \(/);
+      expect(await idsOf()).toHaveLength(1200);
     });
 
     test('several at once delete everything without an error', async () => {
