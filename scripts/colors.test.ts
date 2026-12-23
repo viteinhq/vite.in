@@ -42,6 +42,9 @@ test.each([
   ['<svg>\n<path fill="red" /></svg>', 2, 'red'],
   ['<p style="color: red">1</p>', 1, 'red'],
   ['<p style:color="red">1</p>', 1, 'red'],
+  ['<Button\n  --own="red" />', 2, 'red'],
+  ['<Button --own={on ? "#fff" : "navy"} />', 1, '#fff', 'navy'],
+  ['<meta name="theme-color" content="red" />', 1, 'red'],
   ['<p style:color={on ? "red" : "blue"}>1</p>', 1, 'red', 'blue'],
   ['<meta name="theme-color" content="#ffd60a" />', 1, '#ffd60a'],
   ['<script lang="ts">\n  const a: string = "#ffd60a";\n</script>', 2, '#ffd60a'],
@@ -52,6 +55,8 @@ test.each([
 
 test.each([
   '<p id="red" class="tan">red</p>',
+  '<Button --own="var(--color-red)" own="red" />',
+  '<meta name="description" content="red" />',
   '<a href="#add">1</a>',
   '<script>import a from "#lib/red.ts"; const b = "red";</script>',
   '<svg><path fill="none" stroke="currentColor" /></svg>'
@@ -66,4 +71,18 @@ test('finds colours in TypeScript and in HTML', () => {
   expect(findFixedColors('<body style="color: red">', 'app.html')).toEqual([
     { line: 1, color: 'red' }
   ]);
+});
+
+test.each([
+  ['<style>\n  body { color: red }\n</style>', 2, 'red'],
+  ['<style media="print">a { color: #fff }</style>', 1, '#fff'],
+  ['<meta name="theme-color"\n  content="red" />', 2, 'red'],
+  ["<meta content='#ffd60a' name='theme-color'>", 1, '#ffd60a']
+])('finds the colour in the page frame %s', (source, line, color) => {
+  expect(findFixedColors(source, 'app.html')).toEqual([{ line, color }]);
+});
+
+test('accepts names that are no colours in the page frame', () => {
+  const source = '<meta name="description" content="red"><style>a { color: var(--red) }</style>';
+  expect(findFixedColors(source, 'app.html')).toEqual([]);
 });

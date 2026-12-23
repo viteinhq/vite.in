@@ -126,6 +126,18 @@ function inSvelte(source: string): Hit[] {
     const { start, end } = script.content as unknown as Node;
     return inCode(source.slice(start, end)).map(([offset, color]): Hit => [offset + start, color]);
   });
+  const themeColors = walk(fragment, (node) => {
+    if (node.type !== 'RegularElement' || node.name !== 'meta') return;
+    const attributes = (node.attributes as Node[]).map(
+      (attribute) => [attribute.name, literals(attribute.value, source)] as const
+    );
+    const isThemeColor = attributes.some(
+      ([name, values]) => name === 'name' && values.some(([text]) => THEME_COLOR.test(text.trim()))
+    );
+    return attributes
+      .filter(([name]) => isThemeColor && name === 'content')
+      .flatMap(([, values]) => values.flatMap(([text, start]) => names(text, start)));
+  });
   const markup = walk(fragment, (node) => {
     if (node.type === 'Text') return [];
     if (node.type === 'Literal' || node.type === 'TemplateElement') {
@@ -136,15 +148,36 @@ function inSvelte(source: string): Hit[] {
     return literals(node.value, source).flatMap(([text, start]) => {
       if (node.type === 'StyleDirective') return inValue(name, text, start);
       if (name === 'style') return inStyle(text, start);
+      if (name.startsWith('--')) return inValue(name, text, start);
       if (name === 'href') return [];
       return [...codes(text, start), ...(COLOR_ATTRIBUTE.test(name) ? names(text, start) : [])];
     });
   });
-  return [...inCss(css, source), ...scripts, ...markup];
+  return [...inCss(css, source), ...scripts, ...themeColors, ...markup];
 }
 
+/** The value of `content` is a colour in this meta element only. */
+const THEME_COLOR = /^theme-color$/i;
+
 /** Only `src/app.html`, which is not a complete document before SvelteKit fills it. */
-const inHtml = (source: string): Hit[] =>
+function inHtml(source: string): Hit[] {
+  const styles = [...source.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)].flatMap((match) => {
+    const [, tag = '', css = ''] = match;
+    const start = match.index + tag.length;
+    return inCss(parseCss(css), css).map(([offset, color]): Hit => [offset + start, color]);
+  });
+  const themeColors = [...source.matchAll(/<meta\b[^>]*>/gi)]
+    .filter(([tag]) => /\bname\s*=\s*["']?theme-color\b/i.test(tag))
+    .flatMap((match) => {
+      const content = /\bcontent\s*=\s*("[^"]*"|'[^']*')/i.exec(match[0]);
+      if (!content?.[1]) return [];
+      const start = match.index + content.index + content[0].length - content[1].length;
+      return names(content[1], start);
+    });
+  return [...styles, ...themeColors, ...inHtmlAttributes(source)];
+}
+
+const inHtmlAttributes = (source: string): Hit[] =>
   [...source.matchAll(/([\w-]+)\s*=\s*("[^"]*"|'[^']*')/g)].flatMap((match) => {
     const [whole, name = '', quoted = ''] = match;
     const text = quoted.slice(1, -1);
@@ -154,7 +187,10 @@ const inHtml = (source: string): Hit[] =>
     return [...codes(text, start), ...(COLOR_ATTRIBUTE.test(name) ? names(text, start) : [])];
   });
 
-/** Finds colours that are written into a file instead of coming from `tokens.css`. */
+/**
+ * Finds colours that are written into a file instead of coming from `tokens.css`. It does not see
+ * colour names in scripts, spread attributes, styles put together from parts and SVG data addresses.
+ */
 export function findFixedColors(source: string, file: string): FixedColor[] {
   const hits = file.endsWith('.css')
     ? inCss(parseCss(source), source)
