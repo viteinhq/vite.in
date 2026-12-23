@@ -21,8 +21,11 @@ interface Result {
   problems: EventProblems;
 }
 
-/** Reads the fields of a new event. Never throws, whatever the form contains. */
-export function readEvent(form: FormData, now = new Date()): Result {
+/**
+ * Reads the fields of a new event. Never throws, whatever the form contains. `now` comes from the
+ * clock of Postgres.
+ */
+export function readEvent(form: FormData, now: Date): Result {
   // Twice the maximum is enough to shorten a text that is a little too long.
   const short = (name: string, length = MAX_SHORT) => cut(readLine(form, name), length);
   const values: EventValues = {

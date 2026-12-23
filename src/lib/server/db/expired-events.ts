@@ -1,6 +1,7 @@
 import { and, inArray, lte, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DatabaseError } from 'pg';
+import { readClock } from './clock.ts';
 import { event } from './schema.ts';
 import { describeDatabaseError } from './migrate.ts';
 
@@ -19,10 +20,7 @@ const isDue = lte(event.deleteAfter, sql`now()`);
 /** How far the clocks of the app and of Postgres are apart at least, in milliseconds. */
 async function clockDifference(db: NodePgDatabase): Promise<number> {
   const before = Date.now();
-  const { rows } = await db.execute<{ now: number }>(
-    sql`select (extract(epoch from now()) * 1000)::float8 as now`
-  );
-  const now = rows[0]?.now ?? NaN;
+  const now = (await readClock(db)).getTime();
   // Postgres has read its clock at some moment between the two.
   return Math.max(before - now, now - Date.now(), 0);
 }

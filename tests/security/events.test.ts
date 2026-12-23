@@ -17,6 +17,7 @@ const ORIGIN = 'https://party.example';
 const postgres = usePostgres(19);
 let app: ReturnType<typeof startApp>;
 let port: number;
+let databaseUrl: string;
 let pool: Pool;
 let db: NodePgDatabase;
 
@@ -25,6 +26,7 @@ beforeAll(async () => {
   const database = await postgres.createDatabase();
   app = startApp({ ORIGIN, PORT: String(port), DATABASE_URL: database, RETENTION_DAYS: '10' });
   await app.listening;
+  databaseUrl = database;
   pool = new Pool({ connectionString: database });
   db = drizzle({ client: pool });
 }, 180_000);
@@ -130,6 +132,37 @@ describe('creating an event', () => {
     expect(answer.body).toContain('value="Behind the &lt;house>"');
     expect(answer.body.includes(sent.token)).toBe(true);
     expect(await events()).toEqual(before);
+  });
+
+  test.each([
+    ['a year behind', -365],
+    ['a year ahead', 365]
+  ])('compares the start with the clock of Postgres when the app is %s', async (_, days) => {
+    const probe = new URL('../db/clock-probe.ts', import.meta.url);
+    probe.searchParams.set('seconds', String(days * 24 * 60 * 60));
+    const wrongPort = await freePort();
+    const wrong = startApp(
+      { ORIGIN, PORT: String(wrongPort), DATABASE_URL: databaseUrl, RETENTION_DAYS: '10' },
+      probe
+    );
+    try {
+      await wrong.listening;
+      const send = async (start: number) => {
+        const { status, body } = await submit(
+          wrongPort,
+          '/new',
+          fields({ title: 'Wrong clock', start_date: dateIn(start) }),
+          { origin: ORIGIN, accept: 'text/html', 'accept-language': 'en' }
+        );
+        return { status, problem: /must be in the future|two years ahead/.exec(body)?.[0] };
+      };
+      expect(await send(-2)).toEqual({ status: 400, problem: 'must be in the future' });
+      expect(await send(2 * 365 + 10)).toEqual({ status: 400, problem: 'two years ahead' });
+      expect(await send(7)).toEqual({ status: 303, problem: undefined });
+      expect(await send(2 * 365 - 10)).toEqual({ status: 303, problem: undefined });
+    } finally {
+      await wrong.stop();
+    }
   });
 
   test('needs a token of the form and the own address', async () => {

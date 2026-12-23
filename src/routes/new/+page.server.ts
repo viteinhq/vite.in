@@ -3,6 +3,7 @@ import { rememberToken } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
+import { readClock } from '#lib/server/db/clock.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { readEvent, timeZones } from '#lib/server/event-form.ts';
 import { isToken, newToken } from '#lib/server/token.ts';
@@ -21,7 +22,7 @@ export const actions: Actions = {
     const form = await readForm(event.request);
     const token = form.get('token');
     if (!isToken(token)) error(400);
-    const { input, values, problems } = readEvent(form);
+    const { input, values, problems } = readEvent(form, await readClock(getDatabase()));
     // Keeps the token, so that the corrected form still belongs to the same event.
     if (!input) {
       return fail(400, { token, values, problems, timeZones: timeZones(values.timeZone) });
