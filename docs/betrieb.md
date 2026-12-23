@@ -42,7 +42,7 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 
 ## Hinter einem Proxy
 
-`ORIGIN` genügt, und zwar mit der Adresse, die Gäste im Browser sehen. Host-Angaben aus der Anfrage, auch weitergeleitete wie `X-Forwarded-Host`, ignoriert die App.
+`ORIGIN` genügt, und zwar mit der Adresse, die Gäste im Browser sehen. Host-Angaben aus der Anfrage, auch weitergeleitete wie `X-Forwarded-Host`, ignoriert die App. Anfragen, deren Adresse nicht zu `ORIGIN` passt, beantwortet sie mit 400. Der Proxy muss darum den Pfad weiterreichen, nicht die vollständige Adresse.
 
 ## Überwachung
 

@@ -10,12 +10,12 @@
 | B2 | Gastgeber A greift auf Event B zu | Recht hängt am Token, Prüfung bei jeder Anfrage | 0.4 |
 | B3 | Gast schleust Code in Name oder Notiz ein | Ausgabe nur als Text, Content-Security-Policy | 0.4 |
 | B4 | Fremde Website sendet Formulare ab | Prüfung der Herkunft gegen `ORIGIN`, `SameSite=Lax` | 0.2, `tests/security/origin.test.ts`, `tests/image/image.test.ts`. `SameSite` der Sprach-Cookies: 0.6, `tests/security/language.test.ts` |
-| B5 | Gefälschter Host-Header verändert Links | Adresse kommt nur aus `ORIGIN`, ohne diese Angabe startet die App nicht | 0.2, `tests/security/origin.test.ts`, `tests/image/image.test.ts` |
+| B5 | Gefälschte Adresse in Host-Header oder Request-Zeile verändert Links | Adresse kommt nur aus `ORIGIN`, ohne diese Angabe startet die App nicht. Anfragen, deren Adresse nicht dazu passt, erhalten Status 400 | 0.2, `tests/security/origin.test.ts`, `tests/image/image.test.ts` |
 | B6 | Gästedaten bleiben nach der Frist liegen | Tägliche Löschung, Lauf bei jedem Start | 0.7 |
 | B7 | Falsche Uhr oder Frist löscht zu viel | Uhrenvergleich, Frist wirkt nicht rückwirkend | 0.7 |
-| B8 | Personendaten gelangen über Fehlermeldungen ins Log | Datenbankfehler werden gefiltert | 0.4 |
-| B9 | Manipuliertes Paket in der Lieferkette | Lockdatei, sieben Tage Wartefrist für neue Versionen, keine ungeprüften Installationsskripte, Actions auf Commit-Hash fixiert | 0.8, `tests/security/workflows.test.ts` |
-| B10 | Zugangsdaten landen im Repo | Suche vor dem Push und bei jedem Pull Request | 0.8, `tests/security/pre-push.test.ts`, `tests/security/secret-scan.test.ts` |
+| B8 | Personendaten gelangen über Fehlermeldungen ins Log | `handleError` loggt nur Art, Fehlercode, Tabelle, Regel, Route und Stelle im Code, nie Meldung oder `detail` | `src/lib/server/log.test.ts`, `tests/image/image.test.ts`. Token und Hash: 0.4 |
+| B9 | Manipuliertes Paket in der Lieferkette | Lockdatei, sieben Tage Wartefrist für neue Versionen, keine ungeprüften Installationsskripte, Actions auf Commit-Hash fixiert | 0.8, `tests/security/workflows.test.ts`, `tests/security/supply-chain.test.ts` |
+| B10 | Zugangsdaten landen im Repo | Suche vor dem Push und bei jedem Pull Request. Kann Git die Commits nicht lesen, bricht der Push ab | 0.8, `tests/security/pre-push.test.ts`, `tests/security/secret-scan.test.ts` |
 | B11 | Massenhaft Events oder Antworten | Obergrenze pro Event ab 0.7. **Offen:** Limits pro Absender, spätestens Etappe 2 | offen |
 | B12 | Einladung dient als Phishing-Seite | **Offen:** Meldeknopf und Sperre, Etappe 2 | offen |
 | B13 | Fremder Pull Request missbraucht die Rechte eines Workflows | Kein `pull_request_target` und kein `workflow_run`, Standard `contents: read`, weitere Rechte nur pro Job | 0.8, `tests/security/workflows.test.ts` |
