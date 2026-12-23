@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { requireResponse } from '#lib/server/access.ts';
+import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { changeResponse } from '#lib/server/db/responses.ts';
 import { readResponse } from '#lib/server/response-form.ts';
@@ -15,7 +16,7 @@ export const actions: Actions = {
   default: async (event) => {
     const publicId = event.params.public_id;
     const { token } = await requireResponse(event, publicId);
-    const form = await event.request.formData().catch(() => error(400));
+    const form = await readForm(event.request);
     const { input, values, problems } = readResponse(form);
     if (!input) return fail(400, { values, problems });
 

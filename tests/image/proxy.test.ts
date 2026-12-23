@@ -37,6 +37,7 @@ function visit(address: string, form?: Record<string, string>) {
           host: HOST,
           ...(form && {
             origin: `https://${HOST}`,
+            accept: 'text/html',
             'content-type': 'application/x-www-form-urlencoded'
           })
         }

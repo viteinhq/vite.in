@@ -629,16 +629,6 @@ describe('headers', () => {
     const policy = async () => (await get('/')).headers['content-security-policy'];
     expect(await policy()).not.toBe(await policy());
   });
-
-  test('also protect the page that appears when no other can', async () => {
-    const answer = await post('/locale', { locale: 'fr' });
-    expect(answer.status).toBe(400);
-    expect(answer.headers['content-type']).toMatch(/^text\/html/);
-    expect(directives(answer)).toEqual({
-      'default-src': ["'none'"],
-      'frame-ancestors': ["'none'"]
-    });
-  });
 });
 
 test('while something else locks an event, all others stay reachable', async () => {

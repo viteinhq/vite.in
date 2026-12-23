@@ -81,6 +81,12 @@ beforeAll(async () => {
     );
   }
 
+  // One of them receives files, as a page for pictures will.
+  cpSync(
+    path.join(import.meta.dirname, 'probe/body-limits.ts'),
+    path.join(context, 'src/lib/server/body-limits.ts')
+  );
+
   await docker(['network', 'create', id]);
   await Promise.all([
     docker(['build', '--tag', id, context]),
@@ -176,7 +182,7 @@ describe('one image on two domains', () => {
     expect(body).not.toContain('evil.example');
   });
 
-  test('a form may be larger than the 512 KB of the adapter, but not than 12 MB', async () => {
+  test('a page for files may receive more than the 512 KB of the adapter, but not than 12 MB', async () => {
     const { port, origin } = instance(0);
     const send = (size: number) =>
       submit(port, '/probe', { name: 'x'.repeat(size) }, { origin, accept: 'text/html' });
@@ -288,8 +294,14 @@ describe('the language of an invitation', () => {
 
 test('a database error reaches neither the visitor nor the log with its data', async () => {
   const { container, port } = instance(0);
-  const { status, body } = await request(port, { path: '/probe/broken' });
+  const { status, headers, body } = await request(port, {
+    path: '/probe/broken',
+    headers: { accept: 'text/html' }
+  });
   expect(status).toBe(500);
+  // The last resort of SvelteKit, which appears when no page can. It loads nothing.
+  expect(headers['content-type']).toMatch(/^text\/html/);
+  expect(headers['content-security-policy']).toBe("default-src 'none'; frame-ancestors 'none'");
   const log = await docker(['logs', container]);
   expect(log).toContain('Unexpected error in /probe/broken');
   expect(log).toContain('code 23514, table event, constraint event_max_companions_check');

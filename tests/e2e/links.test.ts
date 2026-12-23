@@ -212,6 +212,19 @@ test('an incomplete response keeps what the guest has entered', async ({ page })
   await showsAnswer(page, 'Ada', 'Maybe');
 });
 
+test('a form with far too much text is explained', async ({ page }) => {
+  const { invitation } = await createEvent();
+  await page.goto(invitation);
+  // Browsers respect the maximum, other programs may not.
+  await page.getByLabel('Note').evaluate((field) => field.removeAttribute('maxlength'));
+  await answer(page, 'Ada', 'Yes', 'x'.repeat(70_000));
+  await expect(page.getByRole('heading')).toHaveText('Something went wrong');
+  await expect(page.getByText('That was too much text.')).toBeVisible();
+  await page.goto(invitation);
+  await answer(page, 'Ada', 'Yes', 'x'.repeat(500));
+  await showsAnswer(page, 'Ada', 'Yes');
+});
+
 test('code in a title, a name or a note is shown and never runs', async ({ page, context }) => {
   const watched = watch(context);
   const code = '</script><script>alert(1)</script><img src=x onerror=alert(2)>';

@@ -19,7 +19,7 @@ beforeAll(async () => {
 afterAll(() => app.stop());
 
 const choose = (fields: Record<string, string>, origin = ORIGIN) =>
-  submit(port, '/locale', fields, { origin });
+  submit(port, '/locale', fields, { origin, accept: 'text/html' });
 const cookies = async (page: string) =>
   (await choose({ locale: 'de-CH', page })).headers['set-cookie'];
 
@@ -56,6 +56,12 @@ test.each<Record<string, string>>([
 ])('the incomplete or unknown choice %j is rejected', async (fields) => {
   const { status, headers } = await choose(fields);
   expect(status).toBe(400);
+  expect(headers['set-cookie']).toBeUndefined();
+});
+
+test('the address of the form itself is no page', async () => {
+  const { status, headers } = await request(port, { path: '/locale' });
+  expect(status).toBe(404);
   expect(headers['set-cookie']).toBeUndefined();
 });
 

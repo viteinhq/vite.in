@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { rememberToken, renewAccess } from '#lib/server/access.ts';
+import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { findInvitation } from '#lib/server/db/events.ts';
 import { createResponse } from '#lib/server/db/responses.ts';
@@ -23,7 +24,7 @@ export const load: PageServerLoad = async (event) => {
 export const actions: Actions = {
   default: async (event) => {
     const publicId = event.params.public_id;
-    const form = await event.request.formData().catch(() => error(400));
+    const form = await readForm(event.request);
     const token = form.get('token');
     if (!isToken(token)) error(400);
     const { input, values, problems } = readResponse(form);

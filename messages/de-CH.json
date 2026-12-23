@@ -34,5 +34,6 @@
   "not_found_title": "Seite nicht gefunden",
   "not_found_text": "Öffne den Link, den du erhalten hast, noch einmal. Funktioniert er nicht, ist er nicht mehr gültig.",
   "error_title": "Etwas hat nicht geklappt",
-  "error_text": "Versuche es später noch einmal."
+  "error_text": "Versuche es später noch einmal.",
+  "too_large_text": "Das war zu viel Text. Geh zurück und kürze ihn."
 }
