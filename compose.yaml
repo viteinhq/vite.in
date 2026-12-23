@@ -27,6 +27,8 @@ services:
   db:
     image: postgres:19-alpine
     restart: unless-stopped
+    # Otherwise Postgres logs the whole row, so also names and notes, when it breaks a rule.
+    command: ['postgres', '-c', 'log_error_verbosity=terse']
     environment:
       POSTGRES_USER: vitein
       POSTGRES_DB: vitein

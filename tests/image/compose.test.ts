@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { afterAll, expect, test } from 'vitest';
+import { hashToken, newToken } from '#lib/server/token.ts';
 import { freePort } from '../app.ts';
-import { request } from '../http.ts';
-import { docker } from './docker.ts';
+import { request, submit } from '../http.ts';
+import { docker, waitFor } from './docker.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const project = `vitein-test-${randomBytes(4).toString('hex')}`;
@@ -52,4 +53,30 @@ test('compose.yaml starts the app and Postgres until both are healthy', async ()
   });
   expect((await request(port, { path: '/healthz' })).status).toBe(200);
   expect((await request(port)).status).toBe(200);
+
+  // A violated rule of the database. Its log names the rule, but nothing about the guest.
+  const psql = (command: string) =>
+    compose([
+      ...['exec', '--no-TTY', 'db', 'psql', '--username=vitein', '--dbname=vitein'],
+      ...['--command', command]
+    ]);
+  await psql(
+    `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, status, delete_after)
+     values ('party', 'Party', 'plain', 'en', now() + interval '1 day', 'Europe/Zurich', 'Kim', 'published', now() + interval '9 days')`
+  );
+  await psql('alter table response add constraint probe_check check (length(guest_name) < 5)');
+  const token = newToken();
+  const { status } = await submit(
+    port,
+    '/e/party',
+    { token, name: 'Secret guest', status: 'yes', note: 'Secret note' },
+    { origin: settings.ORIGIN, accept: 'text/html' }
+  );
+  expect(status).toBe(500);
+  await waitFor('Postgres logs the error', async () =>
+    (await compose(['logs', 'db'])).includes('violates check constraint "probe_check"')
+  );
+  const log = await compose(['logs']);
+  expect(log).not.toMatch(/Secret (guest|note)|Failing row/);
+  expect(log.includes(hashToken(token)) || log.includes(token)).toBe(false);
 }, 600_000);
