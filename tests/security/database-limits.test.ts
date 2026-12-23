@@ -224,3 +224,28 @@ test.each([
   },
   60_000
 );
+
+test('the app ends in time when the database falls silent while the background work starts', async () => {
+  const url = new URL(await postgres.createDatabase());
+  if (!url.port) throw new Error('The port of the database is missing');
+  const own = await startNetwork({ host: url.hostname, port: Number(url.port) });
+  const address = new URL(url);
+  address.hostname = '127.0.0.1';
+  address.port = String(own.port);
+  // Its first connection waits for an answer, and the next one would open after the time limit.
+  own.silenceAfter('vitein-jobs');
+  const ownPort = await freePort();
+  const ending = startApp({ ORIGIN, PORT: String(ownPort), DATABASE_URL: address.href });
+  try {
+    await ending.listening;
+    await expect.poll(own.isSilent, { timeout: LIMIT }).toBe(true);
+    const start = performance.now();
+    ending.signal('SIGTERM');
+    expect(await ending.ended()).toBe(0);
+    // Two seconds, and some time for the process itself.
+    expect(performance.now() - start).toBeLessThan(3_500);
+  } finally {
+    own.close();
+    await ending.stop();
+  }
+}, 60_000);

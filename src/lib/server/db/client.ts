@@ -57,6 +57,7 @@ function closeWhenSilent(client: PoolClient): void {
 function openPool(databaseUrl: string, limits: PoolConfig) {
   const sockets = new Set<Socket>();
   let closing = false;
+  let timeIsOver = false;
   const opened = new Pool({
     connectionString: databaseUrl,
     connectionTimeoutMillis: TIMEOUT,
@@ -64,6 +65,8 @@ function openPool(databaseUrl: string, limits: PoolConfig) {
     stream: () => {
       const socket = new Socket();
       sockets.add(socket);
+      // `pg` connects the socket first. Destroyed before that, it would open again.
+      if (timeIsOver) process.nextTick(() => socket.destroy());
       return socket.once('close', () => sockets.delete(socket));
     },
     ...limits
@@ -73,11 +76,12 @@ function openPool(databaseUrl: string, limits: PoolConfig) {
   opened.on('error', (error) => {
     if (!closing) console.error(`A database connection was lost (${describeDatabaseError(error)})`);
   });
-  /** Says goodbye to Postgres after `before`. What is still open after the limit just ends. */
+  /** Says goodbye to Postgres after `before`. After the limit, no connection stays or opens. */
   const close = async (before?: () => Promise<void>) => {
     closing = true;
     // The pool does not wait for its connections, so this always stays. It keeps no app running.
     setTimeout(() => {
+      timeIsOver = true;
       for (const socket of sockets) socket.destroy();
     }, CLOSE_TIMEOUT).unref();
     await before?.();
