@@ -27,7 +27,7 @@
 - Every page sends a Content-Security-Policy that only allows own content. Every answer except the home page, `/healthz` and the files of the app also sends `Referrer-Policy: origin`, `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
 - Pages that do not exist and errors are explained in German and English.
 - `docs/betrieb.md` contains an example configuration for a proxy that keeps secret links out of its log.
-- Forms keep what a guest enters while the page is still loading. The name of a guest needs at least one visible character.
+- The name of a guest needs at least one visible character.
 - On pages about an unknown address or a secret link that is not valid, the language switch leads to the home page.
 - Each query waits at most 0.5 seconds for a lock and takes at most 2.5 seconds, so that all other events stay reachable. If the database does not answer at all, the app gives up each query after 2.75 seconds and opens a new connection. A request with several queries can wait several times.
 - `docs/betrieb.md` explains why the app needs a direct connection to Postgres, without PgBouncer.
@@ -38,6 +38,7 @@
 - A form always belongs to the response it was opened for, also when several guests share one device.
 - A form that is not valid returns names and notes with at most twice their maximum length.
 - A design system: components, colours for light and dark mode, and three templates for invitations. The app delivers all fonts itself, an invitation loads only those of its template. The image contains the font licenses.
+- The pages for guests and hosts and all error pages use the design system.
 - Forms keep everything that a guest enters before the scripts have arrived.
 - A select whose value is not among its options starts empty, with and without JavaScript.
 - The dialog starts on the button that cancels. Invitations are printed with their background colours.

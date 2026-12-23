@@ -1,5 +1,6 @@
 <script lang="ts">
   import { m } from '#lib/paraglide/messages.js';
+  import ErrorPage from '#lib/ui/ErrorPage.svelte';
 
   let { error }: { error: App.Error } = $props();
 
@@ -15,7 +16,4 @@
   <title>{title}</title>
 </svelte:head>
 
-<main>
-  <h1>{title}</h1>
-  <p>{text}</p>
-</main>
+<main><ErrorPage status={error.status} {title} {text} /></main>

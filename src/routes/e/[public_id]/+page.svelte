@@ -1,5 +1,6 @@
 <script lang="ts">
   import { m } from '#lib/paraglide/messages.js';
+  import Notice from '#lib/ui/Notice.svelte';
   import type { PageProps } from './$types';
   import ResponseForm from './ResponseForm.svelte';
 
@@ -10,19 +11,15 @@
   <title>{data.title}</title>
 </svelte:head>
 
-<main>
-  <h1>{data.title}</h1>
-  <p>{m.invitation_from({ host: data.hostName })}</p>
-  {#if data.open}
-    {#if form?.used}
-      <!-- It explains why the form is here again, so the page begins there also for screen readers. -->
-      <!-- svelte-ignore a11y_autofocus -->
-      <p role="alert" tabindex="-1" autofocus>{m.response_used()}</p>
-    {/if}
-    <ResponseForm values={form?.values} problems={form?.problems} submitLabel={m.response_send()}>
-      <input type="hidden" name="token" value={form?.token ?? data.token} />
-    </ResponseForm>
-  {:else}
-    <p>{m.response_closed()}</p>
+<h1>{data.title}</h1>
+<p>{m.invitation_from({ host: data.hostName })}</p>
+{#if data.open}
+  {#if form?.used}
+    <Notice focused>{m.response_used()}</Notice>
   {/if}
-</main>
+  <ResponseForm values={form?.values} problems={form?.problems} submitLabel={m.response_send()}>
+    <input type="hidden" name="token" value={form?.token ?? data.token} />
+  </ResponseForm>
+{:else}
+  <Notice>{m.response_closed()}</Notice>
+{/if}

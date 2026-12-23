@@ -485,9 +485,9 @@ describe('sending a response', () => {
       expect(again.headers['set-cookie']).toBeUndefined();
       expect(again.body).toContain('This form has already been used to respond.');
       expect(again.body).toMatch(/value="Bob"/);
-      expect(again.body).toMatch(/value="no" checked/);
+      expect(again.body).toMatch(/value="no"[^>]* checked/);
       expect(again.body).toContain('>Mine</textarea>');
-      expect(again.body).not.toMatch(/Secret|value="maybe" checked/);
+      expect(again.body).not.toMatch(/Secret|value="maybe"[^>]* checked/);
       const next = /name="token" value="([^"]*)"/.exec(again.body)?.[1] ?? '';
       expect(next.length).toBe(43);
       expect(again.body.includes(token)).toBe(false);
@@ -566,7 +566,7 @@ describe('sending a response', () => {
     ]) {
       expect(answer.status).toBe(400);
       expect(answer.body).toContain('Enter your name');
-      expect(answer.body).toMatch(/value="maybe" checked/);
+      expect(answer.body).toMatch(/value="maybe"[^>]* checked/);
       expect(answer.body).toContain('My &lt;b>note');
     }
     expect(await namesOf(id)).toEqual(['Ada']);
@@ -741,7 +741,14 @@ describe('headers', () => {
     const file = await get(`/${script}`);
     expect(file.status).toBe(200);
     expect(file.headers['cache-control']).toBe('public,max-age=31536000,immutable');
-    for (const answer of [home, file, await get('/healthz')]) {
+    // The page names the style sheet, and that names the fonts.
+    const [style] = /_app\/immutable\/[^"']+\.css/.exec(home.body) ?? [];
+    const [font] = /[\w.-]+\.woff2/.exec((await get(`/${style}`)).body) ?? [];
+    const fontFile = await get(`/_app/immutable/assets/${font}`);
+    expect(fontFile.status).toBe(200);
+    expect(fontFile.headers['content-type']).toBe('font/woff2');
+    expect(fontFile.headers['cache-control']).toBe('public,max-age=31536000,immutable');
+    for (const answer of [home, file, fontFile, await get('/healthz')]) {
       expect(answer.headers['x-robots-tag']).toBeUndefined();
       expect(answer.headers['referrer-policy']).toBeUndefined();
     }

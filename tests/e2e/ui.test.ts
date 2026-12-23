@@ -156,6 +156,30 @@ test.describe('accessibility', () => {
   });
 });
 
+test('no page needs anything that the Content-Security-Policy forbids', async ({
+  page,
+  javaScriptEnabled
+}) => {
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (/Content.Security.Policy/i.test(message.text())) violations.push(message.text());
+  });
+  for (const address of ADDRESSES) {
+    const response = await page.goto(address, { waitUntil: 'networkidle' });
+    const policy = response?.headers()['content-security-policy'];
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).not.toContain('unsafe-inline');
+    // Proves that the styles and fonts of the app have arrived.
+    expect(await page.evaluate(() => document.styleSheets.length)).toBeGreaterThan(0);
+  }
+  if (javaScriptEnabled) {
+    await open(page, SAMPLES);
+    await page.locator('[aria-haspopup=dialog]').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  }
+  expect(violations).toEqual([]);
+});
+
 test('every control is at least 44 pixels wide and high', async ({ page, javaScriptEnabled }) => {
   for (const address of ADDRESSES) {
     await open(page, address, javaScriptEnabled);

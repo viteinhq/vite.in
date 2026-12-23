@@ -35,8 +35,7 @@ const shows = async (page: Page, name: string, status: string, note: string) => 
   await expect(page.getByLabel('Note')).toHaveValue(note);
 };
 const stored = async (page: Page, name: string, status: string, note: string) => {
-  await expect(page.getByRole('term')).toHaveText(name);
-  await expect(page.getByRole('definition')).toHaveText([status, note]);
+  await expect(page.getByRole('listitem')).toHaveText(`${name} ${note} ${status}`);
 };
 
 test('an invitation keeps what the guest enters before the scripts arrive', async ({ page }) => {

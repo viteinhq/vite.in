@@ -5,9 +5,11 @@
   /** A message. The word in front names its kind, so it does not depend on the colour. */
   interface Props {
     variant?: 'info' | 'success' | 'error';
+    /** The page is here because of this message. Without JavaScript, only the focus announces it. */
+    focused?: boolean;
     children: Snippet;
   }
-  let { variant = 'info', children }: Props = $props();
+  let { variant = 'info', focused, children }: Props = $props();
   const kinds = {
     info: m.ui_notice_info,
     success: m.ui_notice_success,
@@ -15,7 +17,13 @@
   };
 </script>
 
-<div class={['notice', variant]} role={variant === 'error' ? 'alert' : 'status'}>
+<!-- svelte-ignore a11y_autofocus, a11y_no_noninteractive_tabindex -->
+<div
+  class={['notice', variant]}
+  role={variant === 'error' ? 'alert' : 'status'}
+  tabindex={focused ? -1 : undefined}
+  autofocus={focused}
+>
   <strong>{kinds[variant]()}</strong>
   <div>{@render children()}</div>
 </div>

@@ -126,12 +126,13 @@ const answer = async (page: Page, name: string, status: string, note = '') => {
   await page.getByRole('button', { name: /Send response|Change response/ }).click();
 };
 const showsAnswer = async (page: Page, name: string, status: string) => {
-  await expect(page.getByRole('term')).toHaveText(name);
-  await expect(page.getByRole('definition').first()).toHaveText(status);
+  const row = page.getByRole('listitem');
+  await expect(row.locator('strong')).toHaveText(name);
+  await expect(row.locator('.status')).toHaveText(status);
 };
 /** The explanation has the focus, so screen readers also announce it without JavaScript. */
 const usedNotice = async (page: Page) => {
-  const notice = page.getByRole('alert');
+  const notice = page.getByRole('status');
   await expect(notice).toContainText('This form has already been used to respond.');
   await expect(notice).toBeFocused();
 };
@@ -203,8 +204,7 @@ test('going back and sending another name keeps the first response', async ({ pa
   await expect(page).toHaveURL(`${invitation}/reply`);
 
   await page.goto(hostLink);
-  await expect(page.getByRole('term').first()).toHaveText('Ada');
-  await expect(page.getByRole('definition').first()).toHaveText('Yes');
+  await expect(page.getByRole('listitem').first()).toHaveText('Ada Yes');
 });
 
 test('a rejected form that appears again never leads to an earlier response', async ({ page }) => {
@@ -230,8 +230,11 @@ test('a rejected form that appears again never leads to an earlier response', as
   await showsAnswer(page, 'Bob', 'No');
 
   await page.goto(hostLink);
-  expect((await page.getByRole('term').allTextContents()).sort()).toEqual(['Ada', 'Bob']);
-  await expect(page.getByRole('definition').filter({ hasText: 'Yes' })).toHaveCount(1);
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Ada' })).toHaveText('Ada Yes');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Bob' })).toHaveText(
+    'Bob Note of Bob No'
+  );
 });
 
 test('an incomplete response keeps what the guest has entered', async ({ page }) => {
@@ -280,7 +283,7 @@ test('two guests on one device never change the response of each other', async (
   await showsAnswer(first, 'Emil', 'No');
 
   await first.goto(hostLink);
-  const names = await first.getByRole('term').allTextContents();
+  const names = await first.getByRole('listitem').locator('strong').allTextContents();
   expect(names.sort()).toEqual(['Beat', 'Cora', 'Dora', 'Emil']);
   await expect(first.getByText('Note of Cora')).toBeVisible();
 });
@@ -308,7 +311,7 @@ test('code in a title, a name or a note is shown and never runs', async ({ page,
   await showsAnswer(page, code, 'Yes');
   await page.goto(hostLink);
   await showsAnswer(page, code, 'Yes');
-  await expect(page.getByRole('definition').last()).toHaveText(code);
+  await expect(page.getByRole('listitem').locator('.detail')).toHaveText(code);
   await watched.expectNothing();
 });
 

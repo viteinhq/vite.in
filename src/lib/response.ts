@@ -7,8 +7,8 @@ export const MAX_NOTE = 500;
 /** The possible answers in the order of the form, with their texts. */
 export const RESPONSE_LABELS = {
   yes: m.response_yes,
-  no: m.response_no,
-  maybe: m.response_maybe
+  maybe: m.response_maybe,
+  no: m.response_no
 };
 export type ResponseStatus = keyof typeof RESPONSE_LABELS;
 
