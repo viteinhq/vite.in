@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from '$app/env';
   import Field from './Field.svelte';
   import FieldError from './FieldError.svelte';
 
@@ -30,6 +31,9 @@
     required
   }: Props = $props();
   const id = $props.id();
+  // Without a value, the server leaves the attribute out. Svelte would remove it when the scripts
+  // arrive, and the browser would discard a date that is only half entered at that moment.
+  const shown = (value: string) => (browser ? value : value || undefined);
   // The error belongs to both fields, so it stands below them only once.
   const state = $derived({
     disabled,
@@ -44,12 +48,24 @@
   <div class="fields">
     <Field id="{id}-date" label={dateLabel}>
       {#snippet control(attributes)}
-        <input type="date" name={dateName} {...attributes} {...state} bind:value={date} />
+        <input
+          type="date"
+          name={dateName}
+          {...attributes}
+          {...state}
+          bind:value={() => shown(date), (entered) => (date = entered ?? '')}
+        />
       {/snippet}
     </Field>
     <Field id="{id}-time" label={timeLabel}>
       {#snippet control(attributes)}
-        <input type="time" name={timeName} {...attributes} {...state} bind:value={time} />
+        <input
+          type="time"
+          name={timeName}
+          {...attributes}
+          {...state}
+          bind:value={() => shown(time), (entered) => (time = entered ?? '')}
+        />
       {/snippet}
     </Field>
   </div>

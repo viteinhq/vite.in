@@ -17,6 +17,8 @@ export default defineConfig({
     command: 'node tests/e2e/server.ts',
     env: { PORT: String(port), ORIGIN: origin },
     url: origin,
+    // Playwright offers the address to the tests as E2E_DATABASE_URL.
+    wait: { stdout: /Tests use (?<e2e_database_url>postgres:\S+)/ },
     // The first run may have to pull the Postgres image.
     timeout: 180_000,
     // Leaves time to stop Postgres.

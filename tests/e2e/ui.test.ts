@@ -156,6 +156,30 @@ test.describe('accessibility', () => {
   });
 });
 
+test('no page needs anything that the Content-Security-Policy forbids', async ({
+  page,
+  javaScriptEnabled
+}) => {
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (/Content.Security.Policy/i.test(message.text())) violations.push(message.text());
+  });
+  for (const address of ADDRESSES) {
+    const response = await page.goto(address, { waitUntil: 'networkidle' });
+    const policy = response?.headers()['content-security-policy'];
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).not.toContain('unsafe-inline');
+    // Proves that the styles and fonts of the app have arrived.
+    expect(await page.evaluate(() => document.styleSheets.length)).toBeGreaterThan(0);
+  }
+  if (javaScriptEnabled) {
+    await open(page, SAMPLES);
+    await page.locator('[aria-haspopup=dialog]').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  }
+  expect(violations).toEqual([]);
+});
+
 test('every control is at least 44 pixels wide and high', async ({ page, javaScriptEnabled }) => {
   for (const address of ADDRESSES) {
     await open(page, address, javaScriptEnabled);
@@ -436,6 +460,83 @@ test('the three replies stand side by side on a small phone, each in one line', 
   }
 });
 
+for (const locale of ['de-CH', 'en-GB']) {
+  test.describe(`the reply choice in ${locale}`, () => {
+    test.use({ locale });
+
+    test('has room for its tick, and no word moves when the choice changes', async ({ page }) => {
+      for (const address of [FORMS, ...THEMES.map(invitation)]) {
+        for (const [width, fontSize] of [
+          [320, '100%'],
+          [360, '100%'],
+          [1280, '100%'],
+          [320, '200%'],
+          [360, '200%']
+        ] as const) {
+          await page.setViewportSize({ width, height: 800 });
+          await page.goto(address);
+          await page.evaluate((size) => {
+            document.documentElement.style.fontSize = size;
+            return document.fonts.ready;
+          }, fontSize);
+          const radios = page.locator('input[type=radio]');
+          await expect(radios).toHaveCount(3);
+          const wordsAndTick = (index: number) =>
+            page.locator('.face').evaluateAll((faces, checked) => {
+              const words = faces.map((face) => {
+                const range = document.createRange();
+                range.selectNodeContents(face);
+                const { left, right, top, bottom } = range.getBoundingClientRect();
+                // Within its own box, because the page may scroll.
+                const box = face.getBoundingClientRect();
+                return {
+                  left: Math.round(left - box.left),
+                  right: Math.round(right - box.left),
+                  top: Math.round(top - box.top),
+                  bottom: Math.round(bottom - box.top)
+                };
+              });
+              const face = faces[checked];
+              if (!face?.parentElement) throw new Error('The choice is missing');
+              // The tick is a box that is turned by 45 degrees around its centre.
+              const style = getComputedStyle(face, '::after');
+              const [w, h] = [parseFloat(style.width), parseFloat(style.height)];
+              const { width: boxWidth, height: boxHeight } = face.getBoundingClientRect();
+              const x = boxWidth - parseFloat(style.right) - w / 2;
+              const y = parseFloat(style.top) + h / 2;
+              const reach = (w + h) / 2 / Math.SQRT2;
+              const word = words[checked];
+              const gap = word && Math.max(word.top - (y + reach), x - reach - word.right);
+              // Its outermost point has to stay on the surface, also in a round corner.
+              const radius = Math.min(
+                parseFloat(getComputedStyle(face).borderTopRightRadius),
+                boxHeight / 2
+              );
+              const tip = { x: x + reach, y: y - (h - w) / 2 / Math.SQRT2 };
+              const fromCentre = Math.hypot(
+                Math.max(0, tip.x - (boxWidth - radius)),
+                Math.max(0, radius - tip.y)
+              );
+              const inside = y - reach >= 0 && tip.x <= boxWidth && fromCentre <= radius;
+              return { words, gap, inside };
+            }, index);
+
+          const before: unknown[] = [];
+          for (const index of [0, 1, 2]) {
+            await radios.nth(index).check();
+            const { words, gap, inside } = await wordsAndTick(index);
+            const place = `${address}, ${width} pixels, ${fontSize}, reply ${index + 1}`;
+            expect(gap, place).toBeGreaterThanOrEqual(1);
+            expect(inside, place).toBe(true);
+            before.push(words);
+            expect(words, place).toEqual(before[0]);
+          }
+        }
+      }
+    });
+  });
+}
+
 test('an error is part of the description of its field', async ({ page, javaScriptEnabled }) => {
   await open(page, SAMPLES, javaScriptEnabled);
   const hint = 'Freiwillig. Nur der Gastgeber sieht sie.';
@@ -630,6 +731,36 @@ for (const address of [CASES, `${CASES}?filled`]) {
       expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(expected);
     });
   }
+}
+
+for (const [name, address, first, then, expected] of [
+  ['text', `${CASES}?filled`, 'ControlOrMeta+a', 'Bob', 'Bob'],
+  ['message', `${CASES}?filled`, 'ControlOrMeta+a', 'Bob', 'Bob'],
+  ['adults', `${CASES}?filled`, 'ControlOrMeta+a', '7', '7'],
+  // The date and the time are half entered when the scripts arrive. The language of the browser
+  // itself decides whether the day or the month comes first, so here both are the same.
+  ['date', CASES, '1', '1112027', '2027-11-11'],
+  ['time', CASES, '1', '930', '19:30']
+] as const) {
+  test(`somebody can enter ${name} while the scripts arrive`, async ({
+    page,
+    javaScriptEnabled
+  }) => {
+    let release = () => {};
+    const begun = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\.js$/, async (route) => {
+      await begun;
+      await route.continue();
+    });
+    await page.goto(address, { waitUntil: 'commit' });
+    const field = page.locator(`[name=${name}]`);
+    await field.focus();
+    await page.keyboard.press(first);
+    release();
+    if (javaScriptEnabled) await page.getByRole('button', { name: 'Mehr: Erwachsene' }).waitFor();
+    await page.keyboard.type(then);
+    await expect(field).toHaveValue(expected);
+  });
 }
 
 test('the values of the server and the first option apply when nobody changes them', async ({

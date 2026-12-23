@@ -7,3 +7,5 @@ process.on('sveltekit:shutdown', () => void container.stop());
 
 const entry = new URL('../../build/index.js', import.meta.url);
 await import(entry.href);
+// Read by playwright.config.ts. The database only exists during the tests.
+console.log(`Tests use ${container.getConnectionUri()}`);

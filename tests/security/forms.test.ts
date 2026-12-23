@@ -1,0 +1,281 @@
+import { once } from 'node:events';
+import { connect } from 'node:net';
+import { eq } from 'drizzle-orm';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
+import { createResponse } from '#lib/server/db/responses.ts';
+import { response } from '#lib/server/db/schema.ts';
+import { newToken } from '#lib/server/token.ts';
+import { freePort, startApp } from '../app.ts';
+import { usePostgres } from '../db/postgres.ts';
+import { request } from '../http.ts';
+
+const ORIGIN = 'https://party.example';
+const LIMIT = 64 * 1024;
+const MEGABYTE = 1024 * 1024;
+/** Far more than an answer needs, so that a busy computer does not matter. */
+const SOON = 5_000;
+
+const URLENCODED = 'application/x-www-form-urlencoded';
+/** Like the ones of browsers. Node also finds a shorter one inside of a value. */
+const BOUNDARY = '----WebKitFormBoundary0123456789abcdef';
+const MULTIPART = `multipart/form-data; boundary=${BOUNDARY}`;
+/** Leaves room for as many fields as possible. */
+const SHORT_MULTIPART = 'multipart/form-data; boundary=x';
+
+const postgres = usePostgres(19);
+let app: ReturnType<typeof startApp>;
+let port: number;
+let pool: Pool;
+let db: NodePgDatabase;
+let eventId: string;
+let invitation: string;
+let guest: { id: string; cookie: string };
+
+beforeAll(async () => {
+  port = await freePort();
+  const url = await postgres.createDatabase();
+  // The same limit for the whole server as in the image.
+  app = startApp({ ORIGIN, PORT: String(port), DATABASE_URL: url, BODY_SIZE_LIMIT: '12M' });
+  await app.listening;
+  pool = new Pool({ connectionString: url });
+  db = drizzle({ client: pool });
+  const event = await createEventWithHostLink(
+    db,
+    {
+      title: 'Party',
+      theme: 'plain',
+      locale: 'en',
+      startsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      timezone: 'Europe/Zurich',
+      hostName: 'Kim',
+      status: 'published'
+    },
+    newToken(),
+    30
+  );
+  const token = newToken();
+  const input = { guestName: 'Ada', status: 'yes', note: null } as const;
+  const stored = await createResponse(db, event?.publicId ?? '', token, input);
+  if (!event || typeof stored !== 'object') throw new Error('The data was not created');
+  eventId = event.id;
+  invitation = `/e/${event.publicId}`;
+  guest = { id: stored.id, cookie: `response_token=${token}` };
+}, 180_000);
+
+afterAll(async () => {
+  await pool.end();
+  await app.stop();
+});
+
+const send = async (
+  path: string,
+  body: string,
+  type = URLENCODED,
+  headers: Record<string, string> = {}
+) => {
+  const start = performance.now();
+  const answer = await request(port, {
+    method: 'POST',
+    path,
+    headers: {
+      ...{ origin: ORIGIN, accept: 'text/html', 'accept-language': 'en', cookie: guest.cookie },
+      ...{ 'content-type': type, ...headers }
+    },
+    body
+  });
+  return { ...answer, duration: performance.now() - start };
+};
+const urlencoded = (fields: Record<string, string>) => new URLSearchParams(fields).toString();
+const part = (name: string, value: string, boundary = BOUNDARY) =>
+  `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+const multipart = (fields: Record<string, string>) =>
+  Object.entries(fields)
+    .map(([name, value]) => part(name, value))
+    .join('') + `--${BOUNDARY}--\r\n`;
+const pages = () => [invitation, `${invitation}/reply`, '/locale'];
+const isHealthy = async () => {
+  const start = performance.now();
+  const { status } = await request(port, { path: '/healthz' });
+  expect(status).toBe(200);
+  expect(performance.now() - start).toBeLessThan(SOON);
+};
+
+describe('a form that is larger than the limit', () => {
+  /** With the size announced, and without. */
+  const sizes: Record<string, string>[] = [{}, { 'transfer-encoding': 'chunked' }];
+  const text = 'Secret text ';
+  const large = text.repeat(MEGABYTE);
+  test.each([
+    ['one long field', URLENCODED, `name=${large}`],
+    ['many fields', URLENCODED, '&'.repeat(11 * MEGABYTE)],
+    ['a long multipart field', MULTIPART, multipart({ name: large })],
+    ['many multipart fields', SHORT_MULTIPART, `${part('', '', 'x').repeat(100_000)}--x--\r\n`],
+    ['plain text', 'text/plain', large]
+  ])('is answered with 413 on every page: %s', async (_, type, body) => {
+    for (const path of pages()) {
+      for (const headers of sizes) {
+        const [answer] = await Promise.all([send(path, body, type, headers), isHealthy()]);
+        expect(answer.status).toBe(413);
+        expect(answer.duration).toBeLessThan(SOON);
+        expect(answer.body).toContain('That was too much text');
+        expect(answer.body).not.toContain('Secret text');
+        expect(answer.body.length).toBeLessThan(20_000);
+        expect(answer.headers).toMatchObject({
+          'referrer-policy': 'origin',
+          'cache-control': 'no-store',
+          'x-robots-tag': 'noindex',
+          'content-security-policy': expect.stringContaining("default-src 'none'") as string
+        });
+        expect(answer.headers['set-cookie']).toBeUndefined();
+      }
+    }
+    expect(app.output()).not.toContain('Secret text');
+    expect(app.output()).not.toContain('Unexpected error');
+  });
+
+  test('is explained in the language of the visitor', async () => {
+    const { status, body } = await send('/locale', 'a'.repeat(LIMIT + 1), URLENCODED, {
+      'accept-language': 'de'
+    });
+    expect(status).toBe(413);
+    expect(body).toContain('<html lang="de-CH">');
+    expect(body).toContain('Das war zu viel Text');
+  });
+
+  test('means more than 64 KB, exactly', async () => {
+    const start = urlencoded({ locale: 'de-CH', page: '/', more: '' });
+    const fits = start + 'x'.repeat(LIMIT - start.length);
+    expect((await send('/locale', fits)).status).toBe(303);
+    expect((await send('/locale', `${fits}x`)).status).toBe(413);
+    const chunked = { 'transfer-encoding': 'chunked' };
+    expect((await send('/locale', fits, URLENCODED, chunked)).status).toBe(303);
+    expect((await send('/locale', `${fits}x`, URLENCODED, chunked)).status).toBe(413);
+  });
+
+  test('is answered before it has arrived, and the connection ends', async () => {
+    const socket = connect(port, '127.0.0.1');
+    let answer = '';
+    socket.on('data', (chunk: Buffer) => (answer += chunk.toString()));
+    // The app closes the connection while the other side still sends.
+    socket.on('error', () => {});
+    const closed = once(socket, 'close');
+    socket.write(
+      [
+        ...['POST /locale HTTP/1.1', 'Host: party.example', `Origin: ${ORIGIN}`],
+        ...['Accept: text/html', `Content-Type: ${URLENCODED}`, 'Transfer-Encoding: chunked'],
+        ...['', '']
+      ].join('\r\n')
+    );
+    const chunk = `4000\r\n${'x'.repeat(0x4000)}\r\n`;
+    const sending = setInterval(() => socket.write(chunk), 50);
+    try {
+      await expect.poll(() => answer, { timeout: 10_000 }).toContain('HTTP/1.1 413');
+      await closed;
+    } finally {
+      clearInterval(sending);
+      socket.destroy();
+    }
+    await isHealthy();
+  }, 60_000);
+});
+
+test('one connection may send many forms that are answered before they have arrived', async () => {
+  const socket = connect(port, '127.0.0.1');
+  let answers = '';
+  socket.on('data', (chunk: Buffer) => (answers += chunk.toString()));
+  const count = () => answers.match(/HTTP\/1\.1 403/g)?.length ?? 0;
+  try {
+    // Node warns when more than ten functions wait for the same event.
+    for (let sent = 1; sent <= 15; sent++) {
+      socket.write(
+        [
+          ...['POST /locale HTTP/1.1', 'Host: party.example', 'Origin: https://other.example'],
+          ...[`Content-Type: ${URLENCODED}`, 'Content-Length: 10', '', 'a=1&b']
+        ].join('\r\n')
+      );
+      await expect.poll(count, { timeout: SOON }).toBe(sent);
+      socket.write('=2&c=');
+    }
+    expect(socket.destroyed).toBe(false);
+  } finally {
+    socket.destroy();
+  }
+  await isHealthy();
+  expect(app.output()).not.toContain('Warning');
+}, 60_000);
+
+describe('a form within the limit', () => {
+  // As many fields as possible, which takes the longest time to read.
+  test.each([
+    ['urlencoded', URLENCODED, 'a&'.repeat(LIMIT / 2)],
+    ['multipart', SHORT_MULTIPART, `${part('', '', 'x').repeat(1_100)}--x--\r\n`]
+  ])('is read fast, however many fields it has: %s', async (_, type, body) => {
+    expect(body.length).toBeLessThanOrEqual(LIMIT);
+    for (const path of pages()) {
+      const { status, duration } = await send(path, body, type);
+      // Without an ID, the form does not belong to the response of the guest.
+      expect(status).toBe(path.endsWith('/reply') ? 404 : 400);
+      expect(duration).toBeLessThan(SOON);
+    }
+  });
+
+  test('may use every field up to its maximum', async () => {
+    const longest = { name: '🎉'.repeat(80), status: 'maybe', note: '🎉'.repeat(500) };
+    for (const [type, encode] of [
+      [URLENCODED, urlencoded],
+      [MULTIPART, multipart]
+    ] as const) {
+      const created = await send(invitation, encode({ ...longest, token: newToken() }), type);
+      expect(created.status).toBe(303);
+      const changed = await send(`${invitation}/reply`, encode({ ...longest, id: guest.id }), type);
+      expect(changed.status).toBe(303);
+    }
+    const stored = await db.select().from(response).where(eq(response.eventId, eventId));
+    expect(stored).toHaveLength(3);
+    for (const { guestName, note } of stored) {
+      expect({ guestName, note }).toEqual({ guestName: longest.name, note: longest.note });
+    }
+  });
+
+  test('gets a short answer when a value is far too long', async () => {
+    const long = '<'.repeat(20_000);
+    for (const path of [invitation, `${invitation}/reply`]) {
+      const fields = { name: long, status: 'yes', note: long, id: guest.id, token: newToken() };
+      const { status, body } = await send(path, multipart(fields), MULTIPART);
+      expect(status).toBe(400);
+      expect(body).toContain('500 characters at most');
+      expect(body.length).toBeLessThan(40_000);
+    }
+  });
+
+  test('keeps a value that is a little too long', async () => {
+    const note = `${'x'.repeat(600)} end`;
+    const fields = { name: 'Ada', status: 'yes', note, token: newToken() };
+    const { status, body } = await send(invitation, urlencoded(fields));
+    expect(status).toBe(400);
+    expect(body).toContain(`>${note}</textarea>`);
+  });
+});
+
+test('long headers and addresses are answered soon', async () => {
+  const long = 15_000;
+  const answers = {
+    language: { 'accept-language': 'x,'.repeat(long / 2) },
+    cookies: { cookie: 'a=b;'.repeat(long / 4) }
+  };
+  for (const path of [...pages().slice(0, 1), '/', `${invitation}/__data.json`]) {
+    for (const headers of Object.values(answers)) {
+      const start = performance.now();
+      expect((await request(port, { path, headers })).status).toBe(200);
+      expect(performance.now() - start).toBeLessThan(SOON);
+    }
+    const start = performance.now();
+    const { status, body } = await request(port, { path: `${path}?${'a&'.repeat(long / 2)}` });
+    expect(status).toBe(200);
+    expect(body.length).toBeLessThan(10 * long);
+    expect(performance.now() - start).toBeLessThan(SOON);
+  }
+});

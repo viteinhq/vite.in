@@ -37,7 +37,7 @@ Alle Einstellungen kommen beim Start aus Umgebungsvariablen. Fehlt eine Pflichta
 | `DATABASE_URL` | ja | keiner | Postgres-Verbindung, etwa `postgres://USER:PASSWORD@localhost:5432/vitein` |
 | `PORT` | nein | `3000` | Port, auf dem die App Anfragen annimmt, 1 bis 65535 |
 | `RETENTION_DAYS` | nein | `30` | So viele Tage nach dem Event werden die Daten gelöscht, 1 bis 365. Eine Änderung gilt für neue Events und für solche, deren Datum oder Status sich danach ändert |
-| `BODY_SIZE_LIMIT` | nein | `12M` | Grösste erlaubte Anfrage in Bytes, auch mit `K`, `M` oder `G`. Den Standard setzt das Image. Ohne Image gelten 512 KB |
+| `BODY_SIZE_LIMIT` | nein | `12M` | Grösste erlaubte Anfrage in Bytes, auch mit `K`, `M` oder `G`. Den Standard setzt das Image. Ohne Image gelten 512 KB. Formulare sind unabhängig davon auf 64 KB begrenzt, der höhere Wert ist für Seiten mit Bildern vorgesehen |
 | `KEEP_ALIVE_TIMEOUT` | nein | Wert von Node | So viele Sekunden bleibt eine Verbindung ohne Anfrage offen. Ganze Zahl |
 | `HEADERS_TIMEOUT` | nein | Wert von Node | So viele Sekunden hat eine Anfrage Zeit, ihre Kopfzeilen zu senden. Ganze Zahl |
 
@@ -48,6 +48,39 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 ## Hinter einem Proxy
 
 `ORIGIN` genügt, und zwar mit der Adresse, die Gäste im Browser sehen. Host-Angaben aus der Anfrage, auch weitergeleitete wie `X-Forwarded-Host`, ignoriert die App. Anfragen, deren Adresse nicht zu `ORIGIN` passt, beantwortet sie mit 400. Der Proxy muss darum den Pfad weiterreichen, nicht die vollständige Adresse.
+
+**Adressen mit geheimen Links gehören nicht ins Log.** Wer eine Adresse unter `/h/` oder `/r/` liest, kann das Event verwalten oder die Antwort ändern. Die App schreibt diese Adressen nie ins Log. Der Proxy davor darf es auch nicht tun, weder im Zugriffslog noch bei Fehlern. Das betrifft die aufgerufene Adresse, das Ziel einer Weiterleitung in der Kopfzeile `Location`, etwa von `http://` auf `https://`, und die vorherige Adresse in der Kopfzeile `Referer`. Ein vollständiges Beispiel für [Caddy](https://caddyserver.com), das sich auch um das Zertifikat für HTTPS kümmert:
+
+```caddyfile
+{
+	# Fehler, etwa wenn die App nicht antwortet.
+	log {
+		format filter {
+			request>uri regexp "(?i)([/\\]|%(25)*(2f|5c))(h|r|%(25)*([46]8|[57]2))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
+			request>headers>Referer delete
+			resp_headers>Location regexp "(?i)([/\\]|%(25)*(2f|5c))(h|r|%(25)*([46]8|[57]2))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
+		}
+	}
+}
+
+example.com {
+	# Zugriffslog. Ohne diesen Block schreibt Caddy keines.
+	log {
+		format filter {
+			request>uri regexp "(?i)([/\\]|%(25)*(2f|5c))(h|r|%(25)*([46]8|[57]2))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
+			request>headers>Referer delete
+			resp_headers>Location regexp "(?i)([/\\]|%(25)*(2f|5c))(h|r|%(25)*([46]8|[57]2))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
+		}
+	}
+	reverse_proxy 127.0.0.1:3000
+}
+```
+
+Statt des geheimen Teils steht damit nur ein Strich im Log, etwa `/h/-` oder `/r/-`. Ein kodierter Buchstabe bleibt kodiert, aus `/%68/…` wird also `/%68/-`. Die Regel erkennt auch Grossbuchstaben (`/H/`), doppelte Schrägstriche, den umgekehrten Schrägstrich und Links in einer Abfrage (`?next=/h/…`). Vor und nach dem Buchstaben muss ein Trennzeichen stehen. Buchstabe und Trennzeichen dürfen mit Prozentzeichen kodiert sein (`/%68/`, `%2Fh%2F`). Mehrfach kodiert erkennt sie die Regel nur, wenn jedes Mal bloss das Prozentzeichen selbst neu kodiert wurde (`/%2568/`). Andere Kodierungen, etwa Base64, erkennt sie nicht. Bei einem anderen Proxy dieselben Pfade ausnehmen und danach prüfen: `/h/test` aufrufen, über `http://` und `https://`, mit laufender und mit gestoppter App, und in allen Logs nach `/h/test` suchen.
+
+Kopfzeilen für den Schutz der Seiten, etwa `Referrer-Policy` und `Content-Security-Policy`, setzt die App selbst. Der Proxy darf sie nicht überschreiben. Mit `Referrer-Policy: no-referrer` würden Browser keine Formulare mehr absenden können.
+
+Ohne HTTPS ist jeder geheime Link im Netz lesbar. `http://` darum nur zum Testen verwenden.
 
 ## Überwachung
 
@@ -63,6 +96,9 @@ Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden inn
 
 - **Postgres:** Unterstützt sind die Hauptversionen, die das Postgres-Projekt noch pflegt. Getestet wird mit der ältesten und der neuesten, derzeit 15 und 19.
 - **Migrationen** laufen bei jedem Start automatisch. Starten mehrere Container gleichzeitig, migriert einer, die anderen warten.
-- **Scheitert eine Migration,** startet die App nicht. Alle Migrationen eines Starts laufen in einer Transaktion, die Datenbank bleibt also auf dem alten Stand. Nur wenn die Verbindung genau beim Abschluss abbricht, kann die Migration schon vollständig übernommen sein. Der nächste Start erkennt das. Das Log nennt den Fehlercode, wenn vorhanden mit Tabelle und Regel, oder dass die Verbindung abbrach. Gibt es keinen Code, etwa weil schon der Aufbau der Verbindung scheitert, steht dort `unknown error`. Mehr nennt es nicht, denn die vollständige Meldung kann Gästedaten enthalten.
+- **Scheitert eine Migration,** startet die App nicht. Alle Migrationen eines Starts laufen in einer Transaktion, die Datenbank bleibt also auf dem alten Stand. Nur wenn die Verbindung genau beim Abschluss abbricht, kann die Migration schon vollständig übernommen sein. Der nächste Start erkennt das. Das Log nennt den Fehlercode, wenn vorhanden mit Tabelle und Regel, oder dass die Verbindung abbrach. Beendet die Gegenseite schon den Aufbau der Verbindung oder antwortet sie nicht, steht dort `no connection to the database`. Gibt es sonst keinen Code, steht dort `unknown error`. Mehr nennt es nicht, denn die vollständige Meldung kann Gästedaten enthalten.
 - Die App liest die Migrationen aus dem Ordner `drizzle/` und muss aus dem Ordner gestartet werden, der ihn enthält.
+- **Log von Postgres:** Verletzt eine Eingabe eine Regel der Datenbank, schreibt Postgres von sich aus die ganze Zeile ins eigene Log, also auch Name und Notiz eines Gastes. `compose.yaml` schaltet das mit `log_error_verbosity=terse` ab. Wer eine eigene Datenbank benutzt, setzt dieselbe Einstellung, etwa mit `ALTER SYSTEM SET log_error_verbosity = 'terse'` und danach `SELECT pg_reload_conf()`. Sie wirkt nur beim gewöhnlichen Textformat. Mit `csvlog` oder `jsonlog` in `log_destination` schreibt Postgres die Zeile trotzdem.
+- **Zeitlimits:** Jede Abfrage wartet höchstens 0,5 Sekunden auf eine Sperre und dauert höchstens 2,5 Sekunden. Danach erhält der Gast eine Fehlerseite, und das Log nennt den Code 55P03 oder 57014. Antwortet Postgres oder das Netz gar nicht, gibt die App jede Abfrage nach 2,75 Sekunden auf und schliesst die Verbindung. Das Log nennt dann keinen Code. Die Grenzen gelten pro Abfrage: Ist die Datenbank stumm, kann eine Anfrage mehrmals nacheinander warten. Sobald Postgres wieder antwortet, verbindet sich die App von selbst neu. Hält ein anderes Programm ein einzelnes Event gesperrt, bleiben die übrigen erreichbar. Für Migrationen gelten diese Grenzen nicht.
+- **PgBouncer:** Die App braucht eine direkte Verbindung zu Postgres. Beim Verbinden setzt sie `lock_timeout` und `statement_timeout`, und PgBouncer weist das von sich aus mit dem Code 08P01 ab. Mit `ignore_startup_parameters = lock_timeout,statement_timeout` nimmt er die Verbindung an, aber beide Zeitlimits fallen weg. Dann gibt nur noch die App nach 2,75 Sekunden auf, während die Abfrage in Postgres weiterlaufen und Sperren halten kann. Getestet ist die App nur mit direkter Verbindung.
 - **Vor jedem Update** ein Backup der Datenbank anlegen.

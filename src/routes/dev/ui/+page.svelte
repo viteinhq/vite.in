@@ -170,7 +170,7 @@
 
   <section>
     <h2>{m.sample_error_page()}</h2>
-    <ErrorPage status={404} title={m.sample_error_title()} text={m.sample_error_text()} level={3}>
+    <ErrorPage status={404} title={m.not_found_title()} text={m.not_found_text()} level={3}>
       <a class="standalone" href={resolve('/')}>{m.sample_error_link()}</a>
     </ErrorPage>
   </section>

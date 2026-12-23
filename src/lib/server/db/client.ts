@@ -1,17 +1,58 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { Pool, type QueryConfig } from 'pg';
+import { Pool, type Client, type PoolClient, type QueryConfig } from 'pg';
 import { describeDatabaseError } from './migrate.ts';
 
+/** How long a request waits for a free connection or a new one. */
 const TIMEOUT = 3_000;
 
+/**
+ * Two requests for the same event only wait for each other for some milliseconds. If a lock stays
+ * longer, something else holds it. The request then fails and frees its connection for others.
+ */
+const LOCK_TIMEOUT = 500;
+
+/** Shorter than `TIMEOUT`, so that a slow query ends before those who wait give up. */
+const STATEMENT_TIMEOUT = 2_500;
+
+/**
+ * Postgres enforces the limits above. This one covers a Postgres or a network that is silent, so
+ * it leaves Postgres enough time to answer first.
+ */
+const QUERY_TIMEOUT = 2_750;
+
 let pool: Pool | undefined;
+
+/**
+ * Closes a connection as soon as it does not answer in time. The pool would do so for a single
+ * query, but a transaction would first wait for its end, and could then use the connection again.
+ */
+function closeWhenSilent(client: PoolClient): void {
+  const query = client.query.bind(client) as (...values: unknown[]) => unknown;
+  const watched = (...values: unknown[]) => {
+    const result = query(...values);
+    if (result instanceof Promise) {
+      result.catch((error: unknown) => {
+        // The error of pg has no code.
+        if (!(error instanceof Error) || error.message !== 'Query read timeout') return;
+        // The types of the pool leave out this method. It does not wait for the running query.
+        void (client as unknown as Client).end();
+      });
+    }
+    return result;
+  };
+  client.query = watched as typeof client.query;
+}
 
 /** Opens the connections that all requests share. They are closed after the last request. */
 export function openDatabase(databaseUrl: string): void {
   const opened = new Pool({
     connectionString: databaseUrl,
-    connectionTimeoutMillis: TIMEOUT
+    connectionTimeoutMillis: TIMEOUT,
+    lock_timeout: LOCK_TIMEOUT,
+    statement_timeout: STATEMENT_TIMEOUT,
+    query_timeout: QUERY_TIMEOUT
   });
+  opened.on('connect', closeWhenSilent);
   // Without this listener, a restart of Postgres would end the app. The pool reconnects by itself.
   opened.on('error', (error) => {
     console.error(`A database connection was lost (${describeDatabaseError(error)})`);

@@ -1,9 +1,12 @@
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { getRequestEvent } from '$app/server';
 import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
+import { BODY_LIMIT, LARGER_BODY_LIMITS } from '#lib/server/body-limits.ts';
+import { limitBody } from '#lib/server/body.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
+import { addMissingPolicy } from '#lib/server/headers.ts';
 import { resolveLocale } from '#lib/server/locale.ts';
 import { describeError, stopApp } from '#lib/server/log.ts';
 
@@ -30,6 +33,16 @@ export const handle: Handle = async ({ event, resolve }) => {
   // Everything that builds links from `event.url` relies on this check.
   if (event.url.origin !== ownOrigin) return new Response('Bad Request', { status: 400 });
 
+  // A secret link takes no form. SvelteKit would repeat the address in some answers.
+  if (event.request.method === 'POST' && /^\/[hr]\//.test(event.route.id ?? '')) {
+    return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
+  }
+
+  // Before anything else can read it, and for every route that does not say otherwise.
+  const larger = event.route.id === null ? undefined : LARGER_BODY_LIMITS[event.route.id];
+  // SvelteKit hands this same object to every route. Only the type calls the field read-only.
+  Object.assign(event, { request: await limitBody(event.request, larger ?? BODY_LIMIT) });
+
   const locale = await resolveLocale(event);
   event.locals.locale = locale;
   const response = await resolve(event, {
@@ -39,6 +52,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (response.headers.get('content-type')?.startsWith('text/html')) {
     response.headers.append('vary', 'Cookie, Accept-Language');
   }
+  addMissingPolicy(response.headers);
   return response;
 };
 

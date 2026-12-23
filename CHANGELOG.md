@@ -17,12 +17,29 @@
 - The app rejects requests whose address does not match `ORIGIN`.
 - Unexpected errors are logged with their kind, database code and place in the code, never with their message or data.
 - An unexpected error outside of a request is logged in the same way, then the app ends with exit code 1.
-- A database connection that is lost during the migration is reported as such.
+- A database connection that is lost during the migration, or cannot be opened at all, is reported as such.
 - Events only accept known IANA time zones.
 - The Git hook stops the push when Git cannot read the commits, and works with coloured Git output. Run `pnpm run prepare` to update the hook.
 - The checks also report visible text in the properties of components and settings that are read in unusual ways.
 - The license check accepts `Apache-2.0 WITH LLVM-exception`. Other license exceptions are still rejected.
+- Secret links for hosts (`/h/…`) and guests (`/r/…`) give access without an account. The database only stores their hash. A link sets a cookie for its event and leads to an address without the secret part.
+- Guests respond to an invitation under `/e/…` and change their response. Hosts see all responses. Everything works without JavaScript. There is no page to create events yet.
+- Every page sends a Content-Security-Policy that only allows own content. Every answer except the home page, `/healthz` and the files of the app also sends `Referrer-Policy: origin`, `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
+- Pages that do not exist and errors are explained in German and English.
+- `docs/betrieb.md` contains an example configuration for a proxy that keeps secret links out of its log.
+- The name of a guest needs at least one visible character. The lines of a note stay as the guest has written them.
+- On pages about an unknown address or a secret link that is not valid, the language switch leads to the home page.
+- Each query waits at most 0.5 seconds for a lock and takes at most 2.5 seconds, so that all other events stay reachable. If the database does not answer at all, the app gives up each query after 2.75 seconds and opens a new connection. A request with several queries can wait several times.
+- `docs/betrieb.md` explains why the app needs a direct connection to Postgres, without PgBouncer.
+- `compose.yaml` keeps names and notes of guests out of the log of Postgres. Operators with their own database find the setting in `docs/betrieb.md`.
+- The app processes no body of more than 64 KB, independent of `BODY_SIZE_LIMIT`. A larger form is answered with status 413 and an explanation in German or English. A body has to arrive within 30 seconds.
+- When a form that has already been used to respond arrives with other content, nothing is stored. The guest sees an explanation and can send it again as a new response.
+- Visits renew the cookies of a secret link at most once in 24 hours, except in the last two days before they end and once after an event was postponed.
+- A form always belongs to the response it was opened for, also when several guests share one device.
+- A form that is not valid returns names and notes with at most twice their maximum length.
+- Fields keep the caret, the selection and a half-entered date when the scripts of a page arrive late.
 - A design system: components, colours for light and dark mode, and three templates for invitations. The app delivers all fonts itself, an invitation loads only those of its template. The image contains the font licenses.
+- The pages for guests and hosts and all error pages use the design system.
 - Forms keep everything that a guest enters before the scripts have arrived.
 - A select whose value is not among its options starts empty, with and without JavaScript.
 - The dialog starts on the button that cancels. Invitations are printed with their background colours.

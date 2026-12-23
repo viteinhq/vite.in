@@ -49,5 +49,7 @@
   .detail {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+    /* A note keeps its lines. */
+    white-space: pre-line;
   }
 </style>

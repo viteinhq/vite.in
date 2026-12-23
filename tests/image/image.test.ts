@@ -47,7 +47,7 @@ async function start(name: string): Promise<Instance> {
 }
 
 beforeAll(async () => {
-  // The app has no invitation yet. So the image is built from a copy with a few more pages.
+  // The image is built from a copy of the app with a few more pages.
   // Dockerfile, .dockerignore and everything else are the real ones.
   context = mkdtempSync(path.join(tmpdir(), 'vitein-image-'));
   for (const name of [
@@ -72,14 +72,20 @@ beforeAll(async () => {
     ['page.svelte', '+page.svelte'],
     ['slow.ts', 'slow/+server.ts'],
     ['broken.ts', 'broken/+server.ts'],
-    ['invitation.server.ts', '../e/[publicId]/+page.server.ts'],
-    ['invitation.svelte', '../e/[publicId]/+page.svelte']
+    ['invitation.server.ts', '../e/[public_id]/probe/+page.server.ts'],
+    ['invitation.svelte', '../e/[public_id]/probe/+page.svelte']
   ] as const) {
     cpSync(
       path.join(import.meta.dirname, 'probe', from),
       path.join(context, 'src/routes/probe', to)
     );
   }
+
+  // One of them receives files, as a page for pictures will.
+  cpSync(
+    path.join(import.meta.dirname, 'probe/body-limits.ts'),
+    path.join(context, 'src/lib/server/body-limits.ts')
+  );
 
   await docker(['network', 'create', id]);
   await Promise.all([
@@ -176,7 +182,7 @@ describe('one image on two domains', () => {
     expect(body).not.toContain('evil.example');
   });
 
-  test('a form may be larger than the 512 KB of the adapter, but not than 12 MB', async () => {
+  test('a page for files may receive more than the 512 KB of the adapter, but not than 12 MB', async () => {
     const { port, origin } = instance(0);
     const send = (size: number) =>
       submit(port, '/probe', { name: 'x'.repeat(size) }, { origin, accept: 'text/html' });
@@ -193,11 +199,11 @@ describe('the language of an invitation', () => {
   beforeAll(async () => {
     const values = Object.entries(EVENTS).map(
       ([id, locale]) =>
-        `('${id}', 'Party', 'plain', '${locale}', '2027-03-27T17:00:00Z', 'Europe/Zurich', 'Ada', now())`
+        `('${id}', 'Party', 'plain', '${locale}', '2027-03-27T17:00:00Z', 'Europe/Zurich', 'Ada', 'published', '2099-01-01T00:00:00Z')`
     );
     await docker([
       ...['exec', db, 'psql', '--host=127.0.0.1', '--username=postgres', '--dbname=a', '--command'],
-      `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after) values ${values.join()}`
+      `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, status, delete_after) values ${values.join()}`
     ]);
   });
 
@@ -229,7 +235,7 @@ describe('the language of an invitation', () => {
     test('an English browser shows a German event in German first', async () => {
       expect.hasAssertions();
       await visit('en-US', async (page) => {
-        await page.goto('/e/german');
+        await page.goto('/e/german/probe');
         await shows(page, german);
       });
     });
@@ -237,18 +243,18 @@ describe('the language of an invitation', () => {
     test('a guest switches one invitation, also for the next visit', async () => {
       expect.hasAssertions();
       await visit('en-US', async (page) => {
-        await page.goto('/e/german?a=b');
+        await page.goto('/e/german/probe?a=b');
         await choose(page, 'English');
         await shows(page, english);
-        expect(page.url()).toBe(`${instance(0).origin}/e/german?a=b`);
+        expect(page.url()).toBe(`${instance(0).origin}/e/german/probe?a=b`);
 
         const next = await page.context().newPage();
-        await next.goto('/e/german');
+        await next.goto('/e/german/probe');
         await shows(next, english);
         expect(await next.getByRole('heading').innerText()).toBe('Party');
         await next.goto('/probe');
         await choose(next, 'Deutsch');
-        await next.goto('/e/english');
+        await next.goto('/e/english/probe');
         await shows(next, english);
       });
     });
@@ -256,7 +262,7 @@ describe('the language of an invitation', () => {
     test('an event in a language without translation follows the browser', async () => {
       expect.hasAssertions();
       await visit('de-AT', async (page) => {
-        await page.goto('/e/french');
+        await page.goto('/e/french/probe');
         await shows(page, german);
       });
     });
@@ -266,18 +272,18 @@ describe('the language of an invitation', () => {
     test('a link to an event in another language changes all texts', async () => {
       expect.hasAssertions();
       await visit('de-DE', async (page) => {
-        await page.goto('/e/english', { waitUntil: 'networkidle' });
+        await page.goto('/e/english/probe', { waitUntil: 'networkidle' });
         await shows(page, english);
         // No page of the app contains such a link yet.
         await page.evaluate(() => {
           const link = document.createElement('a');
-          link.href = '/e/german';
+          link.href = '/e/german/probe';
           link.textContent = 'next';
           document.body.append(link);
           Object.assign(window, { samePage: true });
         });
         await page.getByRole('link').click();
-        await page.waitForURL('**/e/german');
+        await page.waitForURL('**/e/german/probe');
         await shows(page, german);
         await expect.poll(() => page.getByRole('form').getAttribute('aria-label')).toBe('Sprache');
         expect(await page.evaluate(() => 'samePage' in window)).toBe(true);
@@ -288,8 +294,14 @@ describe('the language of an invitation', () => {
 
 test('a database error reaches neither the visitor nor the log with its data', async () => {
   const { container, port } = instance(0);
-  const { status, body } = await request(port, { path: '/probe/broken' });
+  const { status, headers, body } = await request(port, {
+    path: '/probe/broken',
+    headers: { accept: 'text/html' }
+  });
   expect(status).toBe(500);
+  // The last resort of SvelteKit, which appears when no page can. It loads nothing.
+  expect(headers['content-type']).toMatch(/^text\/html/);
+  expect(headers['content-security-policy']).toBe("default-src 'none'; frame-ancestors 'none'");
   const log = await docker(['logs', container]);
   expect(log).toContain('Unexpected error in /probe/broken');
   expect(log).toContain('code 23514, table event, constraint event_max_companions_check');

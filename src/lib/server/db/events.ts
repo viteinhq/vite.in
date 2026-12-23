@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { isTimeZone } from '#lib/event-time.ts';
 import { event } from './schema.ts';
@@ -6,9 +6,21 @@ import { event } from './schema.ts';
 const DAY = 24 * 60 * 60 * 1000;
 const DRAFT_DAYS = 14;
 
-type Event = typeof event.$inferSelect;
+/** After this moment an event counts as deleted, even if its data is still there. */
+export const notExpired = gt(event.deleteAfter, sql`now()`);
+
+/** Guests can open these events. A draft looks like an event that does not exist. */
+export const visibleToGuests = and(ne(event.status, 'draft'), notExpired);
+
+/** True while guests can respond and change their response. */
+export const isOpen = sql<boolean>`${event.status} = 'published' and ${event.startsAt} > now()`;
+
+export type Event = typeof event.$inferSelect;
 type Managed = 'id' | 'publicId' | 'deleteAfter' | 'createdAt' | 'updatedAt';
 export type NewEvent = Omit<typeof event.$inferInsert, Managed>;
+
+/** Everything else can only be a wrong address. Postgres would reject some of it with an error. */
+export const isPublicId = (value: string) => /^[\w-]+$/.test(value);
 
 function deleteAfter(
   { status, startsAt, endsAt }: Pick<Event, 'status' | 'startsAt' | 'endsAt'>,
@@ -46,15 +58,34 @@ export async function createEvent(
   return created;
 }
 
-/** Returns undefined when the event does not exist. */
+/**
+ * Finds what everybody with the public ID may see, and until when. Undefined for drafts and expired
+ * events.
+ */
+export async function findInvitation(db: NodePgDatabase, publicId: string) {
+  if (!isPublicId(publicId)) return undefined;
+  const [found] = await db
+    .select({
+      title: event.title,
+      hostName: event.hostName,
+      open: isOpen,
+      deleteAfter: event.deleteAfter
+    })
+    .from(event)
+    .where(and(eq(event.publicId, publicId), visibleToGuests));
+  return found;
+}
+
+/** Returns undefined when guests cannot open the event, so that its language does not reveal it. */
 export async function findEventLocale(
   db: NodePgDatabase,
   publicId: string
 ): Promise<string | undefined> {
+  if (!isPublicId(publicId)) return undefined;
   const [found] = await db
     .select({ locale: event.locale })
     .from(event)
-    .where(eq(event.publicId, publicId));
+    .where(and(eq(event.publicId, publicId), visibleToGuests));
   return found?.locale;
 }
 

@@ -1,23 +1,17 @@
 <script lang="ts">
-  import { m } from '#lib/paraglide/messages.js';
+  import { RESPONSE_LABELS, RESPONSE_STATUS, type ResponseStatus } from '#lib/response.ts';
   import FieldError from './FieldError.svelte';
 
-  type Reply = 'yes' | 'maybe' | 'no';
   interface Props {
     legend: string;
     name: string;
-    value?: Reply;
+    value?: ResponseStatus;
     error?: string;
     disabled?: boolean;
     required?: boolean;
   }
   let { legend, name, value = $bindable(), error, disabled, required }: Props = $props();
   const id = $props.id();
-  const replies: { reply: Reply; label: () => string }[] = [
-    { reply: 'yes', label: m.reply_yes },
-    { reply: 'maybe', label: m.reply_maybe },
-    { reply: 'no', label: m.reply_no }
-  ];
 </script>
 
 <!--
@@ -34,10 +28,10 @@
 >
   <legend id="{id}-legend">{legend}</legend>
   <div class="options">
-    {#each replies as { reply, label } (reply)}
+    {#each RESPONSE_STATUS as status (status)}
       <label>
-        <input type="radio" {name} value={reply} {required} bind:group={value} />
-        <span class="face">{label()}</span>
+        <input type="radio" {name} value={status} {required} bind:group={value} />
+        <span class="face">{RESPONSE_LABELS[status]()}</span>
       </label>
     {/each}
   </div>

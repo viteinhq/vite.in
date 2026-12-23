@@ -19,7 +19,7 @@ beforeAll(async () => {
 afterAll(() => app.stop());
 
 const choose = (fields: Record<string, string>, origin = ORIGIN) =>
-  submit(port, '/locale', fields, { origin });
+  submit(port, '/locale', fields, { origin, accept: 'text/html' });
 const cookies = async (page: string) =>
   (await choose({ locale: 'de-CH', page })).headers['set-cookie'];
 
@@ -59,6 +59,23 @@ test.each<Record<string, string>>([
   expect(headers['set-cookie']).toBeUndefined();
 });
 
+test.each(['blob:', 'blob:x:'])(
+  'a page has to be an address of the web, not %s',
+  async (scheme) => {
+    const page = `${scheme}${ORIGIN}/`;
+    const { status, headers } = await choose({ locale: 'de-CH', page });
+    expect(status).toBe(400);
+    expect(headers['set-cookie']).toBeUndefined();
+    expect(headers.location).toBeUndefined();
+  }
+);
+
+test('the address of the form itself is no page', async () => {
+  const { status, headers } = await request(port, { path: '/locale' });
+  expect(status).toBe(404);
+  expect(headers['set-cookie']).toBeUndefined();
+});
+
 test('another website cannot change the language', async () => {
   const { status, headers } = await choose({ locale: 'de-CH', page: '/' }, 'https://evil.example');
   expect(status).toBe(403);
@@ -89,12 +106,14 @@ test('a manipulated cookie or header never reaches the page', async () => {
 // Comes last, because it breaks the database.
 test('after a database error the page still appears, and the log hides the invitation', async () => {
   await postgres.run(database, 'drop table event cascade');
-  const { status, body } = await request(port, {
-    path: '/e/secret-invitation',
-    headers: { 'accept-language': 'de' }
-  });
-  expect(status).toBe(404);
-  expect(body).toContain('<html lang="de-CH">');
+  for (const [path, expected] of [
+    ['/e/secret-invitation/nothing', 404],
+    ['/e/secret-invitation', 500]
+  ] as const) {
+    const { status, body } = await request(port, { path, headers: { 'accept-language': 'de' } });
+    expect(status).toBe(expected);
+    expect(body).toContain('<html lang="de-CH">');
+  }
   expect(app.output()).toContain('The language of an event is unknown (code 42P01)');
   expect(app.output()).not.toContain('secret-invitation');
 });
