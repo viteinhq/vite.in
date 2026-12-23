@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { parseCss, type AST } from 'svelte/compiler';
+import { parse, parseCss, type AST } from 'svelte/compiler';
 import { describe, expect, test } from 'vitest';
 import { THEMES } from './themes.ts';
 
@@ -145,4 +145,30 @@ test('dark mode does not change an invitation', () => {
 
 test('without motion, transitions take no time', () => {
   expect(block(':root', '(prefers-reduced-motion: reduce)').get('--duration')).toBe('0ms');
+});
+
+test('components take their measures from tokens.css', () => {
+  const files = globSync('*.svelte', { cwd: import.meta.dirname });
+  expect(files.length).toBeGreaterThan(10);
+  const fixed = files.flatMap((file) => {
+    const source = readFileSync(path.join(import.meta.dirname, file), 'utf8');
+    const { css: style } = parse(source, { modern: true });
+    const found: string[] = [];
+    const visit = (nodes: AST.CSS.Node[]) => {
+      for (const node of nodes) {
+        if ((node.type === 'Atrule' || node.type === 'Rule') && node.block) {
+          visit(node.block.children);
+        } else if (
+          node.type === 'Declaration' &&
+          (/\d(rem|em|px|cq\w+)\b/.test(node.value) ||
+            (node.property === 'line-height' && /^[\d.]+$/.test(node.value)))
+        ) {
+          found.push(`${file}: ${node.property}: ${node.value}`);
+        }
+      }
+    };
+    visit(style?.children ?? []);
+    return found;
+  });
+  expect(fixed).toEqual([]);
 });

@@ -22,8 +22,8 @@
 
   .mark {
     flex: none;
-    inline-size: 1.45em;
-    block-size: 1.45em;
+    inline-size: var(--mark);
+    block-size: var(--mark);
     background: var(--color-danger);
     color: var(--color-on-danger);
     text-align: center;

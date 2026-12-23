@@ -33,13 +33,13 @@
 
   button:hover {
     text-decoration: underline;
-    text-underline-offset: 0.3em;
+    text-underline-offset: var(--underline-offset-switch);
   }
 
   button[aria-pressed='true'] {
     font-weight: var(--weight-heading);
     text-decoration: underline;
     text-decoration-thickness: var(--border-strong);
-    text-underline-offset: 0.3em;
+    text-underline-offset: var(--underline-offset-switch);
   }
 </style>

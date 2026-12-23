@@ -33,7 +33,7 @@
 
   .text {
     display: grid;
-    flex: 1 1 10rem;
+    flex: 1 1 var(--column-row);
     min-inline-size: 0;
   }
 

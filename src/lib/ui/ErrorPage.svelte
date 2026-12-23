@@ -31,11 +31,11 @@
   .status {
     padding: var(--space-6) var(--gutter);
     font-family: var(--font-display);
-    font-size: clamp(var(--text-figure), 45cqi, 3 * var(--text-figure));
+    font-size: var(--text-status);
     font-stretch: var(--width-display);
     font-weight: var(--weight-display);
     letter-spacing: var(--tracking-display);
-    line-height: 0.8;
+    line-height: var(--leading-status);
   }
 
   .text {
@@ -51,7 +51,7 @@
     font-stretch: var(--width-display);
     font-weight: var(--weight-display);
     letter-spacing: var(--tracking-display);
-    line-height: 1;
+    line-height: var(--leading-none);
     hyphens: auto;
   }
 </style>

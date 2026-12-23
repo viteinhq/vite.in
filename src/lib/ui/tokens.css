@@ -14,11 +14,15 @@
   --text-xl: 1.625rem; /* 26 */
   --text-2xl: 2.75rem; /* 44 */
   --text-figure: 5.5rem; /* 88 */
+  --text-status: clamp(var(--text-figure), 45cqi, 3 * var(--text-figure)); /* 404 */
   --text-title: clamp(var(--text-2xl), 15cqi, var(--text-figure)); /* needs a size container */
   --text-title-long: clamp(var(--text-xl), 9cqi, var(--text-2xl));
   --leading-tight: 0.95;
   --leading-heading: 1.2;
   --leading-body: 1.45;
+  --leading-title-long: 1.05;
+  --leading-none: 1;
+  --leading-status: 0.8; /* digits only, nothing below the line */
   --weight-body: 500;
   --weight-strong: 700;
   --weight-heading: 800;
@@ -47,6 +51,27 @@
   --rule: 4px;
   --target: 2.75rem; /* 44, smallest touch target */
   --control: 3.25rem; /* 52, buttons and fields */
+  --counter: 3.25rem; /* between the buttons for less and more */
+  --counter-native: 4.5rem; /* with the arrows of the browser */
+  --underline-offset: 0.2em;
+  --underline-offset-switch: 0.3em;
+
+  /* Narrowest columns, before they move below each other */
+  --column-reply: 5.75rem;
+  --column-number: 8rem;
+  --column-fact: 9rem;
+  --column-field: 9.5rem;
+  --column-row: 10rem;
+
+  /* Marks, they grow with the text beside them */
+  --mark: 1.45em;
+  --spinner: 1em;
+  --arrow: 0.6em;
+  --tick-width: 0.3em;
+  --tick-height: 0.6em;
+  --tick-top: 0.45em;
+  --tick-end: 0.75em;
+
   --focus-width: 3px;
   --focus-offset: 3px;
 

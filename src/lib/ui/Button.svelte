@@ -93,8 +93,8 @@
 
   .spinner {
     flex: none;
-    inline-size: 1em;
-    block-size: 1em;
+    inline-size: var(--spinner);
+    block-size: var(--spinner);
     border: var(--focus-width) solid;
     border-block-start-color: transparent;
     border-radius: 50%;
