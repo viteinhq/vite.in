@@ -1,66 +1,182 @@
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import https from 'node:https';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
+import { createResponse } from '#lib/server/db/responses.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort } from '../app.ts';
 import { request } from '../http.ts';
 import { docker, waitFor } from './docker.ts';
 
+// An assertion that fails prints its values. So none of them contains a token.
+
+const root = path.resolve(import.meta.dirname, '../..');
 const id = `vitein-proxy-${randomBytes(4).toString('hex')}`;
+const [db, app, proxy] = [`${id}-db`, `${id}-app`, `${id}-caddy`];
+/** Caddy creates its own certificate for such a name and asks nobody for one. */
+const HOST = 'party.localhost';
+
 let folder: string;
-let port: number;
+let httpPort: number;
+let httpsPort: number;
+let pool: Pool;
+
+/** Sends a request through the proxy the way a browser does. */
+function visit(address: string, form?: Record<string, string>) {
+  return new Promise<{ status?: number; location?: string; body: string }>((resolve, reject) => {
+    const outgoing = https.request(
+      {
+        ...{ host: '127.0.0.1', port: httpsPort, servername: HOST, rejectUnauthorized: false },
+        ...{ path: address, method: form ? 'POST' : 'GET', agent: false },
+        headers: {
+          host: HOST,
+          ...(form && {
+            origin: `https://${HOST}`,
+            'content-type': 'application/x-www-form-urlencoded'
+          })
+        }
+      },
+      (answer) => {
+        let body = '';
+        answer.setEncoding('utf8');
+        answer.on('data', (chunk: string) => (body += chunk));
+        answer.on('end', () =>
+          resolve({ status: answer.statusCode, location: answer.headers.location, body })
+        );
+      }
+    );
+    outgoing.on('error', reject);
+    outgoing.end(form && new URLSearchParams(form).toString());
+  });
+}
 
 beforeAll(async () => {
-  port = await freePort();
   folder = mkdtempSync(path.join(tmpdir(), 'vitein-proxy-'));
-  const guide = readFileSync(path.resolve(import.meta.dirname, '../../docs/betrieb.md'), 'utf8');
+  const guide = readFileSync(path.join(root, 'docs/betrieb.md'), 'utf8');
   const example = /```caddyfile\n([\s\S]*?)```/.exec(guide)?.[1];
   if (!example?.includes('example.com {')) throw new Error('The example is missing');
-  // Only the address changes. A second site takes the place of the app and fails when asked to.
-  writeFileSync(
-    path.join(folder, 'Caddyfile'),
-    `${example.replace('example.com {', ':8080 {')}
-:3000 {
-  @broken query broken=yes
-  abort @broken
-  respond "app"
-}
-`
-  );
+  // Nothing but the address changes.
+  writeFileSync(path.join(folder, 'Caddyfile'), example.replace('example.com {', `${HOST} {`));
+
+  const ports = [await freePort(), await freePort(), await freePort()] as const;
+  [httpPort, httpsPort] = ports;
+  await Promise.all([
+    docker(['build', '--tag', id, root]),
+    // The app and the proxy share the network of this container, as if all ran on one computer.
+    docker([
+      ...['run', '--detach', '--name', db, '--env', 'POSTGRES_PASSWORD=test'],
+      ...['--publish', `127.0.0.1:${ports[0]}:80`, '--publish', `127.0.0.1:${ports[1]}:443`],
+      ...['--publish', `127.0.0.1:${ports[2]}:5432`, 'postgres:19-alpine']
+    ])
+  ]);
+  pool = new Pool({
+    connectionString: `postgres://postgres:test@127.0.0.1:${ports[2]}/postgres`
+  });
+  pool.on('error', () => {});
+  await waitFor('Postgres starts', async () => Boolean(await pool.query('select 1')));
   await docker([
-    ...['run', '--detach', '--name', id, '--publish', `127.0.0.1:${port}:8080`],
+    ...['run', '--detach', '--name', app, '--network', `container:${db}`],
+    ...['--env', `ORIGIN=https://${HOST}`],
+    ...['--env', 'DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres', id]
+  ]);
+  await docker([
+    ...['run', '--detach', '--name', proxy, '--network', `container:${db}`],
     ...['--volume', `${folder}:/etc/caddy:ro`, 'caddy:2-alpine']
   ]);
-  await waitFor('Caddy starts', async () => (await request(port)).body === 'app');
-}, 180_000);
+  await waitFor('the proxy reaches the app', async () => (await visit('/healthz')).status === 200);
+}, 600_000);
 
 afterAll(async () => {
-  await docker(['rm', '--force', '--volumes', id]).catch(() => {});
+  await pool?.end();
+  await docker(['rm', '--force', '--volumes', proxy, app, db]).catch(() => {});
+  await docker(['image', 'rm', '--force', id]).catch(() => {});
   rmSync(folder, { recursive: true, force: true });
 }, 60_000);
 
 test('the proxy of the guide keeps secret links out of its log', async () => {
-  const tokens = Array.from({ length: 4 }, newToken);
-  const [host = '', guest = '', data = '', broken = ''] = tokens;
-  for (const [address, status] of [
-    [`/h/${host}`, 200],
-    [`/r/${guest}/`, 200],
-    [`/h/${data}/__data.json?x=${data}`, 200],
-    // The app does not answer, which Caddy logs in another place.
-    [`/h/${broken}?broken=yes`, 502],
-    ['/e/visible', 200]
-  ] as const) {
-    expect((await request(port, { path: address })).status).toBe(status);
-  }
-  await waitFor('the log is complete', async () =>
-    (await docker(['logs', id])).includes('visible')
+  const [host, guest, unknown] = [newToken(), newToken(), newToken()];
+  const database = drizzle({ client: pool });
+  const event = await createEventWithHostLink(
+    database,
+    {
+      title: 'Party',
+      theme: 'plain',
+      locale: 'en',
+      startsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      timezone: 'Europe/Zurich',
+      hostName: 'Kim',
+      status: 'published'
+    },
+    host,
+    30
   );
-  const log = await docker(['logs', id]);
-  for (const token of tokens) expect(log.includes(token)).toBe(false);
-  // Proves that both kinds of entries exist.
-  const entries = log.split('\n').filter((line) => line.includes('"uri":"/h/-"'));
-  expect(entries.some((line) => line.includes('http.log.access'))).toBe(true);
-  expect(entries.some((line) => line.includes('http.log.error'))).toBe(true);
-});
+  const page = `/e/${event?.publicId}`;
+  await createResponse(database, event?.publicId ?? '', guest, {
+    guestName: 'Ada',
+    status: 'yes',
+    note: null
+  });
+  const links = [`/h/${host}`, `/r/${guest}`];
+
+  // The first visit may come without https. The proxy answers it on its own.
+  for (const link of links) {
+    const { status, headers } = await request(httpPort, { path: link, headers: { host: HOST } });
+    expect(status).toBe(308);
+    expect(headers.location === `https://${HOST}${link}`).toBe(true);
+  }
+  expect((await visit(`/h/${host}`)).location).toBe(`${page}/host`);
+  expect((await visit(`/r/${guest}`)).location).toBe(`${page}/reply`);
+
+  // The language switch on the page about an unknown link.
+  const { status, body } = await visit(`/h/${unknown}`);
+  expect(status).toBe(404);
+  const target = /name="page" value="([^"]*)"/.exec(body)?.[1] ?? '';
+  expect(target).toBe('/');
+  expect((await visit('/locale', { locale: 'de-CH', page: target })).location).toBe(
+    `https://${HOST}/`
+  );
+  // A form that names the address nevertheless leads back to it.
+  for (const link of links) {
+    const { location } = await visit('/locale', { locale: 'de-CH', page: link });
+    expect(location === `https://${HOST}${link}`).toBe(true);
+  }
+
+  const spellings = [
+    ...links,
+    ...[`/h/${host}/`, `/h/${host}/__data.json?a=b`, `/h/${host}?a=b`, `//h/${host}`],
+    ...[
+      `/%68/${host}`,
+      `/%72/${guest}`,
+      `/H/${host}`,
+      `/%48/${host}`,
+      `/h%2F${host}`,
+      `/h%2f${host}`
+    ]
+  ];
+  for (const address of spellings) await visit(address);
+  // The proxy logs in another place when the app does not answer.
+  await docker(['stop', '--timeout', '35', app]);
+  for (const address of spellings) expect((await visit(address)).status).toBe(502);
+  await visit('/e/visible');
+  await waitFor('the log is complete', async () =>
+    (await docker(['logs', proxy])).includes('visible')
+  );
+
+  const lines = (await docker(['logs', proxy])).split('\n');
+  const revealing = lines.filter((line) => [host, guest, unknown].some((it) => line.includes(it)));
+  expect(revealing.length).toBe(0);
+  // Proves that every kind of entry exists.
+  const has = (...parts: string[]) =>
+    lines.some((line) => parts.every((part) => line.includes(part)));
+  expect(has('http.log.access', '"uri":"/h/-"', '"status":303')).toBe(true);
+  expect(has('http.log.access', '"uri":"/r/-"', '"status":303')).toBe(true);
+  expect(has('http.log.error', '"uri":"/h/-"')).toBe(true);
+  expect(has('http.log.access', `"Location":["https://${HOST}/h/-"]`, '"status":303')).toBe(true);
+  expect(has('http.log.access', `"Location":["https://${HOST}/r/-"]`, '"status":308')).toBe(true);
+  expect(has('http.log.access', `"Location":["${page}/host"]`)).toBe(true);
+}, 120_000);

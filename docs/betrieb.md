@@ -48,14 +48,15 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 
 `ORIGIN` genügt, und zwar mit der Adresse, die Gäste im Browser sehen. Host-Angaben aus der Anfrage, auch weitergeleitete wie `X-Forwarded-Host`, ignoriert die App. Anfragen, deren Adresse nicht zu `ORIGIN` passt, beantwortet sie mit 400. Der Proxy muss darum den Pfad weiterreichen, nicht die vollständige Adresse.
 
-**Adressen mit geheimen Links gehören nicht ins Log.** Wer eine Adresse unter `/h/` oder `/r/` liest, kann das Event verwalten oder die Antwort ändern. Die App schreibt diese Adressen nie ins Log. Der Proxy davor darf es auch nicht tun, weder im Zugriffslog noch bei Fehlern. Ein vollständiges Beispiel für [Caddy](https://caddyserver.com), das sich auch um das Zertifikat für HTTPS kümmert:
+**Adressen mit geheimen Links gehören nicht ins Log.** Wer eine Adresse unter `/h/` oder `/r/` liest, kann das Event verwalten oder die Antwort ändern. Die App schreibt diese Adressen nie ins Log. Der Proxy davor darf es auch nicht tun, weder im Zugriffslog noch bei Fehlern. Das betrifft die aufgerufene Adresse und das Ziel einer Weiterleitung in der Kopfzeile `Location`, etwa von `http://` auf `https://`. Ein vollständiges Beispiel für [Caddy](https://caddyserver.com), das sich auch um das Zertifikat für HTTPS kümmert:
 
 ```caddyfile
 {
 	# Fehler, etwa wenn die App nicht antwortet.
 	log {
 		format filter {
-			request>uri regexp "^/([hr])/.*" "/$1/-"
+			request>uri regexp "(?i)/(h|r|%[46]8|%[57]2)(/|%2f).*" "/$1/-"
+			resp_headers>Location regexp "(?i)/(h|r|%[46]8|%[57]2)(/|%2f).*" "/$1/-"
 		}
 	}
 }
@@ -64,14 +65,15 @@ example.com {
 	# Zugriffslog. Ohne diesen Block schreibt Caddy keines.
 	log {
 		format filter {
-			request>uri regexp "^/([hr])/.*" "/$1/-"
+			request>uri regexp "(?i)/(h|r|%[46]8|%[57]2)(/|%2f).*" "/$1/-"
+			resp_headers>Location regexp "(?i)/(h|r|%[46]8|%[57]2)(/|%2f).*" "/$1/-"
 		}
 	}
 	reverse_proxy 127.0.0.1:3000
 }
 ```
 
-Statt des geheimen Teils steht damit nur `/h/-` oder `/r/-` im Log. Bei einem anderen Proxy dieselben Pfade ausnehmen und danach prüfen: `/h/test` aufrufen, einmal mit laufender und einmal mit gestoppter App, und in allen Logs nach `/h/test` suchen.
+Statt des geheimen Teils steht damit nur `/h/-` oder `/r/-` im Log. Die Regel erkennt auch ungewohnte Schreibweisen wie `/H/`, `//h/` und `/%68/`. Bei einem anderen Proxy dieselben Pfade ausnehmen und danach prüfen: `/h/test` aufrufen, über `http://` und `https://`, mit laufender und mit gestoppter App, und in allen Logs nach `/h/test` suchen.
 
 Kopfzeilen für den Schutz der Seiten, etwa `Referrer-Policy` und `Content-Security-Policy`, setzt die App selbst. Der Proxy darf sie nicht überschreiben. Mit `Referrer-Policy: no-referrer` würden Browser keine Formulare mehr absenden können.
 
@@ -93,4 +95,6 @@ Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden inn
 - **Migrationen** laufen bei jedem Start automatisch. Starten mehrere Container gleichzeitig, migriert einer, die anderen warten.
 - **Scheitert eine Migration,** startet die App nicht. Alle Migrationen eines Starts laufen in einer Transaktion, die Datenbank bleibt also auf dem alten Stand. Nur wenn die Verbindung genau beim Abschluss abbricht, kann die Migration schon vollständig übernommen sein. Der nächste Start erkennt das. Das Log nennt den Fehlercode, wenn vorhanden mit Tabelle und Regel, oder dass die Verbindung abbrach. Beendet die Gegenseite schon den Aufbau der Verbindung oder antwortet sie nicht, steht dort `no connection to the database`. Gibt es sonst keinen Code, steht dort `unknown error`. Mehr nennt es nicht, denn die vollständige Meldung kann Gästedaten enthalten.
 - Die App liest die Migrationen aus dem Ordner `drizzle/` und muss aus dem Ordner gestartet werden, der ihn enthält.
+- **Log von Postgres:** Verletzt eine Eingabe eine Regel der Datenbank, schreibt Postgres von sich aus die ganze Zeile ins eigene Log, also auch Name und Notiz eines Gastes. `compose.yaml` schaltet das mit `log_error_verbosity=terse` ab. Wer eine eigene Datenbank benutzt, setzt dieselbe Einstellung, etwa mit `ALTER SYSTEM SET log_error_verbosity = 'terse'` und danach `SELECT pg_reload_conf()`. Sie wirkt nur beim gewöhnlichen Textformat. Mit `csvlog` oder `jsonlog` in `log_destination` schreibt Postgres die Zeile trotzdem.
+- **Zeitlimits:** Eine Anfrage wartet höchstens 0,5 Sekunden auf eine Sperre und höchstens 2,5 Sekunden auf eine Abfrage. Danach erhält der Gast eine Fehlerseite, und das Log nennt den Code 55P03 oder 57014. Hält ein anderes Programm ein einzelnes Event gesperrt, bleiben die übrigen erreichbar. Für Migrationen gelten diese Grenzen nicht.
 - **Vor jedem Update** ein Backup der Datenbank anlegen.
