@@ -10,6 +10,9 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN pnpm build
 RUN mkdir /data
+# The font licenses ask that their text goes wherever the fonts go.
+RUN mkdir /licenses && cd node_modules/@fontsource-variable && \
+  for font in *; do cp "$font/LICENSE" "/licenses/$font.txt" || exit 1; done
 
 FROM base AS dependencies
 RUN pnpm install --frozen-lockfile --ignore-scripts --prod
@@ -25,6 +28,7 @@ COPY package.json ./
 COPY drizzle ./drizzle
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
+COPY --from=build /licenses ./licenses
 # The only place for files that must last, and the only one the app may write to.
 COPY --from=build --chown=65532:65532 /data /data
 USER 65532:65532

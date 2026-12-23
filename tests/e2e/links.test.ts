@@ -92,7 +92,11 @@ function watch(context: BrowserContext) {
       request.allHeaders().then(({ referer }) => {
         if (!referer) return;
         referers++;
-        if (new URL(referer).pathname !== '/') problems.push('a request names the page before it');
+        // Fonts name the style sheet that asks for them, which is the same for everybody.
+        const { pathname } = new URL(referer);
+        const names =
+          pathname !== '/' && !/^\/_app\/immutable\/assets\/[\w.-]+\.css$/.test(pathname);
+        if (names) problems.push('a request names the page before it');
       })
     );
   });

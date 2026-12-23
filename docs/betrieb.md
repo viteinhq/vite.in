@@ -23,6 +23,7 @@ Die App ist danach nur auf demselben Rechner erreichbar, unter `127.0.0.1:3000`.
 - `docker build --tag vitein .` baut das Image. Es läuft ohne Root-Rechte (Benutzer 65532) und enthält weder Shell noch Entwicklungswerkzeuge.
 - Dauerhafte Dateien liegen nur unter `/data`. Ein dort eingebundener Ordner des Rechners muss dem Benutzer 65532 gehören. Derzeit speichert die App noch keine Dateien.
 - Sonst schreibt der Container nirgends und läuft darum auch mit `--read-only`.
+- Die Schriften liefert die App selbst aus. Ihre Lizenztexte liegen unter `/app/licenses`.
 - Das Image prüft `/healthz` selbst, `docker ps` zeigt das Ergebnis.
 - Ohne Compose `--init` angeben, damit der Container auch während des Starts auf SIGTERM reagiert.
 

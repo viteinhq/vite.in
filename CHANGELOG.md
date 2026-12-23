@@ -37,3 +37,10 @@
 - Visits renew the cookies of a secret link at most once in 24 hours, except in the last two days before they end.
 - A form always belongs to the response it was opened for, also when several guests share one device.
 - A form that is not valid returns names and notes with at most twice their maximum length.
+- A design system: components, colours for light and dark mode, and three templates for invitations. The app delivers all fonts itself, an invitation loads only those of its template. The image contains the font licenses.
+- Forms keep everything that a guest enters before the scripts have arrived.
+- A select whose value is not among its options starts empty, with and without JavaScript.
+- The dialog starts on the button that cancels. Invitations are printed with their background colours.
+- `pnpm check:quick` reports colours outside of `src/lib/ui/tokens.css`, and the tests calculate the contrast of all colours.
+- During development, `/dev/ui` shows all components. It is not part of the image.
+- The license check accepts `OFL-1.1` for the four fonts of the app, and for nothing else.

@@ -20,7 +20,7 @@ Requires Node 24, pnpm and, for the full check, a running Docker. The full check
 pnpm install
 pnpm dev          # start the app locally, needs Postgres (see below)
 pnpm db:generate  # create a migration after a change to src/lib/server/db/schema.ts
-pnpm check:quick  # format, translations, lint, types, unit tests
+pnpm check:quick  # format, translations, colours, lint, types, unit tests
 pnpm check        # everything, including build, licenses, workflows, docs, database, browser and image tests
 ```
 
@@ -40,6 +40,8 @@ It creates the schema at the start. All settings are described in [docs/betrieb.
 Working with Claude Code also requires `jq` for the hooks in `.claude/hooks/` and the Svelte plugin: `/plugin marketplace add sveltejs/ai-tools`, then install the plugin `svelte`.
 
 `pnpm install` also sets up a Git hook that searches for secrets before every push. It copies `.githooks/pre-push` into the Git folder, so that a checked-out branch cannot run its own hooks. After a change to that file, or if `.git/hooks/pre-push` is missing, run `pnpm run prepare`.
+
+`/dev/ui` shows all components and templates of the design system, with `pnpm dev` and in a local build. It is not part of the Docker image. All colours and sizes are in `src/lib/ui/tokens.css`.
 
 All visible texts are in `messages/`, one file per language. `pnpm dev`, `pnpm build` and `pnpm check:quick` turn them into code.
 

@@ -337,6 +337,55 @@ describe('the container', () => {
     expect(JSON.parse(found)).toEqual(['/app/node_modules/pg']);
   });
 
+  /** The files of the build that contain a text. Compressed copies are left out. */
+  const filesWith = async (text: string) =>
+    JSON.parse(
+      await evaluate(
+        `JSON.stringify(fs.readdirSync('/app/build', { recursive: true })
+          .filter((file) => /\\.(js|css|json|html)$/.test(file))
+          .filter((file) => fs.readFileSync('/app/build/' + file, 'utf8').includes('${text}')))`
+      )
+    ) as string[];
+
+  test('has no sample page, neither as an address nor as a file', async () => {
+    const { port } = instance(0);
+    for (const address of ['/dev/ui', '/dev/ui/confirm', '/dev/ui/invitation?theme=plakat']) {
+      expect((await request(port, { path: address })).status, address).toBe(404);
+    }
+    // Proves that the search works: the values of the templates are part of the app.
+    expect(await filesWith('briefkarte')).not.toEqual([]);
+    for (const text of ['dev/ui', 'Musterseite', 'Sample page', 'Donaudampf', 'Amir Had']) {
+      expect(await filesWith(text), text).toEqual([]);
+    }
+  });
+
+  test('contains the license of every font', async () => {
+    const { fonts, licenses } = JSON.parse(
+      await evaluate(
+        `JSON.stringify({
+          fonts: fs.readdirSync('/app/build/client', { recursive: true })
+            .filter((file) => file.endsWith('.woff2')).map((file) => path.basename(file)),
+          licenses: fs.readdirSync('/app/licenses')
+            .map((file) => [file, fs.readFileSync('/app/licenses/' + file, 'utf8')])
+        })`
+      )
+    ) as { fonts: string[]; licenses: [string, string][] };
+    const names = licenses.map(([file]) => file.replace(/\.txt$/, ''));
+    expect(names.sort()).toEqual([
+      'archivo',
+      'bodoni-moda',
+      'bricolage-grotesque',
+      'instrument-sans'
+    ]);
+    for (const [file, text] of licenses) {
+      expect(text, file).toMatch(/^Copyright \d{4} The /);
+      expect(text, file).toContain('SIL OPEN FONT LICENSE Version 1.1');
+    }
+    expect(fonts.length).toBeGreaterThanOrEqual(names.length);
+    expect(fonts.filter((font) => !names.some((name) => font.startsWith(`${name}-`)))).toEqual([]);
+    for (const name of names) expect(fonts.some((font) => font.startsWith(name))).toBe(true);
+  });
+
   test('only ever connects to its database', async () => {
     const { container } = instance(0);
     const address = await inspect(db, `{{(index .NetworkSettings.Networks "${id}").IPAddress}}`);

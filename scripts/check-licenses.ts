@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { isAllowedLicense } from './licenses.ts';
+import { isAllowedDependency } from './licenses.ts';
 
 type LicenseReport = Record<string, { name: string; versions: string[] }[]>;
 
@@ -15,7 +15,12 @@ if (entries.length === 0) {
   process.exit(1);
 }
 
-const rejected = entries.filter(([license]) => !isAllowedLicense(license));
+const rejected = entries
+  .map(
+    ([license, packages]) =>
+      [license, packages.filter(({ name }) => !isAllowedDependency(name, license))] as const
+  )
+  .filter(([, packages]) => packages.length > 0);
 
 if (rejected.length > 0) {
   console.error('These dependencies have a license that is not cleared for AGPL-3.0:');
