@@ -19,6 +19,12 @@ export default defineConfig({
           'default-src': ['none'],
           'script-src': ['self'],
           'style-src': ['self'],
+          // Allows exactly one style: with it, SvelteKit hides the text that tells screen readers
+          // about a new page. The browser tests fail when an update of SvelteKit changes it.
+          'style-src-attr': [
+            'unsafe-hashes',
+            'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='
+          ],
           'img-src': ['self'],
           'font-src': ['self'],
           'connect-src': ['self'],

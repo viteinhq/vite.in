@@ -48,6 +48,35 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 
 `ORIGIN` genügt, und zwar mit der Adresse, die Gäste im Browser sehen. Host-Angaben aus der Anfrage, auch weitergeleitete wie `X-Forwarded-Host`, ignoriert die App. Anfragen, deren Adresse nicht zu `ORIGIN` passt, beantwortet sie mit 400. Der Proxy muss darum den Pfad weiterreichen, nicht die vollständige Adresse.
 
+**Adressen mit geheimen Links gehören nicht ins Log.** Wer eine Adresse unter `/h/` oder `/r/` liest, kann das Event verwalten oder die Antwort ändern. Die App schreibt diese Adressen nie ins Log. Der Proxy davor darf es auch nicht tun, weder im Zugriffslog noch bei Fehlern. Ein vollständiges Beispiel für [Caddy](https://caddyserver.com), das sich auch um das Zertifikat für HTTPS kümmert:
+
+```caddyfile
+{
+	# Fehler, etwa wenn die App nicht antwortet.
+	log {
+		format filter {
+			request>uri regexp "^/([hr])/.*" "/$1/-"
+		}
+	}
+}
+
+example.com {
+	# Zugriffslog. Ohne diesen Block schreibt Caddy keines.
+	log {
+		format filter {
+			request>uri regexp "^/([hr])/.*" "/$1/-"
+		}
+	}
+	reverse_proxy 127.0.0.1:3000
+}
+```
+
+Statt des geheimen Teils steht damit nur `/h/-` oder `/r/-` im Log. Bei einem anderen Proxy dieselben Pfade ausnehmen und danach prüfen: `/h/test` aufrufen, einmal mit laufender und einmal mit gestoppter App, und in allen Logs nach `/h/test` suchen.
+
+Kopfzeilen für den Schutz der Seiten, etwa `Referrer-Policy` und `Content-Security-Policy`, setzt die App selbst. Der Proxy darf sie nicht überschreiben. Mit `Referrer-Policy: no-referrer` würden Browser keine Formulare mehr absenden können.
+
+Ohne HTTPS ist jeder geheime Link im Netz lesbar. `http://` darum nur zum Testen verwenden.
+
 ## Überwachung
 
 `GET /healthz` antwortet mit 200, wenn die Datenbank erreichbar ist, sonst mit 503. Ist Postgres kurz weg, läuft die App weiter und verbindet sich von selbst neu.

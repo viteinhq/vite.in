@@ -552,6 +552,8 @@ describe('headers', () => {
         'default-src': ["'none'"],
         'script-src': ["'self'", 'NONCE'],
         'style-src': ["'self'"],
+        // The one style that SvelteKit needs, see vite.config.ts.
+        'style-src-attr': ["'unsafe-hashes'", expect.stringMatching(/^'sha256-[^']+'$/)],
         'img-src': ["'self'"],
         'font-src': ["'self'"],
         'connect-src': ["'self'"],

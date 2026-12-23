@@ -22,3 +22,8 @@
 - The Git hook stops the push when Git cannot read the commits, and works with coloured Git output. Run `pnpm run prepare` to update the hook.
 - The checks also report visible text in the properties of components and settings that are read in unusual ways.
 - The license check accepts `Apache-2.0 WITH LLVM-exception`. Other license exceptions are still rejected.
+- Secret links for hosts (`/h/…`) and guests (`/r/…`) give access without an account. The database only stores their hash. A link sets a cookie for its event and leads to an address without the secret part.
+- Guests respond to an invitation under `/e/…` and change their response. Hosts see all responses. Everything works without JavaScript. There is no page to create events yet.
+- Every page sends a Content-Security-Policy that only allows own content. Pages of an event also send `Referrer-Policy: origin`, `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
+- Pages that do not exist and errors are explained in German and English.
+- `docs/betrieb.md` contains an example configuration for a proxy that keeps secret links out of its log.
