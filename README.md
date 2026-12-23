@@ -37,6 +37,8 @@ ORIGIN=http://localhost:5173 DATABASE_URL=postgres://postgres@localhost:5432/pos
 
 It creates the schema at the start. All settings are described in [docs/betrieb.md](docs/betrieb.md).
 
+Working with Claude Code also requires `jq` for the hooks in `.claude/hooks/` and the Svelte plugin: `/plugin marketplace add sveltejs/ai-tools`, then install the plugin `svelte`.
+
 `pnpm install` also sets up a Git hook that searches for secrets before every push. It copies `.githooks/pre-push` into the Git folder, so that a checked-out branch cannot run its own hooks. After a change to that file, or if `.git/hooks/pre-push` is missing, run `pnpm run prepare`.
 
 All visible texts are in `messages/`, one file per language. `pnpm dev`, `pnpm build` and `pnpm check:quick` turn them into code.

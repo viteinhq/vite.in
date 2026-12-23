@@ -1,6 +1,6 @@
 # Arbeitsablauf
 
-GitHub ist die einzige Quelle. Was dort nicht steht, gilt nicht.
+GitHub ist die einzige Quelle für Code, Spezifikationen und Entscheide. Was dort nicht steht, gilt nicht. Nur der Arbeitsstand der Leitung und die Prüfberichte liegen lokal, siehe unten.
 
 ## Wer was macht
 Kim arbeitet mit einer einzigen Sitzung von Claude Code, der Leitung. Kim startet sie mit `/leitung`. Die Leitung plant, vergibt Aufträge an Subagenten, beurteilt die Ergebnisse und legt Kim Entscheide vor. Sie schreibt selbst keinen Produktcode.
