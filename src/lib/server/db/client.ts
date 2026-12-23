@@ -2,7 +2,17 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type QueryConfig } from 'pg';
 import { describeDatabaseError } from './migrate.ts';
 
+/** How long a request waits for a free connection or a new one. */
 const TIMEOUT = 3_000;
+
+/**
+ * Two requests for the same event only wait for each other for some milliseconds. If a lock stays
+ * longer, something else holds it. The request then fails and frees its connection for others.
+ */
+const LOCK_TIMEOUT = 500;
+
+/** Shorter than `TIMEOUT`, so that a slow query ends before those who wait give up. */
+const STATEMENT_TIMEOUT = 2_500;
 
 let pool: Pool | undefined;
 
@@ -10,7 +20,9 @@ let pool: Pool | undefined;
 export function openDatabase(databaseUrl: string): void {
   const opened = new Pool({
     connectionString: databaseUrl,
-    connectionTimeoutMillis: TIMEOUT
+    connectionTimeoutMillis: TIMEOUT,
+    lock_timeout: LOCK_TIMEOUT,
+    statement_timeout: STATEMENT_TIMEOUT
   });
   // Without this listener, a restart of Postgres would end the app. The pool reconnects by itself.
   opened.on('error', (error) => {
