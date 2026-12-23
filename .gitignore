@@ -13,3 +13,4 @@ CLAUDE.local.md
 .claude/lokal/
 test-results/
 playwright-report/
+.DS_Store
