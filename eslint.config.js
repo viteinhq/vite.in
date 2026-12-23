@@ -16,7 +16,7 @@ export default defineConfig(
   svelte.configs.prettier,
   {
     languageOptions: {
-      parserOptions: { projectService: true },
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
       globals: { ...globals.browser, ...globals.node }
     },
     rules: {

@@ -4,6 +4,8 @@ export const ALLOWED_LICENSES: ReadonlySet<string> = new Set([
   'AGPL-3.0-only',
   'AGPL-3.0-or-later',
   'Apache-2.0',
+  // The exception only grants additional permission. Other exceptions need their own decision.
+  'Apache-2.0 WITH LLVM-exception',
   'BlueOak-1.0.0',
   'BSD-2-Clause',
   'BSD-3-Clause',
