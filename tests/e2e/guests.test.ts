@@ -1,6 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
+import { Pool } from 'pg';
 import { expect, test, type Page } from '@playwright/test';
-import { createEvent } from './event.ts';
+import { createEvent, databaseUrl } from './event.ts';
 
 // The pages of 0.4 with the components of 0.5.
 
@@ -87,5 +88,66 @@ test('errors look the same for every reason, with their status', async ({ page }
   for (const address of ['/r/unknown', '/e/unknown', '/e/unknown/host', '/nothing']) {
     await page.goto(address);
     expect(await page.locator('main').innerText()).toBe(unknown);
+  }
+});
+
+test('host and guest see the lines of a note, and long words wrap', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const { invitation, hostLink } = await createEvent({ locale: 'de' });
+  const note = `Wir kommen zu zweit.\nMia bringt Kuchen.\n${'Donaudampfschifffahrt'.repeat(10)}`;
+  await page.goto(invitation);
+  await page.getByLabel('Dein Name').fill('Mia Muster');
+  await page.getByLabel('Ja', { exact: true }).check();
+  await page.getByLabel('Notiz').fill(note);
+  await page.getByRole('button', { name: 'Antwort senden' }).click();
+  for (const address of [`${invitation}/reply`, hostLink]) {
+    await page.goto(address);
+    const detail = page.getByRole('listitem').locator('.detail');
+    // Unlike the content, this is the text as it appears, with its lines.
+    expect(await detail.innerText()).toBe(note);
+    const { overflow, wide } = await detail.evaluate((element) => ({
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      wide: element.scrollWidth - element.clientWidth
+    }));
+    expect({ overflow, wide }).toEqual({ overflow: 0, wide: 0 });
+  }
+});
+
+test('the end of the responses is announced after a form, but not on a visit', async ({ page }) => {
+  const { invitation } = await createEvent({ locale: 'de' });
+  const fill = async () => {
+    await page.getByLabel('Dein Name').fill('Mia Muster');
+    await page.getByLabel('Ja', { exact: true }).check();
+  };
+  const setStart = async (days: number) => {
+    const pool = new Pool({ connectionString: databaseUrl() });
+    try {
+      await pool.query(
+        'update event set starts_at = now() + make_interval(days => $1) where public_id = $2',
+        [days, invitation.slice('/e/'.length)]
+      );
+    } finally {
+      await pool.end();
+    }
+  };
+  await page.goto(invitation);
+  await fill();
+  await page.getByRole('button', { name: 'Antwort senden' }).click();
+  await expect(page.getByRole('listitem')).toContainText('Mia Muster');
+
+  for (const address of [invitation, `${invitation}/reply`]) {
+    await setStart(7);
+    await page.goto(address);
+    await fill();
+    await setStart(-1);
+    await page.getByRole('button', { name: /Antwort (senden|ändern)/ }).click();
+    const notice = page.getByRole('status');
+    await expect(notice).toContainText('Antworten sind nicht mehr möglich.');
+    await expect(notice).toBeFocused();
+
+    await page.goto(address);
+    await expect(notice).toContainText('Antworten sind nicht mehr möglich.');
+    await expect(notice).not.toBeFocused();
+    await expect(notice).not.toHaveAttribute('tabindex');
   }
 });

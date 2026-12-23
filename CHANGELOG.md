@@ -27,7 +27,7 @@
 - Every page sends a Content-Security-Policy that only allows own content. Every answer except the home page, `/healthz` and the files of the app also sends `Referrer-Policy: origin`, `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
 - Pages that do not exist and errors are explained in German and English.
 - `docs/betrieb.md` contains an example configuration for a proxy that keeps secret links out of its log.
-- The name of a guest needs at least one visible character.
+- The name of a guest needs at least one visible character. The lines of a note stay as the guest has written them.
 - On pages about an unknown address or a secret link that is not valid, the language switch leads to the home page.
 - Each query waits at most 0.5 seconds for a lock and takes at most 2.5 seconds, so that all other events stay reachable. If the database does not answer at all, the app gives up each query after 2.75 seconds and opens a new connection. A request with several queries can wait several times.
 - `docs/betrieb.md` explains why the app needs a direct connection to Postgres, without PgBouncer.

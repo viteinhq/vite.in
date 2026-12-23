@@ -30,5 +30,6 @@
     <input type="hidden" name="id" value={data.id} />
   </ResponseForm>
 {:else}
-  <Notice>{m.response_closed()}</Notice>
+  <!-- Only after a form, the guest does not expect it. -->
+  <Notice focused={form !== null}>{m.response_closed()}</Notice>
 {/if}

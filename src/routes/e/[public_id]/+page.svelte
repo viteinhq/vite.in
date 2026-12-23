@@ -21,5 +21,6 @@
     <input type="hidden" name="token" value={form?.token ?? data.token} />
   </ResponseForm>
 {:else}
-  <Notice>{m.response_closed()}</Notice>
+  <!-- Only after a form, the guest does not expect it. -->
+  <Notice focused={form !== null}>{m.response_closed()}</Notice>
 {/if}
