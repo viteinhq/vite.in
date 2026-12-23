@@ -20,18 +20,22 @@ const id = `vitein-proxy-${randomBytes(4).toString('hex')}`;
 const [db, app, proxy] = [`${id}-db`, `${id}-app`, `${id}-caddy`];
 /** Caddy creates its own certificate for such a name and asks nobody for one. */
 const HOST = 'party.localhost';
+/** Where Caddy keeps the root certificate that it has signed the other one with. */
+const ROOT_CERTIFICATE = '/data/caddy/pki/authorities/local/root.crt';
 
 let folder: string;
 let httpPort: number;
 let httpsPort: number;
 let pool: Pool;
+/** The only certificate that the requests of this test trust. */
+let ca: string;
 
 /** Sends a request through the proxy the way a browser does. */
 function visit(address: string, form?: Record<string, string>, referer?: string) {
   return new Promise<{ status?: number; location?: string; body: string }>((resolve, reject) => {
     const outgoing = https.request(
       {
-        ...{ host: '127.0.0.1', port: httpsPort, servername: HOST, rejectUnauthorized: false },
+        ...{ host: '127.0.0.1', port: httpsPort, servername: HOST, ca },
         ...{ path: address, method: form ? 'POST' : 'GET', agent: false },
         headers: {
           host: HOST,
@@ -90,6 +94,10 @@ beforeAll(async () => {
     ...['run', '--detach', '--name', proxy, '--network', `container:${db}`],
     ...['--volume', `${folder}:/etc/caddy:ro`, 'caddy:2-alpine']
   ]);
+  await waitFor('the proxy has a root certificate', async () => {
+    ca = await docker(['exec', proxy, 'cat', ROOT_CERTIFICATE]);
+    return ca.endsWith('-----END CERTIFICATE-----');
+  });
   await waitFor('the proxy reaches the app', async () => (await visit('/healthz')).status === 200);
 }, 600_000);
 
