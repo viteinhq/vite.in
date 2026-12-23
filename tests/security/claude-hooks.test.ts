@@ -84,11 +84,32 @@ test('a committed migration cannot be written again after it was deleted', () =>
   }
 });
 
+test('the protection holds for many migrations and for unusual names', () => {
+  const names = ['0000_größe', '0000_a "quoted" name', '0000_a+b [c]'];
+  const many = Array.from({ length: 1500 }, (_, i) => `${1000 + i}_a_rather_long_name`);
+  for (const name of [...names, ...many]) {
+    mkdirSync(path.join(repo.dir, 'drizzle', name));
+    writeFileSync(path.join(repo.dir, 'drizzle', name, 'migration.sql'), '');
+  }
+  repo.commitAll();
+  blocked(repo.dir, migration);
+  for (const name of names) blocked(repo.dir, `drizzle/${name}/migration.sql`);
+});
+
+test('a path that leaves a missing folder again is refused', () => {
+  const { status, stderr } = run('protect-migrations.sh', repo.dir, `missing/../${migration}`);
+  expect(status).toBe(2);
+  expect(stderr).toContain("without '..'");
+});
+
 test('new migrations and other files can be edited in a worktree', () => {
   writeFileSync(path.join(worktree, 'drizzle/0000_first/new.sql'), '');
   for (const file of [
     'drizzle/0000_first/new.sql',
     'drizzle/0001_next/migration.sql',
+    // Resembles a committed name: a part of it, and a match for it as a regular expression.
+    'drizzle/0000_first/migration',
+    'drizzle/0000_first/migration.sq.',
     'src/a.ts'
   ]) {
     const { status } = run('protect-migrations.sh', worktree, path.join(worktree, file));

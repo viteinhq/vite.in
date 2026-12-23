@@ -26,8 +26,10 @@ root=$(checkout_of "$folder") || exit 0
 rel="$(git -C "$folder" rev-parse --show-prefix)$rest" || exit 2
 
 # macOS does not distinguish upper and lower case in file names, so neither does this check.
-committed=$(git -C "$root" ls-tree -r --name-only --full-tree HEAD) || exit 0
-if grep -i '^drizzle/' <<<"$committed" | grep -qixF -- "$rel"; then
+# With -z Git prints unusual names unchanged. grep reads to the end, because stopping early (-q)
+# would make Git fail and, through pipefail, hide the match.
+if git -C "$root" ls-tree -r -z --name-only --full-tree HEAD drizzle/ 2>/dev/null |
+  tr '\0' '\n' | grep -ixF -- "$rel" >/dev/null; then
   echo "$rel is already committed. Create a new migration instead." >&2
   exit 2
 fi
