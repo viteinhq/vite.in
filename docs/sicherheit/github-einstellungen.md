@@ -12,6 +12,8 @@ Unter **Settings > Advanced Security**:
 
 Unter **Settings > Actions > General > Workflow permissions**: **Read repository contents and packages permissions** wählen und das Erstellen und Freigeben von Pull Requests durch Actions ausgeschaltet lassen.
 
+Unter **Settings > Actions > General > Approval for running fork pull request workflows**: **Require approval for all external contributors** wählen. Workflows aus fremden Pull Requests laufen dann erst nach Freigabe durch Kim.
+
 ## 2. Schutz von `main`
 
 Zuerst den Pull Request zu 0.8 öffnen und warten, bis alle Prüfungen einmal gelaufen sind. Erst dann bietet GitHub ihre Namen zuverlässig zur Auswahl an.
