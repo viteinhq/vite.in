@@ -76,6 +76,7 @@ test('finds colours in TypeScript and in HTML', () => {
 test.each([
   ['<style>\n  body { color: red }\n</style>', 2, 'red'],
   ['<style media="print">a { color: #fff }</style>', 1, '#fff'],
+  ['<style>a { color: red }</STYLE\n>', 1, 'red'],
   ['<meta name="theme-color"\n  content="red" />', 2, 'red'],
   ["<meta content='#ffd60a' name='theme-color'>", 1, '#ffd60a']
 ])('finds the colour in the page frame %s', (source, line, color) => {

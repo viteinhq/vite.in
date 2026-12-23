@@ -161,11 +161,13 @@ const THEME_COLOR = /^theme-color$/i;
 
 /** Only `src/app.html`, which is not a complete document before SvelteKit fills it. */
 function inHtml(source: string): Hit[] {
-  const styles = [...source.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)].flatMap((match) => {
-    const [, tag = '', css = ''] = match;
-    const start = match.index + tag.length;
-    return inCss(parseCss(css), css).map(([offset, color]): Hit => [offset + start, color]);
-  });
+  const styles = [...source.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style\b[^>]*>/gi)].flatMap(
+    (match) => {
+      const [, tag = '', css = ''] = match;
+      const start = match.index + tag.length;
+      return inCss(parseCss(css), css).map(([offset, color]): Hit => [offset + start, color]);
+    }
+  );
   const themeColors = [...source.matchAll(/<meta\b[^>]*>/gi)]
     .filter(([tag]) => /\bname\s*=\s*["']?theme-color\b/i.test(tag))
     .flatMap((match) => {
