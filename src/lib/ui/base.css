@@ -1,0 +1,106 @@
+/* What applies to every page. All values come from tokens.css. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--color-bg);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+/* A surface brings its own colours and fonts, see tokens.css. */
+.app,
+[data-surface] {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  font-weight: var(--weight-body);
+  line-height: var(--leading-body);
+  /* Long names and titles wrap instead of being cut off. */
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+fieldset,
+dl,
+dd {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heading);
+  line-height: var(--leading-heading);
+}
+
+ul[role='list'] {
+  padding: 0;
+  list-style: none;
+}
+
+fieldset {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+a {
+  color: var(--color-action);
+  font-weight: var(--weight-strong);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  color: var(--color-action-hover);
+  text-decoration-thickness: var(--border-strong);
+}
+
+/* A link that stands alone instead of inside of a text, as large as every other control. */
+.standalone {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target);
+  min-inline-size: var(--target);
+}
+
+/* The parts of a date field take the focus themselves. */
+:is([type='date'], [type='time']):focus-within,
+:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

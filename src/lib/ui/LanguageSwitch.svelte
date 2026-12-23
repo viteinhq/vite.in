@@ -13,3 +13,33 @@
     </button>
   {/each}
 </form>
+
+<style>
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  button {
+    min-block-size: var(--target);
+    min-inline-size: var(--target);
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    background: transparent;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  button:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+
+  button[aria-pressed='true'] {
+    font-weight: var(--weight-heading);
+    text-decoration: underline;
+    text-decoration-thickness: var(--border-strong);
+    text-underline-offset: 0.3em;
+  }
+</style>

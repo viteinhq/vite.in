@@ -1,0 +1,76 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+
+  /** The most important number of a view on the yellow of the brand. Use it once per view. */
+  interface Props {
+    figure: string | number;
+    label: string;
+    detail?: string;
+    /** Less important numbers below the line. */
+    others?: { figure: string | number; label: string }[];
+    children?: Snippet;
+  }
+  let { figure, label, detail, others = [], children }: Props = $props();
+</script>
+
+<div class="key-figure" data-surface="brand">
+  <p class="main">
+    <strong>{figure}</strong>
+    <span>
+      <span class="line">{label}</span>
+      {#if detail}<span class="line">{detail}</span>{/if}
+    </span>
+  </p>
+  {#if others.length > 0}
+    <ul role="list">
+      {#each others as other (other.label)}
+        <li><b>{other.figure}</b> {other.label}</li>
+      {/each}
+    </ul>
+  {/if}
+  {@render children?.()}
+</div>
+
+<style>
+  .key-figure {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-5);
+  }
+
+  .main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .main > span {
+    flex: 1 1 9rem;
+    min-inline-size: 0;
+  }
+
+  .line {
+    display: block;
+  }
+
+  strong {
+    font-family: var(--font-display);
+    font-size: var(--text-figure);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+    line-height: var(--leading-tight);
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: var(--space-1) var(--space-3);
+    padding-block-start: var(--space-3);
+    border-block-start: var(--border) solid var(--color-line);
+  }
+
+  b {
+    font-weight: var(--weight-heading);
+  }
+</style>
