@@ -84,7 +84,7 @@
   </button>
 {/snippet}
 
-<div class="stepper">
+<div class="stepper" data-field>
   <div class="text">
     <label for={id}>{label}</label>
     {#if hint}<p class="hint" id="{id}-hint">{hint}</p>{/if}

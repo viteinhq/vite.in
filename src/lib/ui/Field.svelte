@@ -16,7 +16,7 @@
   let { id, label, hint, error, control }: Props = $props();
 </script>
 
-<div class="field">
+<div class="field" data-field>
   <label for={id}>{label}</label>
   {#if hint}<p class="hint" id="{id}-hint">{hint}</p>{/if}
   {@render control({

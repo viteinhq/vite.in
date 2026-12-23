@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { firstProblem } from '#lib/first-problem.ts';
+  import { firstProblem, showProblem } from '#lib/first-problem.ts';
   import { m } from '#lib/paraglide/messages.js';
   import {
     MAX_NAME,
@@ -48,7 +48,7 @@
 </script>
 
 <!-- A plain form on purpose: it works the same with and without JavaScript. -->
-<form method="POST" autocomplete={changes ? 'off' : undefined}>
+<form method="POST" autocomplete={changes ? 'off' : undefined} {@attach showProblem}>
   {@render children()}
   <TextField
     label={m.response_name()}

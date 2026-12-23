@@ -50,7 +50,7 @@
   });
 </script>
 
-<fieldset>
+<fieldset data-field>
   <legend>{legend}</legend>
   <div class="fields">
     <Field id="{id}-date" label={dateLabel}>

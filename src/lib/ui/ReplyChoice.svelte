@@ -20,6 +20,7 @@
   the plain group of a fieldset nor on a single radio button.
 -->
 <fieldset
+  data-field
   {disabled}
   role="radiogroup"
   aria-labelledby="{id}-legend"
@@ -84,8 +85,6 @@
     margin: 0;
     opacity: 0;
     cursor: pointer;
-    /* When the browser scrolls to the choice, the error below it is visible too. */
-    scroll-margin-block: calc(2 * var(--space-12));
   }
 
   .face {

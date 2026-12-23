@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { DEFAULT_TIME_ZONE, MAX_LOCATION, MAX_TITLE } from '#lib/event.ts';
   import { isTimeZone } from '#lib/event-time.ts';
-  import { firstProblem } from '#lib/first-problem.ts';
+  import { firstProblem, showProblem } from '#lib/first-problem.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { MAX_COMPANIONS, MAX_NAME } from '#lib/response.ts';
   import Button from '#lib/ui/Button.svelte';
@@ -65,7 +65,7 @@
 <Page>
   <h1>{m.new_title()}</h1>
   <!-- A plain form on purpose: it works the same with and without JavaScript. -->
-  <form method="POST">
+  <form method="POST" {@attach showProblem}>
     <input type="hidden" name="token" value={form?.token ?? data.token} />
     <TextField
       label={m.new_event_title()}
