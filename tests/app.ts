@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -6,8 +7,29 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const entry = path.join(root, 'build/index.js');
 
-const SETTINGS = ['ORIGIN', 'DATABASE_URL', 'PORT', 'RETENTION_DAYS', 'BODY_SIZE_LIMIT'] as const;
+const SETTINGS = [
+  'ORIGIN',
+  'DATABASE_URL',
+  'PORT',
+  'RETENTION_DAYS',
+  'BODY_SIZE_LIMIT',
+  'KEEP_ALIVE_TIMEOUT'
+] as const;
 type Settings = Partial<Record<(typeof SETTINGS)[number], string>>;
+
+/** Longer than any start or end takes, but shorter than the time limit of the tests. */
+const END_LIMIT_MS = 20_000;
+
+/** Waits until a process has ended. Kills it when that takes too long, so that it never stays. */
+export async function endOf(child: ChildProcess): Promise<number | null> {
+  const limit = setTimeout(() => child.kill('SIGKILL'), END_LIMIT_MS);
+  try {
+    if (child.exitCode === null && child.signalCode === null) await once(child, 'exit');
+    return child.exitCode;
+  } finally {
+    clearTimeout(limit);
+  }
+}
 
 /** Asks the system for a port that nothing uses. */
 export async function freePort(): Promise<number> {
@@ -18,16 +40,28 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
-/** Starts the production build, the same code the image will ship, with exactly these settings. */
-export function startApp(settings: Settings) {
+/**
+ * Starts the production build, the same code the image will ship, with exactly these settings.
+ * Node loads the module `probe` before the app.
+ */
+export function startApp(settings: Settings, probe?: URL) {
   if (!existsSync(entry)) throw new Error('Run `pnpm build` first.');
   const env: NodeJS.ProcessEnv = { ...process.env, HOST: '127.0.0.1' };
   for (const name of SETTINGS) delete env[name];
   Object.assign(env, settings);
 
-  const child = spawn(process.execPath, [entry], { cwd: root, env });
+  const child = spawn(process.execPath, [...(probe ? ['--import', probe.href] : []), entry], {
+    cwd: root,
+    env
+  });
   let output = '';
-  const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
+  const closed = once(child, 'close');
+  /** Resolves with the exit code, once all output has arrived. */
+  const ended = async () => {
+    const code = await endOf(child);
+    await closed;
+    return code;
+  };
   const listening = new Promise<void>((resolve, reject) => {
     const read = (chunk: Buffer) => {
       output += chunk.toString();
@@ -42,11 +76,12 @@ export function startApp(settings: Settings) {
 
   return {
     listening,
-    exited,
+    ended,
     output: () => output,
+    signal: (name: NodeJS.Signals) => child.kill(name),
     async stop() {
       child.kill();
-      await exited;
+      await ended();
     }
   };
 }

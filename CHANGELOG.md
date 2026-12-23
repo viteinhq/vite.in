@@ -9,14 +9,16 @@
 - New dependency versions are installed only after seven days.
 - `pnpm check` verifies that workflows follow the security rules and that the documentation matches the code.
 - The app needs Postgres and `DATABASE_URL`. It creates and updates the database schema at every start, and does not start if that fails.
-- The app needs `ORIGIN`, the public address of the instance. It checks all settings before it starts and explains what is wrong.
+- The app needs `ORIGIN`, the public address of the instance. Before it starts, it checks the settings in the table of `docs/betrieb.md` and explains what is wrong.
 - `GET /healthz` reports whether the database is reachable. The app survives a restart of Postgres.
 - A Docker image that runs on any domain, without root rights, and `compose.yaml` to start it together with Postgres.
 - The app speaks German and English. Every page has a language switch that works without JavaScript. Invitations appear in the language of the event first.
 - `pnpm check:quick` reports missing translations, visible text in the markup and the letter ß in German texts.
 - The app rejects requests whose address does not match `ORIGIN`.
 - Unexpected errors are logged with their kind, database code and place in the code, never with their message or data.
+- An unexpected error outside of a request is logged in the same way, then the app ends with exit code 1.
+- A database connection that is lost during the migration is reported as such.
 - Events only accept known IANA time zones.
-- The Git hook stops the push when Git cannot read the commits, and works with coloured Git output. Run `pnpm install` to update the hook.
+- The Git hook stops the push when Git cannot read the commits, and works with coloured Git output. Run `pnpm run prepare` to update the hook.
 - The checks also report visible text in the properties of components and settings that are read in unusual ways.
 - The license check accepts `Apache-2.0 WITH LLVM-exception`. Other license exceptions are still rejected.
