@@ -680,6 +680,45 @@ test.describe('in German', () => {
     await expect(button(page, 'Antwort senden')).toBeVisible();
   });
 
+  test('a host sees and hears the new state after closing and opening responses', async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const { invitation, hostLink } = await createParty();
+    const state = page.locator('#state');
+    const isShown = async (text: string) => {
+      await expect(page).toHaveURL(`${invitation}/host#state`);
+      await expect(state).toHaveText(text);
+      await expect(state).toBeFocused();
+      await expect(state).toBeInViewport({ ratio: 1 });
+    };
+    await page.goto(hostLink);
+    await expect(state).not.toBeFocused();
+    await button(page, 'Antworten schliessen').click();
+    await isShown('Antworten sind geschlossen. Gäste können nur noch absagen.');
+    await expect(button(page, 'Antworten wieder öffnen')).toBeInViewport({ ratio: 1 });
+
+    // Loading the page again only reads. It shows what is stored by then.
+    await query('update event set responses_closed_at = null where public_id = $1', [
+      idOf(invitation)
+    ]);
+    await page.reload();
+    await expect(state).toHaveText('Antworten sind offen.');
+    expect(
+      await query('select responses_closed_at from event where public_id = $1', [idOf(invitation)])
+    ).toEqual([{ responses_closed_at: null }]);
+
+    await button(page, 'Antworten schliessen').click();
+    await isShown('Antworten sind geschlossen. Gäste können nur noch absagen.');
+    await button(page, 'Antworten wieder öffnen').click();
+    await isShown('Antworten sind offen.');
+
+    // The address alone says nothing about the state.
+    await page.goto('about:blank');
+    await page.goto(`${invitation}/host#state`);
+    await isShown('Antworten sind offen.');
+  });
+
   test('a guest deletes the own response', async ({ page }) => {
     const { invitation } = await createParty();
     await page.goto(invitation);

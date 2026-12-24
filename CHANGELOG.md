@@ -69,9 +69,9 @@
 - Hosts choose whether "Maybe" is possible, until when guests should respond, and what no response means. The invitation says so in one sentence. These settings stand under "More settings". The number of companions stands in the main part of the form and explains what 0 means.
 - Hosts ask up to five questions on a page of their own: text, a choice, yes or no, and a prepared one about allergies and dietary wishes, which is always optional. Until the first response, questions can be changed freely. After that they can be added, moved and, after a warning, deleted.
 - Guests choose yes, maybe or no first. With "No", only name and note remain, and companions and answers that were stored before are deleted. Guests can add the names of their companions.
-- Responses stay possible after the deadline until the event starts. Hosts see them marked as late. Hosts can close the responses and open them again. Guests can still decline then.
+- Responses stay possible after the deadline until the event starts. Hosts see them marked as late. Hosts can close the responses and open them again. The page then starts at the line with the new state. Guests can still decline then.
 - Guests delete their own response at any time, after a page that asks first.
 - Two migrations add questions, answers and the new settings. Existing events allow "Maybe", have no deadline and take responses.
-- When the host has changed what is possible since a guest opened the form, the form always says why it came back. It names companions that are left out before anything is stored.
+- When the host has changed what is possible since a guest opened the form, the form always says why it came back. It names companions that are left out before anything is stored, and the answers that are left when the chosen one is no longer possible.
 - The page of an invitation is compressed, so that the first visit stays below 300 KB with questions and a long description, too. All other pages stay uncompressed, because they can contain secret links. `docs/betrieb.md` advises against compression in the proxy.
 - The page with all responses works without scripts and is smaller.

@@ -44,7 +44,10 @@
     {#if form?.ended && !data.open}
       <Notice focused>{m.host_ended()}</Notice>
     {:else}
-      <p>{data.open ? (data.paused ? m.host_closed() : m.host_open()) : m.host_ended()}</p>
+      <!-- After closing or opening, the address leads here. `tabindex` lets the line take the focus. -->
+      <p id="state" tabindex="-1">
+        {data.open ? (data.paused ? m.host_closed() : m.host_open()) : m.host_ended()}
+      </p>
     {/if}
     <p>
       {#if data.deadline}
@@ -91,6 +94,11 @@
   .state {
     display: grid;
     gap: var(--space-2);
+  }
+
+  /* Leaves room for the heading above. */
+  #state {
+    scroll-margin-block-start: calc(2 * var(--space-12));
   }
 
   form {

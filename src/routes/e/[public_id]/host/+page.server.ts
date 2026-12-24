@@ -50,7 +50,8 @@ async function pause(event: RequestEvent, paused: boolean) {
   if (!result) error(404);
   // The page explains it, because `open` is false now.
   if (result === 'ended') return fail(409, { ended: true });
-  redirect(303, `/e/${publicId}/host`);
+  // The browser moves to the line with the state and focuses it. The line follows from the database.
+  redirect(303, `/e/${publicId}/host#state`);
 }
 
 export const actions: Actions = {
