@@ -112,3 +112,23 @@ a:hover {
     print-color-adjust: exact;
   }
 }
+
+/*
+ * The first field that needs a correction, with its label and its message. The page starts there.
+ * On its own, the focus would only show the field.
+ */
+[data-field]:has([autofocus]) {
+  scroll-initial-target: nearest;
+  scroll-snap-align: center;
+}
+
+/*
+ * In browsers without this property, `showProblem` does the same if nobody has used the page yet.
+ * Without scripts, only this margin is left, and Safari does not use it: there, the browser decides
+ * alone how far it scrolls.
+ */
+@supports not (scroll-initial-target: nearest) {
+  [data-field] [autofocus] {
+    scroll-margin-block: calc(2 * var(--space-12));
+  }
+}

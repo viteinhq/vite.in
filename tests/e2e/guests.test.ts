@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { Pool } from 'pg';
 import { expect, test, type Page } from '@playwright/test';
-import { createEvent, databaseUrl } from './event.ts';
+import { createEvent, databaseUrl, responses } from './event.ts';
 
 // The pages of 0.4 with the components of 0.5.
 
@@ -28,7 +28,7 @@ async function forEachPage(page: Page, check: (name: string) => Promise<void>) {
   await expect(page.getByLabel('Dein Name')).toHaveAttribute('aria-invalid', 'true');
   await check('rejected');
   await send('Mia Muster', 'Ich bringe Kuchen. '.repeat(20));
-  await expect(page.getByRole('listitem')).toContainText('Mia Muster');
+  await expect(responses(page)).toContainText('Mia Muster');
   await check('reply');
   await page.goto(invitation);
   await page.locator('input[name=token]').evaluate((field, value) => {
@@ -102,7 +102,7 @@ test('host and guest see the lines of a note, and long words wrap', async ({ pag
   await page.getByRole('button', { name: 'Antwort senden' }).click();
   for (const address of [`${invitation}/reply`, hostLink]) {
     await page.goto(address);
-    const detail = page.getByRole('listitem').locator('.detail');
+    const detail = responses(page).locator('.detail');
     // Unlike the content, this is the text as it appears, with its lines.
     expect(await detail.innerText()).toBe(note);
     const { overflow, wide } = await detail.evaluate((element) => ({
@@ -133,7 +133,7 @@ test('the end of the responses is announced after a form, but not on a visit', a
   await page.goto(invitation);
   await fill();
   await page.getByRole('button', { name: 'Antwort senden' }).click();
-  await expect(page.getByRole('listitem')).toContainText('Mia Muster');
+  await expect(responses(page)).toContainText('Mia Muster');
 
   for (const address of [invitation, `${invitation}/reply`]) {
     await setStart(7);

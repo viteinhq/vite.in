@@ -13,6 +13,48 @@
       }
     }
   ],
+  "adult_count": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "{number} adult",
+        "plural=other": "{number} adults"
+      }
+    }
+  ],
+  "child_count": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "{number} child",
+        "plural=other": "{number} children"
+      }
+    }
+  ],
+  "response_count": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "{number} response",
+        "plural=other": "{number} responses"
+      }
+    }
+  ],
   "language_label": "Language",
   "invitation_from": "{host} invites you",
   "response_name": "Your name",
@@ -37,6 +79,66 @@
   "error_title": "Something went wrong",
   "error_text": "Please try again later.",
   "too_large_text": "That was too much text. Go back and shorten it.",
+  "home_create": "Create an invitation",
+  "new_title": "Create an invitation",
+  "new_event_title": "Title",
+  "new_event_title_problem": "Enter a title, 120 characters at most.",
+  "new_host_name": "Your name",
+  "new_host_name_hint": "Your guests see who invites them.",
+  "new_host_name_problem": "Enter your name, 80 characters at most.",
+  "new_start": "Start",
+  "new_end": "End (optional)",
+  "new_date": "Date",
+  "new_time": "Time",
+  "new_start_missing": "Enter the date and the time of the start.",
+  "new_time_skipped": "This time does not exist on that day, because the clocks change. Choose another one.",
+  "new_start_past": "The start must be in the future.",
+  "new_start_late": "The start can be two years ahead at most.",
+  "new_end_incomplete": "Enter the date and the time of the end, or leave both empty.",
+  "new_end_early": "The end cannot be before the start.",
+  "new_end_late": "The end can be 30 days after the start at most.",
+  "new_time_zone": "Time zone",
+  "new_time_zone_problem": "Choose a time zone from the list.",
+  "new_location": "Place (optional)",
+  "new_location_problem": "The place can have 80 characters at most.",
+  "new_companions": "Companions per response",
+  "new_companions_hint": "How many people each guest can bring, 10 at most.",
+  "new_companions_problem": "Enter a number from 0 to 10.",
+  "new_publish": "Publish",
+  "event_when": "When",
+  "event_where": "Where",
+  "event_start": "{date}, {time}",
+  "event_same_day": "{date}, {start} to {end}",
+  "event_several_days": "{startDate}, {start} to {endDate}, {end}",
+  "event_time_zone": "Local time {timeZone}",
+  "event_deletion": "All details of this event are kept until {date}. After that, they are deleted automatically.",
+  "response_deletion": "Your details are kept until {date}. After that, they are deleted automatically.",
+  "response_age": "You are",
+  "response_adult": "an adult",
+  "response_child": "a child",
+  "response_age_problem": "Choose an option.",
+  "response_companions": "Who is coming with you?",
+  "response_companions_hint": "Do not count yourself. {max} in total at most.",
+  "response_companion_adults": "Adults",
+  "response_companion_children": "Children",
+  "response_companions_problem": "Enter whole numbers, {max} in total at most.",
+  "response_full": "This event takes no more responses, because it has reached the maximum. If you have already responded, you can change your response with your response link.",
+  "response_link": "Your response link",
+  "response_link_text": "Use this link to change your response, also on another device. Keep it and do not share it: whoever has it can see and change your response.",
+  "response_another": "Respond for somebody else",
+  "host_invitation_link": "Invitation link",
+  "host_invitation_link_text": "Send this link to your guests.",
+  "host_link": "Your host link",
+  "host_link_text": "Use this link to manage your event. Keep it and do not share it. If it gets lost, it cannot be restored.",
+  "host_coming": "are coming",
+  "host_maybe": "maybe ({people})",
+  "host_declined": "declined",
+  "host_delete": "Delete event",
+  "delete_title": "Delete the event?",
+  "delete_text": "The invitation and all responses are deleted at once and for good. Your guests are not notified.",
+  "delete_cancel": "Cancel",
+  "deleted_title": "Event deleted",
+  "deleted_text": "The invitation and all responses are deleted. The links no longer work.",
   "ui_busy": "One moment",
   "ui_less": "Fewer: {label}",
   "ui_more": "More: {label}",

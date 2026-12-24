@@ -6,6 +6,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { freePort } from '../app.ts';
 import { request, submit } from '../http.ts';
+import { LOCALES, travel } from '../journey.ts';
 import { docker, waitFor } from './docker.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -18,6 +19,8 @@ interface Instance {
   port: number;
   origin: string;
 }
+/** Both containers have their own settings, but the same image. */
+const RETENTION_DAYS = { a: 30, b: 45 };
 const instances: Instance[] = [];
 let context: string;
 let browser: Browser;
@@ -28,7 +31,7 @@ const health = async (port: number) => {
   return { status, body };
 };
 
-async function start(name: string): Promise<Instance> {
+async function start(name: string, retentionDays: number): Promise<Instance> {
   const port = await freePort();
   const container = `${id}-${name}`;
   const origin = `http://${name}.localhost:${port}`;
@@ -39,7 +42,7 @@ async function start(name: string): Promise<Instance> {
     ...['--publish', `127.0.0.1:${port}:3000`],
     ...['--volume', `${path.join(import.meta.dirname, 'trace-connections.mts')}:/trace.mts:ro`],
     ...['--env', 'NODE_OPTIONS=--import=/trace.mts'],
-    ...['--env', `ORIGIN=${origin}`],
+    ...['--env', `ORIGIN=${origin}`, '--env', `RETENTION_DAYS=${retentionDays}`],
     ...['--env', `DATABASE_URL=postgres://postgres:test@db:5432/${name}`],
     id
   ]);
@@ -103,7 +106,9 @@ beforeAll(async () => {
       browser = await chromium.launch();
     })()
   ]);
-  instances.push(...(await Promise.all([start('a'), start('b')])));
+  instances.push(
+    ...(await Promise.all([start('a', RETENTION_DAYS.a), start('b', RETENTION_DAYS.b)]))
+  );
   await Promise.all(
     instances.map(({ container, port }) =>
       waitFor(`${container} starts`, async () => (await health(port)).status === 200)
@@ -157,6 +162,33 @@ describe('one image on two domains', () => {
         expect([...contacted]).toEqual([origin]);
       } finally {
         await page.close();
+      }
+    }
+  );
+
+  test.each(LOCALES)(
+    'the way from the invitation to the deletion works on both without JavaScript, in %s',
+    async (locale) => {
+      const titles = { a: `Gartenfest ${locale}`, b: `Waldfest ${locale}` };
+      const [a, b] = await Promise.all(
+        (['a', 'b'] as const).map((name, index) =>
+          travel(browser, {
+            ...{ origin: instance(index).origin, locale },
+            ...{ retentionDays: RETENTION_DAYS[name], title: titles[name] }
+          })
+        )
+      );
+      expect(a).toHaveLength(5);
+      expect(b).toHaveLength(5);
+      // Neither the database nor the log keeps anything of it.
+      for (const [index, name] of (['a', 'b'] as const).entries()) {
+        const content = await docker([
+          ...['exec', db, 'pg_dump', '--host=127.0.0.1', '--username=postgres', '--data-only'],
+          name
+        ]);
+        const log = await docker(['logs', instance(index).container]);
+        expect(content).toContain('delete-expired-events');
+        expect(content + log).not.toMatch(/fest (de|en)|Lena Muster|(Mia|Noah) Beispiel/);
       }
     }
   );

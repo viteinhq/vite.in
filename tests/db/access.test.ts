@@ -20,14 +20,15 @@ import {
 } from '#lib/server/db/responses.ts';
 import { event, hostLink, response } from '#lib/server/db/schema.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
+import { newResponseInput } from '../response.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.
 
 const DAY = 24 * 60 * 60 * 1000;
 const inDays = (days: number) => new Date(Date.now() + days * DAY);
-const ada = { guestName: 'Ada', status: 'yes', note: 'I bring cake' } as const;
-const bob = { guestName: 'Bob', status: 'no', note: null } as const;
+const ada = newResponseInput({ note: 'I bring cake' });
+const bob = newResponseInput({ guestName: 'Bob', status: 'no' });
 
 describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
   const postgres = usePostgres(version);
@@ -206,7 +207,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
         expect(await createResponse(db, publicId, token, other)).toBe('different');
       }
       expect(await createResponse(db, publicId, token, ada)).toMatchObject(ada);
-      expect(await findOwnResponse(db, publicId, token)).toMatchObject(ada);
+      expect((await findOwnResponse(db, publicId, token))?.response).toMatchObject(ada);
     });
 
     test('with one token and two contents at once is stored once', async () => {
@@ -232,7 +233,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       await change(id, { startsAt: inDays(-1) });
       expect(await createResponse(db, publicId, token, bob)).toBe('closed');
       expect(await createResponse(db, publicId, token, ada)).toMatchObject(ada);
-      expect(await responsesTo(id)).toMatchObject([ada]);
+      expect(await listResponses(db, id)).toEqual([ada]);
     });
 
     test('with a token from another event is not stored', async () => {
@@ -301,7 +302,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       // The token decides. The ID of another response gives no access to it.
       expect(await changeResponse(db, publicId, first.token, second.id, bob)).toBeUndefined();
       expect(await changeResponse(db, publicId, newToken(), second.id, bob)).toBeUndefined();
-      expect(await findOwnResponse(db, publicId, second.token)).toMatchObject(ada);
+      expect((await findOwnResponse(db, publicId, second.token))?.response).toMatchObject(ada);
       expect(await listResponses(db, id)).toEqual(expect.arrayContaining([ada, bob]));
     });
 
@@ -310,7 +311,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       const { id, token } = await respond(a.publicId);
       expect(await findOwnResponse(db, b.publicId, token)).toBeUndefined();
       expect(await changeResponse(db, b.publicId, token, id, bob)).toBeUndefined();
-      expect(await findOwnResponse(db, a.publicId, token)).toMatchObject(ada);
+      expect((await findOwnResponse(db, a.publicId, token))?.response).toMatchObject(ada);
     });
 
     test('is not possible after the start, but the response stays readable', async () => {
@@ -318,7 +319,10 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       const own = await respond(publicId);
       await change(id, { startsAt: inDays(-1) });
       expect(await changeResponse(db, publicId, own.token, own.id, bob)).toBe('closed');
-      expect(await findOwnResponse(db, publicId, own.token)).toMatchObject({ ...ada, open: false });
+      expect(await findOwnResponse(db, publicId, own.token)).toMatchObject({
+        response: ada,
+        event: { open: false }
+      });
       // Sent twice, and the event started in between.
       expect(await createResponse(db, publicId, own.token, ada)).toMatchObject({ id: own.id });
     });

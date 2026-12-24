@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createEvent } from './event.ts';
+import { createEvent, responses } from './event.ts';
 
 // The scripts arrive only when a test allows it. So it is certain what happens before and after.
 
@@ -35,7 +35,7 @@ const shows = async (page: Page, name: string, status: string, note: string) => 
   await expect(page.getByLabel('Note')).toHaveValue(note);
 };
 const stored = async (page: Page, name: string, status: string, note: string) => {
-  await expect(page.getByRole('listitem')).toHaveText(`${name} ${note} ${status}`);
+  await expect(responses(page)).toHaveText(`${name} ${note} ${status}`);
 };
 
 test('an invitation keeps what the guest enters before the scripts arrive', async ({ page }) => {

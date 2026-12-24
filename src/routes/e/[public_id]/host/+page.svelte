@@ -1,10 +1,16 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
+  import { page } from '$app/state';
   import { m } from '#lib/paraglide/messages.js';
-  import { RESPONSE_LABELS } from '#lib/response.ts';
-  import ListRow from '#lib/ui/ListRow.svelte';
+  import { peopleText } from '#lib/response.ts';
+  import KeyFigure from '#lib/ui/KeyFigure.svelte';
+  import Facts from '../Facts.svelte';
+  import LinkToKeep from '../LinkToKeep.svelte';
+  import ResponseRow from '../ResponseRow.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
+  const { yes, maybe, no } = $derived(data.totals);
 </script>
 
 <svelte:head>
@@ -12,14 +18,37 @@
   <title>{m.host_title()}</title>
 </svelte:head>
 
-<h1>{data.title}</h1>
+<h1>{data.facts.title}</h1>
+<Facts facts={data.facts} />
+<LinkToKeep
+  title={m.host_invitation_link()}
+  text={m.host_invitation_link_text()}
+  address={data.invitation}
+/>
+<LinkToKeep title={m.host_link()} text={m.host_link_text()} address={data.link} />
 <h2>{m.host_responses()}</h2>
 {#if data.responses.length > 0}
+  <KeyFigure
+    figure={yes.adults + yes.children}
+    label={m.host_coming()}
+    detail={peopleText(yes)}
+    others={[
+      { figure: maybe.adults + maybe.children, label: m.host_maybe({ people: peopleText(maybe) }) },
+      { figure: no, label: m.host_declined() }
+    ]}
+  />
   <ul role="list">
-    {#each data.responses as { guestName, status, note }, index (index)}
-      <ListRow title={guestName} detail={note ?? undefined} status={RESPONSE_LABELS[status]()} />
+    {#each data.responses as response, index (index)}
+      <ResponseRow {response} />
     {/each}
   </ul>
 {:else}
   <p>{m.host_no_responses()}</p>
 {/if}
+<p>{m.event_deletion({ date: data.facts.keptUntil })}</p>
+<a
+  class="standalone"
+  href={resolve('/e/[public_id]/host/delete', { public_id: page.params.public_id ?? '' })}
+>
+  {m.host_delete()}
+</a>

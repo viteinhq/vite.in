@@ -65,7 +65,7 @@ describe.each(POSTGRES_VERSIONS)(
 
       await postgres.run(
         url,
-        "insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after) values ('id', 'Party', 'plain', 'de', now(), 'Europe/Zurich', 'Kim', now())"
+        "insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after) values ('id', 'Party', 'plain', 'de', now(), 'Europe/Zurich', 'Kim', now() + interval '1 day')"
       );
       const before = await state(url);
       expect(before.migrations).toHaveLength(1);

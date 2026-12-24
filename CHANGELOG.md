@@ -23,7 +23,7 @@
 - The checks also report visible text in the properties of components and settings that are read in unusual ways.
 - The license check accepts `Apache-2.0 WITH LLVM-exception`. Other license exceptions are still rejected.
 - Secret links for hosts (`/h/…`) and guests (`/r/…`) give access without an account. The database only stores their hash. A link sets a cookie for its event and leads to an address without the secret part.
-- Guests respond to an invitation under `/e/…` and change their response. Hosts see all responses. Everything works without JavaScript. There is no page to create events yet.
+- Guests respond to an invitation under `/e/…` and change their response. Hosts see all responses. Everything works without JavaScript.
 - Every page sends a Content-Security-Policy that only allows own content. Every answer except the home page, `/healthz` and the files of the app also sends `Referrer-Policy: origin`, `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
 - Pages that do not exist and errors are explained in German and English.
 - `docs/betrieb.md` contains an example configuration for a proxy that keeps secret links out of its log.
@@ -46,3 +46,13 @@
 - `pnpm check:quick` reports colours outside of `src/lib/ui/tokens.css`, and the tests calculate the contrast of all colours.
 - During development, `/dev/ui` shows all components. It is not part of the image.
 - The license check accepts `OFL-1.1` for the four fonts of the app, and for nothing else.
+- Anybody can create an invitation under `/new`, without an account. The host sees the invitation link and the host link afterwards and at every later visit. The time zone starts as Zurich. With JavaScript it becomes the one of the browser, unless the host has already used the field or the browser has filled in the form again.
+- Guests say whether they are an adult or a child and how many adults and children come with them, up to the number of the host. They see their own link to change the response, and can respond for somebody else.
+- Hosts see how many adults and children come. "Maybe" is counted separately.
+- An event takes at most 500 responses. When it is full, stored responses can still be changed.
+- Hosts can delete an event at once, after a page that asks first.
+- Events are deleted automatically when their time has passed, at every start of the app and every day at 03:17 UTC. If the clocks of the app and Postgres differ by more than five minutes, nothing is deleted and the log contains an error. An event that cannot be deleted does not keep others.
+- The app plans its daily work with pg-boss, in the database schema `pgboss`. The database user needs the right to create schemas. `docs/betrieb.md` explains deletion, backups and rights.
+- Fields for date and time keep a date that is half corrected when the scripts of a page arrive late.
+- The app also ends in time after SIGTERM when the database does not answer any more.
+- When the server rejects a form, the first field that needs a correction has the focus, with and without JavaScript. The page starts where this field and its message are visible. Some browsers, such as Safari, may need a little scrolling for that, above all without JavaScript. Numbers that are not valid come back as they were entered.

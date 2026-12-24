@@ -12,6 +12,7 @@ import { hashToken, newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { usePostgres } from '../db/postgres.ts';
 import { request, submit } from '../http.ts';
+import { newResponseInput } from '../response.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.
 
@@ -96,7 +97,7 @@ const newEvent = async (values: Partial<NewEvent> = {}) => {
 };
 const newResponse = async (publicId: string, guestName = 'Ada', note: string | null = null) => {
   const token = newToken();
-  const created = await createResponse(db, publicId, token, { guestName, status: 'yes', note });
+  const created = await createResponse(db, publicId, token, newResponseInput({ guestName, note }));
   if (typeof created !== 'object') throw new Error('The response was not created');
   return { id: created.id, token, cookie: `${GUEST}=${token}` };
 };
@@ -146,7 +147,8 @@ describe('opening a secret link', () => {
 
       const opened = await get(`${address}/${page}`, `${name}=${token}`);
       expect(opened.status).toBe(200);
-      expect(opened.body.includes(token)).toBe(false);
+      // Only the page itself shows the link, so that its owner can keep it.
+      expect(opened.body.includes(`${ORIGIN}/${prefix}/${token}`)).toBe(true);
     }
   );
 
@@ -481,14 +483,23 @@ describe('the right to one event or response', () => {
     expect(answer.headers['set-cookie']).toBeUndefined();
   });
 
-  test('pages contain neither a hash nor the secret link itself', async () => {
+  test('pages contain no hash, and a secret link only for the person it belongs to', async () => {
     const { address, publicId, token, cookie } = await newEvent();
     const guest = await newResponse(publicId);
-    for (const page of ['', '/host', '/reply', '/host/__data.json', '/reply/__data.json']) {
+    for (const [page, own] of [
+      ['', undefined],
+      ['/__data.json', undefined],
+      ['/host', token],
+      ['/host/__data.json', token],
+      ['/host/delete', undefined],
+      ['/host/delete/__data.json', undefined],
+      ['/reply', guest.token],
+      ['/reply/__data.json', guest.token]
+    ]) {
       const { status, body } = await get(address + page, `${cookie}; ${guest.cookie}`);
       expect(status).toBe(200);
       for (const secret of [token, guest.token, hashToken(token), hashToken(guest.token)]) {
-        expect(body.includes(secret)).toBe(false);
+        expect(body.includes(secret)).toBe(secret === own);
       }
     }
   });
@@ -707,6 +718,7 @@ test.each(['GET', 'HEAD'])('%s changes no data', async (method) => {
     [`/r/${guest.token}`, 303],
     [`${address}?name=Eve&status=no&token=${newToken()}`, 200],
     [`${address}/host`, 200],
+    [`${address}/host/delete?delete=yes`, 200],
     [`${address}/reply?name=Eve&status=no&id=${guest.id}`, 200]
   ] as const) {
     const answer = await request(port, {
@@ -723,7 +735,7 @@ test('code in a title, a name or a note appears as text', async () => {
   const code = '<script>alert(1)</script>';
   const { address, publicId, cookie } = await newEvent({ title: code, hostName: code });
   const guest = await newResponse(publicId, code, code);
-  for (const page of ['', '/host', '/reply']) {
+  for (const page of ['', '/host', '/host/delete', '/reply']) {
     const { status, body } = await get(address + page, `${cookie}; ${guest.cookie}`);
     expect(status).toBe(200);
     expect(body).toContain('&lt;script>alert(1)&lt;/script>');

@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
   import { BRAND_NAME } from '#lib/brand.ts';
+  import { m } from '#lib/paraglide/messages.js';
 </script>
 
 <svelte:head>
@@ -8,6 +10,8 @@
 
 <main>
   <h1>{BRAND_NAME}</h1>
+  <!-- A full load, so that the form knows whether the visitor comes back to it. -->
+  <a class="standalone" href={resolve('/new')} data-sveltekit-reload>{m.home_create()}</a>
 </main>
 
 <style>

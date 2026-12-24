@@ -8,13 +8,15 @@
   interface Props {
     label: string;
     name: string;
-    value?: number | null;
+    /** A text is what the server gives back when it is not a valid number. */
+    value?: number | string | null;
     min?: number;
     max?: number;
     hint?: string;
     error?: string;
     disabled?: boolean;
     required?: boolean;
+    autofocus?: boolean;
   }
   let {
     label,
@@ -25,7 +27,8 @@
     hint,
     error,
     disabled,
-    required
+    required,
+    autofocus
   }: Props = $props();
   const id = $props.id();
   keepEarlyInput(id);
@@ -46,6 +49,8 @@
     announcement = input.value;
   }
 
+  const current = $derived(Number(value ?? min));
+
   interface StepButton {
     text: string;
     sign: string;
@@ -55,13 +60,13 @@
   const less = $derived<StepButton>({
     text: m.ui_less({ label }),
     sign: '−',
-    atLimit: (value ?? min) <= min,
+    atLimit: current <= min,
     press: () => step('stepDown')
   });
   const more = $derived<StepButton>({
     text: m.ui_more({ label }),
     sign: '+',
-    atLimit: max !== undefined && (value ?? min) >= max,
+    atLimit: max !== undefined && current >= max,
     press: () => step('stepUp')
   });
 </script>
@@ -79,7 +84,7 @@
   </button>
 {/snippet}
 
-<div class="stepper">
+<div class="stepper" data-field>
   <div class="text">
     <label for={id}>{label}</label>
     {#if hint}<p class="hint" id="{id}-hint">{hint}</p>{/if}
@@ -88,6 +93,7 @@
     {#if hasScript}
       {@render button(less)}
     {/if}
+    <!-- svelte-ignore a11y_autofocus -->
     <input
       {id}
       {name}
@@ -95,6 +101,7 @@
       {max}
       {disabled}
       {required}
+      {autofocus}
       type="number"
       step="1"
       inputmode="numeric"
