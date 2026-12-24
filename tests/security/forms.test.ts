@@ -227,21 +227,25 @@ test('one connection may send many forms that are answered before they have arri
 }, 60_000);
 
 describe('a form within the limit', () => {
-  // As many fields as possible, which takes the longest time to read.
   test.each([
     ['urlencoded', URLENCODED, (times: number) => 'a&'.repeat((LIMIT / 2) * times)],
     [
       ...(['multipart', SHORT_MULTIPART] as const),
       (times: number) => `${part('', '', 'x').repeat(1_100 * times)}--x--\r\n`
     ]
-  ] as const)('is read fast, however many fields it has: %s', async (_, type, fill) => {
+  ] as const)('is only read when it has at most 100 fields: %s', async (_, type, fill) => {
     for (const path of pages()) {
       const body = fill(limitOf(path) / LIMIT);
       expect(body.length).toBeLessThanOrEqual(limitOf(path));
-      const { status, duration } = await send(path, body, type);
+      // Before anything else about the form or the rights of the visitor is checked.
+      const { status, body: page } = await send(path, body, type);
+      expect(status, path).toBe(413);
+      expect(page).toContain('That was too much text');
+      const few =
+        type === URLENCODED ? 'a&'.repeat(99) : `${part('', '', 'x').repeat(100)}--x--\r\n`;
       // Without an ID, the form does not belong to the response of the guest, who is no host either.
-      expect(status).toBe(/\/(reply|delete|edit|preview)$/.test(path) ? 404 : 400);
-      expect(duration).toBeLessThan(SOON);
+      const usual = /\/(reply|delete|edit|preview)$/.test(path) ? 404 : 400;
+      expect((await send(path, few, type)).status, path).toBe(usual);
     }
   });
 

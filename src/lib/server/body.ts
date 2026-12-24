@@ -1,6 +1,7 @@
 import { subscribe } from 'node:diagnostics_channel';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { error, isHttpError } from '@sveltejs/kit';
+import { MAX_FIELDS } from './body-limits.ts';
 
 /** How long the rest of a request may still arrive after its answer. */
 const REST_TIMEOUT = 10_000;
@@ -61,18 +62,48 @@ async function readBody(
   }
 }
 
+/** Counts how often a text of ASCII letters stands in a body, but not further than needed. */
+function countUpTo(body: Buffer, text: string, enough: number): number {
+  let count = 0;
+  let at = body.indexOf(text, 0, 'latin1');
+  while (at !== -1 && count < enough) {
+    count++;
+    at = body.indexOf(text, at + text.length, 'latin1');
+  }
+  return count;
+}
+
 /**
- * Returns the same request with its body in memory. If the body is larger than the limit, reading
- * it fails with status 413. So nothing ever processes such a body, whatever the route does.
+ * True for a form with more fields than `MAX_FIELDS`. Looks at the bytes, before anything parses
+ * them. In a value, browsers write the separator `&` as `%26`. Every part of a multipart form names
+ * its field in a header, whose letters may be small or capital.
+ */
+function hasTooManyFields(body: Uint8Array<ArrayBuffer>, contentType: string): boolean {
+  const type = contentType.toLowerCase();
+  const bytes = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  // Both, so that a header that names both encodings cannot matter.
+  if (type.includes('x-www-form-urlencoded') && countUpTo(bytes, '&', MAX_FIELDS) >= MAX_FIELDS) {
+    return true;
+  }
+  if (!type.includes('multipart/form-data')) return false;
+  const lower = Buffer.from(bytes.toString('latin1').toLowerCase(), 'latin1');
+  return countUpTo(lower, 'content-disposition', MAX_FIELDS + 1) > MAX_FIELDS;
+}
+
+/**
+ * Returns the same request with its body in memory. If the body is larger than the limit, or a form
+ * with too many fields, reading it fails with status 413. So nothing ever processes such a body, whatever the route does.
  */
 export async function limitBody(request: Request, limit: number): Promise<Request> {
   if (!request.body) return request;
   // The announced size may be missing or wrong, so it can only reject.
   const announced = Number(request.headers.get('content-length'));
-  const result = await readBody(request.body, limit, announced).catch((cause: unknown) =>
+  const read = await readBody(request.body, limit, announced).catch((cause: unknown) =>
     // Either `BODY_SIZE_LIMIT` is even smaller, or the connection has ended.
     (Object(cause) as { status?: number }).status === 413 ? 413 : 400
   );
+  const contentType = request.headers.get('content-type') ?? '';
+  const result = typeof read !== 'number' && hasTooManyFields(read, contentType) ? 413 : read;
   const body =
     typeof result === 'number' ? new ReadableStream({ pull: () => error(result) }) : result;
   const { method, headers, signal, url } = request;

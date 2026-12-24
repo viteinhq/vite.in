@@ -88,3 +88,42 @@ test('a body has to arrive in time, and a larger limit allows more time', async 
   expect(status).toBe(413);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+/** The same number of fields in both encodings, with a value that looks like more of them. */
+const forms = (fields: number): [string, string][] => {
+  const text = 'a&b=c&d Content-Disposition';
+  const names = Array.from({ length: fields }, (_, index) => `field${index}`);
+  const parts = names.map(
+    (name, index) =>
+      `--x\r\ncontent-DISPOSITION: form-data; name="${name}"\r\n\r\n${index ? '' : 'a&b=c&d'}\r\n`
+  );
+  return [
+    [
+      'application/x-www-form-urlencoded',
+      new URLSearchParams(names.map((name, index) => [name, index ? '' : text])).toString()
+    ],
+    ['Application/X-WWW-Form-Urlencoded; charset=utf-8', names.join('=&')],
+    ['multipart/form-data; boundary=x', `${parts.join('')}--x--\r\n`],
+    ['Multipart/Form-Data; boundary="x"', `${parts.join('')}--x--\r\n`]
+  ];
+};
+
+test('a form has at most 100 fields, in both encodings', async () => {
+  for (const [type, body] of forms(100)) {
+    const form = await readForm(await limitBody(post(body, { 'content-type': type }), 64 * 1024));
+    expect([...form], type).toHaveLength(100);
+  }
+  for (const [type, body] of forms(101)) {
+    const limited = limitBody(post(body, { 'content-type': type }), 64 * 1024);
+    expect(await statusOf(limited), type).toBe(413);
+  }
+  // Nothing else can read such a body either.
+  const [[type, body] = ['', '']] = forms(101);
+  const limited = limitBody(post(body, { 'content-type': type }), 64 * 1024);
+  expect(await statusOf(limited, ((request: Request) => request.text()) as never)).toBe(413);
+});
+
+test('a body that is no form may contain any text', async () => {
+  const request = await limitBody(post('&'.repeat(500), { 'content-type': 'text/plain' }), 1_000);
+  expect(await request.text()).toHaveLength(500);
+});
