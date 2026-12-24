@@ -79,7 +79,8 @@ describe('characters that nobody sees', () => {
     ['\ufe0f', ''],
     [`x${' '.repeat(250)}\u2800`, 'x'],
     [`${' '.repeat(250)}4${' '.repeat(250)}0\u2800`, '4 0'],
-    ['A \u0301B', 'A B']
+    ['A \u0301B', 'A B'],
+    [`40${'\u200b'.repeat(250)}`, '40']
   ])('do not stay in %j', (text, expected) => {
     expect(cleanHighlight(text)).toBe(expected);
     expect(cleanHighlight(expected)).toBe(expected);
@@ -138,17 +139,47 @@ describe('the room a figure needs', () => {
   });
 
   test('is the natural one for common symbols', () => {
-    for (const text of ['m²', '¥99', '€50', '₹', '½', '20 °', '±1', '™', 'שלום', '40 JA']) {
+    for (const text of [
+      'm²',
+      '¥99',
+      '€50',
+      'Žižka',
+      'Łódź',
+      '½',
+      '20 °',
+      '±1',
+      '™',
+      'שלום',
+      '40 JA'
+    ]) {
       expect(roomFor(text).isDrawn, text).toBe(false);
     }
   });
 
+  test('is fixed for letters with an accent that not every font of the app has', () => {
+    for (const text of ['Ḧ', 'Ṁ', 'Ḍ', 'Ṇ', 'Ǵ', 'Ȯ', 'ǧ', 'Ấ']) {
+      expect(roomFor(text).isDrawn, text).toBe(true);
+    }
+  });
+
   test('always has a step in the style sheet', () => {
+    const joined = '\u0915\u094d'.repeat(8);
+    for (const text of ['葛\u{e0100}', '葛\u0301', '東\u{e0100}', joined, 'ᄀᄀᄀ각']) {
+      for (const all of [text.repeat(6), `東京都${text}飾区`, `🎉${text.repeat(5)}`]) {
+        expect(roomFor(all).tenths, all).toBeLessThan(80);
+      }
+    }
     const all = Array.from({ length: 0x3000 }, (_, code) => String.fromCharCode(code + 32));
     for (const character of all) {
-      for (const text of [character.repeat(6), `${character.repeat(5)}௵`]) {
+      for (const text of [
+        character.repeat(6),
+        `${character.repeat(5)}௵`,
+        `${character}\u0301`.repeat(6)
+      ]) {
+        // A mark does not belong to a control character, so these are too many.
+        if (highlightProblem(text)) continue;
         const { tenths, wide } = roomFor(text);
-        if (tenths >= 70 || wide > 6) expect(text).toBe('');
+        if (tenths >= 80 || wide > 6) expect(text).toBe('');
       }
     }
     expect(all).toHaveLength(0x3000);
@@ -165,5 +196,30 @@ test('a stored highlight that the form would not accept counts as missing', () =
   const marks = `A${'\u0301'.repeat(MAX_HIGHLIGHT_LENGTH)}`;
   for (const text of [null, undefined, '', ' ', '\u2800', 'W'.repeat(7), 'W'.repeat(100), marks]) {
     expect(shownHighlight(text)).toBeNull();
+  }
+});
+
+test('a browser that cannot split texts gets the same result', () => {
+  const texts = [
+    ...[FAMILY, LONGEST_EMOJI, '🏴󠁧󠁢󠁥󠁮󠁧󠁿', '4️⃣0️⃣', '❤️', '🇨🇭🇫🇷', 'e\u0301', '葛\u{e0100}'],
+    ...['JA!', 'Ü40', `4${FAMILY}`, 'שָׁלוֹם', 'می\u200cخ']
+  ];
+  const results = () =>
+    texts.map((text) => ({
+      text: cleanHighlight(text),
+      room: roomFor(text),
+      initial: initialOf(text, 'de-CH'),
+      problem: highlightProblem(text.repeat(6))
+    }));
+  const expected = results();
+  const { Segmenter } = Intl;
+  try {
+    Reflect.deleteProperty(Intl, 'Segmenter');
+    expect('Segmenter' in Intl).toBe(false);
+    expect(results()).toEqual(expected);
+  } finally {
+    Object.defineProperty(Intl, 'Segmenter', {
+      ...{ value: Segmenter, configurable: true, writable: true }
+    });
   }
 });

@@ -210,6 +210,10 @@
     --whole: 6;
   }
 
+  [data-whole='7'] {
+    --whole: 7;
+  }
+
   [data-tenth='1'] {
     --tenth: 1;
   }

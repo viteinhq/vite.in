@@ -11,10 +11,14 @@ export const MAX_HIGHLIGHT = 6;
  */
 export const MAX_HIGHLIGHT_LENGTH = 100;
 
+/** A character with its marks, variants, skin tones and joined parts, or a flag. */
+const CHARACTER =
+  /(?:\p{Regional_Indicator}{2}|.)(?:[\p{M}\p{Emoji_Modifier}\u{e0020}-\u{e007f}\u200c]|\u200d\p{Extended_Pictographic}?)*/gsu;
+
 /** Splits a text into the characters a reader sees. */
 function split(text: string): string[] {
   // Only the live preview runs in browsers that may not know this yet. The server always does.
-  if (!('Segmenter' in Intl)) return [...text];
+  if (!('Segmenter' in Intl)) return text.match(CHARACTER) ?? [];
   return Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment);
 }
 
@@ -35,8 +39,8 @@ const USELESS =
 export function cleanHighlight(text: string): string {
   const join = (part: string) => part.replace(/\s+/g, ' ').trim();
   const rest = join(text.replace(USELESS, ''));
-  // Too long in any case, and without the segmenter, a joiner would look like a character.
-  if (rest.length > 2 * MAX_HIGHLIGHT_LENGTH || !('Segmenter' in Intl)) return rest;
+  // Too long in any case.
+  if (rest.length > 2 * MAX_HIGHLIGHT_LENGTH) return rest;
   const seen = split(rest).map((character) => {
     if (character.startsWith(' ')) return ' ';
     return isVisible(character) ? character : '';
@@ -70,8 +74,8 @@ export function initialOf(name: string, locale: string): string {
   return split(capital).length > 1 ? initial : capital;
 }
 
-/** What the fonts of the app have beside the letters of ASCII with an accent. */
-const OTHER_KNOWN = /^[ßØøÆæŒœÐðĐđŁłıÞþ¡¿«»‹›‘’‚“”„–—…•·€£¥¢₹©®™×÷±−¬°§¶µªº¹²³¼½¾]$/;
+/** What the Latin files of all three display fonts have. Other letters come from wider fonts. */
+const KNOWN = /^[ -~¡-£¥-¬®-ćĊ-ēĖ-ěĞ-ģĦ-īĮ-ĳĶķĹ-ľŁ-ňŊ-ōŐ-śŞ-šŤťŨ-žȘ-țẀ-ẅẞỲỳ–—‘’‚“”„†•…‹›€™−]$/;
 
 /** How wide characters are in the font of `plakat`, in hundredths of their size. */
 const WIDTHS: [RegExp, number][] = [
@@ -90,16 +94,10 @@ const ACCENT = 5;
 function knownWidth(character: string): number | undefined {
   const composed = character.normalize('NFC');
   if (/^\s$/.test(composed)) return 28;
-  if ([...composed].length !== 1) return;
-  const base = OTHER_KNOWN.test(composed) ? composed : composed.normalize('NFD').charAt(0);
-  if (
-    base === composed ? !/^[ -~]$/.test(base) && !OTHER_KNOWN.test(base) : !/^[A-Za-z]$/.test(base)
-  )
-    return;
-  // With two or more accents, such as in Vietnamese, not every font has the letter.
-  if (composed.normalize('NFD').length > 2) return;
+  if (!KNOWN.test(composed)) return;
+  const base = composed.normalize('NFD').charAt(0);
   const width = WIDTHS.find(([pattern]) => pattern.test(base))?.[1];
-  return width && width + (base === composed || /[A-Z]/.test(base) ? 0 : ACCENT);
+  return width && width + (base !== composed && /[a-z]/.test(base) ? ACCENT : 0);
 }
 
 /** Characters of other fonts, which are never wider than `--wide-character`. */
@@ -109,15 +107,27 @@ const isWide = (character: string) =>
     character.normalize('NFC')
   );
 
+/** Usual widths of letters and symbols in other fonts, in hundredths of their size. */
+const USUAL_WIDTHS: [RegExp, number][] = [
+  [/[\u2070-\u209c]/, 32],
+  [/[\p{Script=Arabic}\p{Script=Devanagari}]/u, 45],
+  [/[\p{L}\p{M}\p{Sc}]/u, 60],
+  [/^/, 75]
+];
+
 /**
  * The length of a character in a picture, in hundredths of the font size. All templates have the
  * same, so it lies between their fonts for known characters. For others it is a usual width.
  */
 function drawnWidth(character: string): number {
-  const known = knownWidth(character);
-  if (known !== undefined) return 1.2 * known;
   if (EMOJI?.test(character) || /^\p{Script=Han}/u.test(character)) return 110;
-  return /^[\p{L}\p{Sc}]/u.test(character) ? 60 : 75;
+  // Marks above and below a letter need no room.
+  const known = knownWidth(character) ?? knownWidth(character.normalize('NFD').charAt(0));
+  if (known !== undefined) return 1.2 * known;
+  // In some scripts, a character has several letters beside each other.
+  const letters = [...character.replace(/[\p{Mn}\p{Me}\p{Cf}]/gu, '')].length;
+  const usual = USUAL_WIDTHS.find(([pattern]) => pattern.test(character))?.[1] ?? 0;
+  return usual * Math.min(Math.max(letters, 1), 2);
 }
 
 /** Room at both ends of a picture for letters that lean out of it, in hundredths. */
