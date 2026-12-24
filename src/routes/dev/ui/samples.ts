@@ -2,6 +2,8 @@
 export const EVENT = {
   title: 'Lena wird 40',
   when: ['Samstag', '12. Juni 2027', '18 Uhr'],
+  day: '12',
+  initial: 'L',
   place: 'Gemeinschaftsgarten am Fluss, Zürich',
   description:
     'Es gibt Feuer, lange Tische und viel zu viel Kuchen. Bring gute Laune mit und eine Jacke für später.',

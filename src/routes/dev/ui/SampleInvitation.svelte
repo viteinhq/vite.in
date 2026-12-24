@@ -5,20 +5,24 @@
   import ReplyChoice from '#lib/ui/ReplyChoice.svelte';
   import Stepper from '#lib/ui/Stepper.svelte';
   import TextField from '#lib/ui/TextField.svelte';
-  import type { Theme } from '#lib/ui/themes.ts';
+  import type { Design } from '#lib/ui/themes.ts';
   import { EVENT } from './samples.ts';
 
   interface Props {
-    theme: Theme;
+    design: Design;
+    highlight?: string;
     title?: string;
     level?: 1 | 2 | 3;
   }
-  let { theme, title = EVENT.title, level }: Props = $props();
+  let { design, title = EVENT.title, highlight, level }: Props = $props();
 </script>
 
 <Invitation
-  {theme}
+  {design}
   {title}
+  {highlight}
+  day={EVENT.day}
+  initial={EVENT.initial}
   {level}
   when={EVENT.when}
   place={EVENT.place}
@@ -28,7 +32,7 @@
     <a class="standalone" href="#map">{m.sample_map()}</a>
   {/snippet}
   <form method="GET" class="reply">
-    <input type="hidden" name="theme" value={theme} />
+    <input type="hidden" name="theme" value={design.theme} />
     <ReplyChoice legend={m.sample_reply_question()} name="status" value={EVENT.reply} required />
     <TextField
       label={m.sample_name()}

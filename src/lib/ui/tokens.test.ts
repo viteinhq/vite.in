@@ -2,7 +2,7 @@ import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse, parseCss, type AST } from 'svelte/compiler';
 import { describe, expect, test } from 'vitest';
-import { THEMES } from './themes.ts';
+import { THEMES, VARIANTS, type Theme, type Variant } from './themes.ts';
 
 type Values = Map<string, string>;
 const css = readFileSync(path.join(import.meta.dirname, 'tokens.css'), 'utf8');
@@ -63,14 +63,25 @@ const light = block(':root');
 const dark = new Map([...light, ...block(':root', '(prefers-color-scheme: dark)')]);
 const MODES = { light, dark };
 
+/** The rules of a design, the more specific one last. */
+const design = (theme: Theme, variant: Variant): Values[] => [
+  block(`[data-theme='${theme}']`),
+  ...(variant === 1 ? [] : [block(`[data-theme='${theme}'][data-variant='${variant}']`)])
+];
+const DESIGNS = THEMES.flatMap((theme) => VARIANTS.map((variant) => ({ theme, variant })));
+
 /** Every place a component can stand in, with the values that apply there. */
 const places: [string, Values][] = Object.entries(MODES).flatMap(([mode, root]) => [
   [mode, compute([root])] as [string, Values],
   [`${mode}, brand`, compute([root, block("[data-surface='brand']")])] as [string, Values],
-  ...THEMES.flatMap((theme) =>
+  ...DESIGNS.flatMap(({ theme, variant }) =>
     ['invite', 'invite-form', 'invite-ground'].map((surface): [string, Values] => [
-      `${mode}, ${theme}, ${surface}`,
-      compute([root, block(`[data-theme='${theme}']`), block(`[data-surface='${surface}']`)])
+      `${mode}, ${theme} ${variant}, ${surface}`,
+      compute([
+        root,
+        new Map(design(theme, variant).flatMap((values) => [...values])),
+        block(`[data-surface='${surface}']`)
+      ])
     ])
   )
 ]);
@@ -104,10 +115,47 @@ describe.each(places)('%s', (_, values) => {
   });
 });
 
-test.each(THEMES)('the colours that only %s uses stand out from its background', (theme) => {
-  const values = compute([light, block(`[data-theme='${theme}']`)]);
-  for (const name of ['--invite-accent', '--invite-when']) {
-    expect(contrast(values.get(name) ?? '', values.get('--invite-bg') ?? '')).toBeGreaterThan(TEXT);
+test('all nine designs are measured', () => {
+  expect(new Set(DESIGNS.map(({ theme, variant }) => `${theme} ${variant}`)).size).toBe(9);
+  const measured = places
+    .filter(([name]) => name.startsWith('light, '))
+    .map(([, values]) => values);
+  const looks = measured.map((values) => values.get('--invite-form-bg')).filter(Boolean);
+  expect(new Set(looks).size).toBe(9);
+});
+
+test.each(DESIGNS)(
+  'the colours that only invitations use stand out in $theme $variant',
+  ({ theme, variant }) => {
+    const values = compute([light, new Map(design(theme, variant).flatMap((rule) => [...rule]))]);
+    for (const [name, background] of [
+      ['accent', 'bg'],
+      ['when', 'bg'],
+      // The title on its sky, and the highlight on the moon, in the monogram or on the poster.
+      ['on-scene', 'scene'],
+      ['on-disc', 'disc']
+    ]) {
+      const [a = '', b = ''] = [name, background].map((it) => values.get(`--invite-${it}`));
+      expect(contrast(a, b), `${name}: ${a} on ${b}`).toBeGreaterThanOrEqual(TEXT);
+    }
+  }
+);
+
+test('every set of colours is complete, and contains nothing but colours', () => {
+  const isColor = (value: string) => value.startsWith('#');
+  for (const { theme, variant } of DESIGNS) {
+    const [first = new Map<string, string>(), own] = design(theme, variant);
+    const colors = [...first].filter(([, value]) => isColor(value)).map(([name]) => name);
+    expect(colors.length).toBeGreaterThan(20);
+    if (!own) continue;
+    expect([...own.keys()].sort()).toEqual(colors.sort());
+    expect([...own.values()].every(isColor)).toBe(true);
+  }
+  const gardens = VARIANTS.map((variant) =>
+    block(`[data-variant='${variant}'] [data-art='garden']`)
+  );
+  for (const garden of gardens) {
+    expect([...garden.keys()].sort()).toEqual([...(gardens[0]?.keys() ?? [])].sort());
   }
 });
 

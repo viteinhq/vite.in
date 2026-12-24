@@ -3,6 +3,7 @@
   import { m } from '#lib/paraglide/messages.js';
   import Button from '#lib/ui/Button.svelte';
   import DateTimeField from '#lib/ui/DateTimeField.svelte';
+  import DesignChoice from '#lib/ui/DesignChoice.svelte';
   import Dialog from '#lib/ui/Dialog.svelte';
   import ErrorPage from '#lib/ui/ErrorPage.svelte';
   import KeyFigure from '#lib/ui/KeyFigure.svelte';
@@ -13,7 +14,7 @@
   import Stepper from '#lib/ui/Stepper.svelte';
   import TextArea from '#lib/ui/TextArea.svelte';
   import TextField from '#lib/ui/TextField.svelte';
-  import { THEMES } from '#lib/ui/themes.ts';
+  import { designOf, THEMES } from '#lib/ui/themes.ts';
   import DeleteQuestion from './DeleteQuestion.svelte';
   import SampleInvitation from './SampleInvitation.svelte';
   import { EVENT, GUESTS } from './samples.ts';
@@ -107,6 +108,11 @@
     </div>
   </section>
 
+  <section class="narrow">
+    <h2>{m.design_theme()}</h2>
+    <DesignChoice />
+  </section>
+
   <section>
     <h2>{m.sample_counter()}</h2>
     <div class="columns">
@@ -185,7 +191,9 @@
               {m.sample_open({ theme })}
             </a>
           </p>
-          <div class="phone"><SampleInvitation {theme} title={EVENT.title} level={3} /></div>
+          <div class="phone">
+            <SampleInvitation design={designOf(theme, 1)} title={EVENT.title} level={3} />
+          </div>
         </div>
       {/each}
     </div>

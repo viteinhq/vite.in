@@ -8,7 +8,7 @@ import { findHostedEvent } from '#lib/server/db/host-links.ts';
 import { createResponse } from '#lib/server/db/responses.ts';
 import { readResponse } from '#lib/server/response-form.ts';
 import { isToken, newToken } from '#lib/server/token.ts';
-import { themeOf } from '#lib/ui/themes.ts';
+import { designOf } from '#lib/ui/themes.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Shows the view of the guests, also to the host. */
@@ -25,7 +25,7 @@ export const load: PageServerLoad = async (event) => {
   await renewAccess(event, { publicId, deleteAfter });
   return {
     facts: eventFacts(found, event.locals.locale),
-    theme: themeOf(found.theme),
+    design: designOf(found.theme, found.themeVariant),
     maxCompanions,
     open,
     full,

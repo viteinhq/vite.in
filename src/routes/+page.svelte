@@ -5,7 +5,7 @@
   import Button from '#lib/ui/Button.svelte';
   import Invitation from '#lib/ui/Invitation.svelte';
   import Page from '#lib/ui/Page.svelte';
-  import { THEMES } from '#lib/ui/themes.ts';
+  import { designOf, THEMES } from '#lib/ui/themes.ts';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -23,9 +23,11 @@
   <section>
     <h2>{m.home_example()}</h2>
     <Invitation
-      theme={THEMES[0]}
+      design={designOf(THEMES[0], 1)}
       title={example.title}
       when={example.when}
+      date={example.date}
+      day={example.day}
       place={example.location ?? undefined}
       host={m.invitation_from({ host: example.hostName })}
       description={example.description ?? undefined}

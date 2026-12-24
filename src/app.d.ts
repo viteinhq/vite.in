@@ -1,5 +1,5 @@
 import type { Locale } from '#lib/paraglide/runtime.js';
-import type { Theme } from '#lib/ui/themes.ts';
+import type { Design } from '#lib/ui/themes.ts';
 
 declare global {
   namespace App {
@@ -10,7 +10,7 @@ declare global {
     interface PageData {
       locale: Locale;
       /** Set by pages that show one invitation. The frame around it then follows its template. */
-      theme?: Theme;
+      design?: Design;
     }
   }
 }
