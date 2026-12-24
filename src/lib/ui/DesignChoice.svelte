@@ -227,9 +227,14 @@
     color: var(--color-on-selected);
   }
 
-  input:checked + .face .name::before {
+  /* In the corner of the picture, so that the name keeps the whole width where letters are wider. */
+  input:checked + .face::after {
     content: '✓' / '';
-    margin-inline-end: var(--space-1);
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    padding-inline: var(--space-1);
+    background: var(--color-selected);
   }
 
   input:focus-visible + .face {
