@@ -14,6 +14,9 @@ import { request } from '../http.ts';
 
 const ORIGIN = 'https://party.example';
 const LIMIT = 64 * 1024;
+/** For the pages that create and change an event, whose texts are longer. */
+const EVENT_LIMIT = 128 * 1024;
+const limitOf = (path: string) => (/^\/new$|\/edit$/.test(path) ? EVENT_LIMIT : LIMIT);
 const MEGABYTE = 1024 * 1024;
 /** Far more than an answer needs, so that a busy computer does not matter. */
 const SOON = 5_000;
@@ -99,6 +102,8 @@ const pages = () => [
   `${invitation}/reply`,
   '/locale',
   '/new',
+  `${invitation}/host/edit`,
+  `${invitation}/host/preview`,
   `${invitation}/host/delete`
 ];
 const isHealthy = async () => {
@@ -150,14 +155,22 @@ describe('a form that is larger than the limit', () => {
     expect(body).toContain('Das war zu viel Text');
   });
 
-  test('means more than 64 KB, exactly', async () => {
+  test('means more than 64 KB, exactly, and 128 KB for the texts of an event', async () => {
     const start = urlencoded({ locale: 'de-CH', page: '/', more: '' });
-    const fits = start + 'x'.repeat(LIMIT - start.length);
-    expect((await send('/locale', fits)).status).toBe(303);
-    expect((await send('/locale', `${fits}x`)).status).toBe(413);
     const chunked = { 'transfer-encoding': 'chunked' };
-    expect((await send('/locale', fits, URLENCODED, chunked)).status).toBe(303);
-    expect((await send('/locale', `${fits}x`, URLENCODED, chunked)).status).toBe(413);
+    // What each page answers to a form that fits, but has nothing else to offer.
+    const answers = new Map(pages().map((path) => [path, 400]));
+    answers.set('/locale', 303);
+    for (const page of ['/reply', '/host/edit', '/host/preview', '/host/delete']) {
+      answers.set(invitation + page, 404);
+    }
+    for (const [path, status] of answers) {
+      const fits = start + 'x'.repeat(limitOf(path) - start.length);
+      expect((await send(path, fits)).status, path).toBe(status);
+      expect((await send(path, `${fits}x`)).status, path).toBe(413);
+      expect((await send(path, fits, URLENCODED, chunked)).status, path).toBe(status);
+      expect((await send(path, `${fits}x`, URLENCODED, chunked)).status, path).toBe(413);
+    }
   });
 
   test('is answered before it has arrived, and the connection ends', async () => {
@@ -216,14 +229,18 @@ test('one connection may send many forms that are answered before they have arri
 describe('a form within the limit', () => {
   // As many fields as possible, which takes the longest time to read.
   test.each([
-    ['urlencoded', URLENCODED, 'a&'.repeat(LIMIT / 2)],
-    ['multipart', SHORT_MULTIPART, `${part('', '', 'x').repeat(1_100)}--x--\r\n`]
-  ])('is read fast, however many fields it has: %s', async (_, type, body) => {
-    expect(body.length).toBeLessThanOrEqual(LIMIT);
+    ['urlencoded', URLENCODED, (times: number) => 'a&'.repeat((LIMIT / 2) * times)],
+    [
+      ...(['multipart', SHORT_MULTIPART] as const),
+      (times: number) => `${part('', '', 'x').repeat(1_100 * times)}--x--\r\n`
+    ]
+  ] as const)('is read fast, however many fields it has: %s', async (_, type, fill) => {
     for (const path of pages()) {
+      const body = fill(limitOf(path) / LIMIT);
+      expect(body.length).toBeLessThanOrEqual(limitOf(path));
       const { status, duration } = await send(path, body, type);
       // Without an ID, the form does not belong to the response of the guest, who is no host either.
-      expect(status).toBe(/\/(reply|delete)$/.test(path) ? 404 : 400);
+      expect(status).toBe(/\/(reply|delete|edit|preview)$/.test(path) ? 404 : 400);
       expect(duration).toBeLessThan(SOON);
     }
   });
@@ -243,6 +260,40 @@ describe('a form within the limit', () => {
     expect(stored).toHaveLength(3);
     for (const { guestName, note } of stored) {
       expect({ guestName, note }).toEqual({ guestName: longest.name, note: longest.note });
+    }
+  });
+
+  test('may use every field of an event up to its maximum, also when a text is twice too long', async () => {
+    const day = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const event = (texts: number) => ({
+      ...{ title: '🎉'.repeat(120 * texts), host_name: '🎉'.repeat(80 * texts) },
+      ...{ start_date: day, start_time: '18:00', time_zone: 'Europe/Zurich', locale: 'de-CH' },
+      ...{ location: '🎉'.repeat(80 * texts), address: '🎉'.repeat(500 * texts) },
+      ...{ description: '🎉'.repeat(4000 * texts), max_companions: '2', token: newToken() }
+    });
+    for (const [type, encode] of [
+      [URLENCODED, urlencoded],
+      [MULTIPART, multipart]
+    ] as const) {
+      const created = await send('/new', encode(event(1)), type);
+      expect(created.status).toBe(303);
+      const edit = (created.headers.location ?? '').replace('preview', 'edit');
+      const cookie = String(created.headers['set-cookie']?.[0]).split(';')[0] ?? '';
+      const answers = [
+        await send('/new', encode(event(2)), type),
+        await send(edit, encode({ ...event(2), of: 'draft' }), type, { cookie })
+      ];
+      for (const { status, body } of answers) {
+        expect(status).toBe(400);
+        for (const [length, end] of [
+          ...([240, 160] as const).map((length) => [length, '"'] as const),
+          ...([1000, 8000] as const).map((length) => [length, '</textarea>'] as const)
+        ]) {
+          expect(body.includes('🎉'.repeat(length) + end)).toBe(true);
+        }
+      }
+      const changed = await send(edit, encode({ ...event(1), of: 'draft' }), type, { cookie });
+      expect(changed.status).toBe(303);
     }
   });
 

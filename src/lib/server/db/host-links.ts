@@ -1,8 +1,17 @@
-import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { TransactionRollbackError } from 'drizzle-orm/errors';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { hashToken } from '../token.ts';
-import { createEvent, isPublicId, notExpired, type Event, type NewEvent } from './events.ts';
+import type { EventInput } from '../event-form.ts';
+import {
+  createEvent,
+  isEditable,
+  isPublicId,
+  notExpired,
+  updateEvent,
+  type Event,
+  type NewEvent
+} from './events.ts';
 import { responseFields } from './responses.ts';
 import { event, hostLink, response } from './schema.ts';
 
@@ -13,19 +22,45 @@ const validLink = (token: string) =>
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 /** Finds the event that a host link opens. Undefined when the link is unknown or revoked. */
-async function findByToken(db: NodePgDatabase, token: string): Promise<Event | undefined> {
+async function findByToken(db: NodePgDatabase, token: string) {
   const [found] = await db
-    .select({ event })
+    .select({ event, editable: isEditable })
     .from(hostLink)
     .innerJoin(event, eq(event.id, hostLink.eventId))
     .where(validLink(token));
-  return found?.event;
+  return found && { ...found.event, editable: found.editable };
+}
+
+/**
+ * Finds the event that a host link manages and keeps it from changing until the end of the
+ * transaction. So publishing, editing and an old form never overlap, and each of them sees what the
+ * one before has done.
+ */
+async function lockHosted(tx: NodePgDatabase, token: string, publicId?: string) {
+  const ofLink = tx
+    .select({ id: hostLink.eventId })
+    .from(hostLink)
+    .where(eq(hostLink.tokenHash, hashToken(token)));
+  await tx.select({ id: event.id }).from(event).where(inArray(event.id, ofLink)).for('update');
+  // A query of its own: one that waits for the lock could still see a link that was valid before.
+  const [found] = await tx
+    .select({
+      event,
+      editable: isEditable,
+      startsLater: sql<boolean>`${event.startsAt} > now()`
+    })
+    .from(hostLink)
+    .innerJoin(event, eq(event.id, hostLink.eventId))
+    .where(
+      and(validLink(token), publicId === undefined ? undefined : eq(event.publicId, publicId))
+    );
+  return found;
 }
 
 /**
  * Creates an event together with the link of its host. When the same form arrives again, nothing
- * is created or changed, and the result is the event that exists already. Undefined when the
- * token belongs to a link that is no longer valid.
+ * new is created. A draft takes over what the form contains now. Any other event stays as it is, and
+ * the result shows its status. Undefined when the token belongs to a link that is no longer valid.
  */
 export async function createEventWithHostLink(
   db: NodePgDatabase,
@@ -49,21 +84,66 @@ export async function createEventWithHostLink(
   } catch (error) {
     if (!(error instanceof TransactionRollbackError)) throw error;
   }
-  return findByToken(db, token);
+  return db.transaction(async (tx) => {
+    const found = await lockHosted(tx, token);
+    if (found?.event.status !== 'draft') return found?.event;
+    // Only `publishEvent` publishes a draft.
+    return updateEvent(tx, found.event.id, { ...values, status: 'draft' }, retentionDays);
+  });
+}
+
+/**
+ * Publishes a draft. An event that is published already stays as it is, so sending the form twice
+ * changes nothing. `past` when the event would have started, undefined without the right to it.
+ */
+export async function publishEvent(
+  db: NodePgDatabase,
+  publicId: string,
+  token: string,
+  retentionDays: number
+): Promise<Event | 'past' | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  return db.transaction(async (tx) => {
+    const found = await lockHosted(tx, token, publicId);
+    if (found?.event.status !== 'draft') return found?.event;
+    if (!found.startsLater) return 'past';
+    return updateEvent(tx, found.event.id, { status: 'published' }, retentionDays);
+  });
+}
+
+/**
+ * Changes a draft, or a published event until it starts. `of` is what the form was opened for:
+ * a form for the draft changes nothing once the event is published, and the result is `published`.
+ * `closed` when the event can no longer be changed, undefined without the right to it.
+ */
+export async function changeHostedEvent(
+  db: NodePgDatabase,
+  publicId: string,
+  token: string,
+  input: EventInput,
+  of: 'draft' | 'published',
+  retentionDays: number
+): Promise<Event | 'published' | 'closed' | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  return db.transaction(async (tx) => {
+    const found = await lockHosted(tx, token, publicId);
+    if (!found) return undefined;
+    if (of === 'draft' && found.event.status !== 'draft') return 'published';
+    if (!found.editable) return 'closed';
+    return updateEvent(tx, found.event.id, input, retentionDays);
+  });
 }
 
 /** Finds where a host link leads to, and until when. */
 export async function findHostLink(db: NodePgDatabase, token: string) {
   const found = await findByToken(db, token);
-  return found && { publicId: found.publicId, deleteAfter: found.deleteAfter };
+  if (!found) return undefined;
+  const { publicId, deleteAfter, status } = found;
+  return { publicId, deleteAfter, status };
 }
 
 /** Returns the event only if the token gives the right to manage exactly this one. */
-export async function findHostedEvent(
-  db: NodePgDatabase,
-  publicId: string,
-  token: string
-): Promise<Event | undefined> {
+export async function findHostedEvent(db: NodePgDatabase, publicId: string, token: string) {
   const found = await findByToken(db, token);
   return found?.publicId === publicId ? found : undefined;
 }

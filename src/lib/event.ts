@@ -1,6 +1,14 @@
+import { cut, readLine, readLines, readNumberText } from './form-text.ts';
+import { MAX_NAME } from './response.ts';
+
 /** The same limits as in the database. */
 export const MAX_TITLE = 120;
 export const MAX_LOCATION = 80;
+export const MAX_ADDRESS = 500;
+export const MAX_DESCRIPTION = 4000;
+
+/** The longest value of the other fields. Names of time zones have 32 characters at most. */
+const MAX_SHORT = 64;
 
 /** What the form offers when the browser does not tell the time zone of the host. */
 export const DEFAULT_TIME_ZONE = 'Europe/Zurich';
@@ -15,6 +23,10 @@ export interface EventValues {
   endTime: string;
   timeZone: string;
   location: string;
+  address: string;
+  description: string;
+  /** The language of the invitation. */
+  locale: string;
   /** As entered, also when it is not a whole number. */
   maxCompanions: string;
 }
@@ -27,5 +39,40 @@ export interface EventProblems {
   end?: 'incomplete' | 'skipped' | 'early' | 'late';
   timeZone?: true;
   location?: true;
+  address?: true;
+  description?: true;
+  locale?: true;
   maxCompanions?: true;
 }
+
+/**
+ * Reads the fields of the form as they were entered, on the server and for the live preview. Never
+ * throws, whatever the form contains.
+ */
+export function readEventValues(form: FormData): EventValues {
+  // Twice the maximum is enough to shorten a text that is a little too long.
+  const line = (name: string, length = MAX_SHORT) => cut(readLine(form, name), length);
+  const lines = (name: string, length: number) => cut(readLines(form, name), length);
+  return {
+    title: line('title', 2 * MAX_TITLE),
+    hostName: line('host_name', 2 * MAX_NAME),
+    startDate: line('start_date'),
+    startTime: line('start_time'),
+    endDate: line('end_date'),
+    endTime: line('end_time'),
+    timeZone: line('time_zone'),
+    location: line('location', 2 * MAX_LOCATION),
+    address: lines('address', 2 * MAX_ADDRESS),
+    description: lines('description', 2 * MAX_DESCRIPTION),
+    locale: line('locale'),
+    maxCompanions: readNumberText(form, 'max_companions')
+  };
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Until when the data of a published event is kept, by the setting of the operator. */
+export const publicUntil = (
+  { startsAt, endsAt }: { startsAt: Date; endsAt: Date | null },
+  retentionDays: number
+) => new Date((endsAt ?? startsAt).getTime() + retentionDays * DAY);

@@ -7,8 +7,15 @@ import {
   type ResponseProblems,
   type ResponseValues
 } from '#lib/response.ts';
+import {
+  characters,
+  cut,
+  isReadable,
+  readLine,
+  readLines,
+  readNumberText
+} from '#lib/form-text.ts';
 import type { ResponseInput } from './db/responses.ts';
-import { characters, cut, isReadable, readLine, readLines, readNumberText } from './form-text.ts';
 
 interface Result {
   /** Missing when there are problems. */

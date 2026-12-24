@@ -53,6 +53,9 @@ const fields = (values: Record<string, string> = {}) => ({
   end_time: '',
   time_zone: 'Europe/Zurich',
   location: '',
+  address: '',
+  description: '',
+  locale: 'en-GB',
   max_companions: '2',
   token: newToken(),
   ...values
@@ -61,10 +64,12 @@ const events = () => db.select().from(event);
 const cookieOf = ({ headers }: Awaited<ReturnType<typeof request>>) =>
   String(headers['set-cookie']?.[0]).split(';')[0] ?? '';
 
-/** Creates an event with its form. */
+/** Creates an event with its forms: a draft first, which is then published. */
 const create = async (values: Record<string, string> = {}) => {
   const sent = fields(values);
-  const answer = await post('/new', sent);
+  const draft = await post('/new', sent);
+  const preview = draft.headers.location ?? '';
+  const answer = await post(preview, {}, cookieOf(draft));
   const page = answer.headers.location ?? '';
   const address = page.replace(/\/host$/, '');
   const [stored] = await db
@@ -104,9 +109,11 @@ describe('creating an event', () => {
     const answers = await Promise.all(Array.from({ length: 6 }, () => post('/new', sent)));
     expect(answers.map(({ status }) => status)).toEqual(Array(6).fill(303));
     expect(new Set(answers.map(({ headers }) => headers.location)).size).toBe(1);
-    // With other content, the event stays what it was.
+    // Once it is published, the event stays what it was, also with other content.
+    const preview = answers[0]?.headers.location ?? '';
+    expect((await post(preview, {}, `host_token=${sent.token}`)).status).toBe(303);
     const again = await post('/new', { ...sent, title: 'Other' });
-    expect(again.headers.location).toBe(answers[0]?.headers.location);
+    expect(again.headers.location).toBe(preview.replace('/preview', ''));
     const after = await events();
     expect(after).toHaveLength(before + 1);
     expect(after.map(({ title }) => title)).not.toContain('Other');
@@ -120,6 +127,9 @@ describe('creating an event', () => {
     ['an end after 30 days', { end_date: dateIn(40), end_time: '10:00' }, /30 days/],
     ['an end before the start', { end_date: dateIn(6), end_time: '10:00' }, /before the start/],
     ['too many companions', { max_companions: '11' }, /10/],
+    ['a long address', { address: 'x'.repeat(501) }, /500 characters/],
+    ['a long description', { description: 'x'.repeat(4001) }, /4000 characters/],
+    ['a language without translation', { locale: 'fr' }, /Choose a language/],
     ['an unknown time zone', { time_zone: "Mars/Base'--" }, /time zone/i]
   ])('with %s keeps the values and stores nothing', async (_, values, problem) => {
     const before = await events();
@@ -189,7 +199,7 @@ describe('creating an event', () => {
 
   test('is only visible to those who know the address', async () => {
     const { publicId } = await create({ title: 'Hidden title' });
-    for (const page of ['/', '/new', '/deleted']) {
+    for (const page of ['/', `/new?form=${crypto.randomUUID()}`, '/deleted']) {
       const { status, body } = await get(page);
       expect(status).toBe(200);
       expect(body).not.toContain('Hidden title');

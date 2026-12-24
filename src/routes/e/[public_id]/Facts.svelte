@@ -1,36 +1,30 @@
 <script lang="ts">
+  import type { EventFacts } from '#lib/event-facts.ts';
+  import MapLinks from '#lib/MapLinks.svelte';
   import { m } from '#lib/paraglide/messages.js';
-  import type { EventFacts } from '#lib/server/event-facts.ts';
+  import { getLocale } from '#lib/paraglide/runtime.js';
 
   /** When and where the event takes place. */
   interface Props {
     facts: EventFacts;
   }
   let { facts }: Props = $props();
-  const when = $derived.by(() => {
-    const { start, end } = facts;
-    if (!end) return m.event_start(start);
-    return start.date === end.date
-      ? m.event_same_day({ date: start.date, start: start.time, end: end.time })
-      : m.event_several_days({
-          startDate: start.date,
-          start: start.time,
-          endDate: end.date,
-          end: end.time
-        });
-  });
 </script>
 
 <dl>
   <div>
     <dt>{m.event_when()}</dt>
-    <dd>{when}</dd>
+    {#each facts.when as line, index (index)}<dd>{line}</dd>{/each}
     <dd class="zone">{m.event_time_zone({ timeZone: facts.timeZone.replaceAll('_', ' ') })}</dd>
   </div>
-  {#if facts.location}
+  {#if facts.location || facts.address}
     <div>
       <dt>{m.event_where()}</dt>
-      <dd>{facts.location}</dd>
+      {#if facts.location}<dd>{facts.location}</dd>{/if}
+      {#if facts.address}
+        <dd class="address">{facts.address}</dd>
+        <dd><MapLinks address={facts.address} locale={getLocale()} /></dd>
+      {/if}
     </div>
   {/if}
 </dl>
@@ -48,5 +42,9 @@
   .zone {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+  }
+
+  .address {
+    white-space: pre-line;
   }
 </style>

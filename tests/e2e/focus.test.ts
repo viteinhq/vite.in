@@ -17,6 +17,9 @@ const EVENT = {
   end_time: '',
   time_zone: 'Europe/Zurich',
   location: '',
+  address: '',
+  description: '',
+  locale: 'de-CH',
   max_companions: '3'
 };
 const RESPONSE = {
@@ -39,6 +42,9 @@ const WRONG_EVENTS: [string, Fields][] = [
   ['end_time', { end_date: dateIn(8) }],
   ['time_zone', { time_zone: 'Mars/Phobos' }],
   ['location', { location: 'x'.repeat(90) }],
+  ['address', { address: 'Gasse '.repeat(100) }],
+  ['description', { description: 'Kuchen '.repeat(600) }],
+  ['locale', { locale: 'fr' }],
   ['max_companions', { max_companions: '11' }]
 ];
 const WRONG_RESPONSES: [string, Fields][] = [
@@ -70,9 +76,9 @@ async function submit(page: Page, fields: Fields) {
   await page.locator('form:has(select)').evaluate((element, values) => {
     const form = element as HTMLFormElement;
     for (const [name, value] of Object.entries(values)) {
-      for (const field of form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
-        `[name=${name}]`
-      )) {
+      for (const field of form.querySelectorAll<
+        HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+      >(`[name=${name}]`)) {
         if (field instanceof HTMLInputElement && field.type === 'radio') {
           field.checked = field.value === value;
         } else if (field instanceof HTMLSelectElement) {

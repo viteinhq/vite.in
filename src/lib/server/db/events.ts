@@ -1,6 +1,8 @@
 import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { isTimeZone } from '#lib/event-time.ts';
+import { publicUntil } from '#lib/event.ts';
+import { readClock } from './clock.ts';
 import { event } from './schema.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -15,6 +17,10 @@ export const visibleToGuests = and(ne(event.status, 'draft'), notExpired);
 /** True while guests can respond and change their response. */
 export const isOpen = sql<boolean>`${event.status} = 'published' and ${event.startsAt} > now()`;
 
+/** True while the host can change the event. A draft can always get a new start. */
+export const isEditable = sql<boolean>`${event.status} = 'draft'
+  or (${event.status} = 'published' and ${event.startsAt} > now())`;
+
 /** The most responses that one event takes. */
 export const MAX_RESPONSES = 500;
 
@@ -26,10 +32,13 @@ export const isFull = sql<boolean>`(select count(*) from response
 export const invitationFields = {
   title: event.title,
   hostName: event.hostName,
+  description: event.description,
+  theme: event.theme,
   startsAt: event.startsAt,
   endsAt: event.endsAt,
   timezone: event.timezone,
   locationName: event.locationName,
+  address: event.address,
   maxCompanions: event.maxCompanions,
   deleteAfter: event.deleteAfter,
   open: isOpen,
@@ -50,7 +59,7 @@ function deleteAfter(
 ): Date {
   return status === 'draft'
     ? new Date(changedAt.getTime() + DRAFT_DAYS * DAY)
-    : new Date((endsAt ?? startsAt).getTime() + retentionDays * DAY);
+    : publicUntil({ startsAt, endsAt }, retentionDays);
 }
 
 /** An unknown time zone could be stored, but no page could show the event any more. */
@@ -64,7 +73,7 @@ export async function createEvent(
   retentionDays: number
 ): Promise<Event> {
   checkTimeZone(values.timezone);
-  const now = new Date();
+  const now = await readClock(db);
   const { status = 'draft', startsAt, endsAt = null } = values;
   const [created] = await db
     .insert(event)
@@ -115,7 +124,7 @@ export async function updateEvent(
     const [before] = await tx.select().from(event).where(eq(event.id, id)).for('update');
     if (!before) return undefined;
 
-    const now = new Date();
+    const now = await readClock(tx);
     const [after] = await tx
       .update(event)
       .set({ ...changes, updatedAt: now })

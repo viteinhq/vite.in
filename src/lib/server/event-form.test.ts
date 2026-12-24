@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { readEvent, timeZones } from '#lib/server/event-form.ts';
+import { eventValues, readEvent, timeZones } from '#lib/server/event-form.ts';
 
 const NOW = new Date('2027-01-10T12:00:00Z');
 const VALID = {
@@ -11,6 +11,9 @@ const VALID = {
   end_time: '02:00',
   time_zone: 'Europe/Zurich',
   location: 'Garden',
+  address: 'Musterweg 1\r\n8000 Zürich',
+  description: 'Cake\r\n\r\nand <b>tea</b>, see https://party.example',
+  locale: 'de-CH',
   max_companions: '3'
 };
 const read = (fields: Record<string, string | Blob> = {}, now = NOW) => {
@@ -28,16 +31,36 @@ test('reads an event', () => {
       endsAt: new Date('2027-06-13T00:00:00Z'),
       timezone: 'Europe/Zurich',
       locationName: 'Garden',
+      address: 'Musterweg 1\n8000 Zürich',
+      description: 'Cake\n\nand <b>tea</b>, see https://party.example',
+      locale: 'de-CH',
       maxCompanions: 3
     },
     problems: {}
   });
 });
 
-test('end, place and companions may be left out', () => {
-  expect(
-    read({ end_date: '', end_time: '', location: ' ', max_companions: '' }).input
-  ).toMatchObject({ endsAt: null, locationName: null, maxCompanions: 0 });
+test('everything that is optional may be left out', () => {
+  const nothing = { end_date: '', end_time: '', location: ' ', address: '\n', description: ' ' };
+  expect(read({ ...nothing, max_companions: '' }).input).toMatchObject({
+    ...{ endsAt: null, locationName: null, address: null, description: null, maxCompanions: 0 }
+  });
+});
+
+test('an event that is read from the form comes back to it with the same values', () => {
+  const short: Record<string, string> = {
+    end_date: '',
+    end_time: '',
+    address: '',
+    description: ''
+  };
+  for (const fields of [{}, short]) {
+    const { input, values } = read(fields);
+    expect(input && eventValues(input)).toEqual(values);
+  }
+  const { input } = read();
+  // A language without a translation has to be chosen again.
+  expect(input && eventValues({ ...input, locale: 'fr' }).locale).toBe('');
 });
 
 test('an empty form names every field that is needed', () => {
@@ -45,7 +68,8 @@ test('an empty form names every field that is needed', () => {
     title: true,
     hostName: true,
     start: 'missing',
-    timeZone: true
+    timeZone: true,
+    locale: true
   });
   const file = new Blob(['x']);
   const files = Object.fromEntries(Object.keys(VALID).map((name) => [name, file]));
@@ -57,6 +81,9 @@ test.each<[string, Record<string, string>, object]>([
   ['a title nobody can read', { title: '\u200b' }, { title: true }],
   ['a name that is too long', { host_name: 'x'.repeat(81) }, { hostName: true }],
   ['a place that is too long', { location: 'x'.repeat(81) }, { location: true }],
+  ['an address that is too long', { address: '🎉'.repeat(501) }, { address: true }],
+  ['a description that is too long', { description: '🎉'.repeat(4001) }, { description: true }],
+  ['a language without translation', { locale: 'fr' }, { locale: true }],
   ['too many companions', { max_companions: '11' }, { maxCompanions: true }],
   ['fewer than none', { max_companions: '-1' }, { maxCompanions: true }],
   ['half a companion', { max_companions: '1.5' }, { maxCompanions: true }],

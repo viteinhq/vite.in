@@ -20,18 +20,41 @@ test.describe('the pages of the shortest way', () => {
     const start = page.getByRole('group', { name: 'Beginn' });
     await start.getByLabel('Datum').fill('2020-01-01');
     await start.getByLabel('Uhrzeit').fill('18:00');
+    const area = page.locator('summary', { hasText: 'Ende hinzufügen' });
+    if (await area.isVisible()) await area.click();
     const end = page.getByRole('group', { name: 'Ende' });
     await end.getByLabel('Datum').fill(dateIn(8));
     await page.getByRole('textbox', { name: 'Ort' }).fill('Gartenhaus');
     await page.getByRole('spinbutton').fill('3');
-    await page.getByRole('button', { name: 'Veröffentlichen' }).click();
+    await page.getByLabel('Adresse').fill(`Musterweg 1\n${'Donaudampfschifffahrt'.repeat(4)}`);
+    await page.getByLabel('Beschreibung').fill(`Kuchen\nhttps://${'party.'.repeat(20)}example`);
+    await page.getByRole('button', { name: 'Vorschau ansehen' }).click();
     await expect(page.locator('[aria-invalid=true]').first()).toBeVisible();
     await check('new with problems');
     await start.getByLabel('Datum').fill(dateIn(7));
     await end.getByLabel('Uhrzeit').fill('02:00');
-    await page.getByRole('button', { name: 'Veröffentlichen' }).click();
+    const show = page.getByRole('button', { name: 'Vorschau', exact: true });
+    if (await show.isVisible()) {
+      await show.click();
+      await expect(page.locator('article')).toBeVisible();
+      await check('live preview');
+      await page.getByRole('button', { name: 'Formular', exact: true }).click();
+    }
+    await page.getByRole('button', { name: 'Vorschau ansehen' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITLE);
+    await check('preview');
+    await page.getByRole('link', { name: 'Bearbeiten' }).click();
+    await expect(page.getByLabel('Titel', { exact: true })).toHaveValue(TITLE);
+    await check('edit a draft');
+    await page.goBack();
+    await page.getByRole('button', { name: 'Veröffentlichen' }).click();
+    await expect(page.getByRole('link', { name: 'Einladung bearbeiten' })).toBeVisible();
     await check('host without responses');
+    await page.getByRole('link', { name: 'Einladung bearbeiten' }).click();
+    await expect(page.getByRole('button', { name: 'Änderungen speichern' })).toBeVisible();
+    await check('edit');
+    await page.goBack();
+    await expect(page).toHaveURL(/\/host$/);
     const host = page.url();
     const invitation = host.replace(/\/host$/, '');
     await page.goto(invitation);
@@ -93,8 +116,11 @@ test.describe('the time zone of a new event', () => {
     await page.waitForTimeout(300);
     await expect(zone(page)).toHaveValue(expected);
   };
+  const openSettings = (page: Page) =>
+    page.locator('summary', { hasText: 'More settings' }).click();
   /** Uses the keyboard, so that the browser knows that somebody has chosen. */
   const choose = async (page: Page, first: string) => {
+    if (!(await zone(page).isVisible())) await openSettings(page);
     await zone(page).focus();
     await page.keyboard.type(first);
     await page.keyboard.press('Tab');
@@ -167,6 +193,7 @@ test.describe('the time zone of a new event', () => {
     test('stays as it is while the visitor uses the field', async ({ page }) => {
       const release = await holdScripts(page);
       await page.goto('/new', { waitUntil: 'commit' });
+      await openSettings(page);
       await zone(page).focus();
       release();
       await stays(page, ZURICH);
@@ -204,13 +231,14 @@ test.describe('the time zone of a new event', () => {
     test('stays what was sent when the form is rejected', async ({ page }) => {
       await page.goto('/new');
       for (const chosen of ['Asia/Tokyo', ZURICH]) {
+        if (!(await zone(page).isVisible())) await openSettings(page);
         await zone(page).selectOption(chosen);
         await page.getByLabel('Title', { exact: true }).fill('Party');
         await page.getByLabel('Your name').fill('Lena');
         const start = page.getByRole('group', { name: 'Start' });
         await start.getByLabel('Date').fill('2020-01-01');
         await start.getByLabel('Time').fill('18:00');
-        await page.getByRole('button', { name: 'Publish' }).click();
+        await page.getByRole('button', { name: 'Show preview' }).click();
         await expect(start.getByLabel('Date')).toHaveAttribute('aria-invalid', 'true');
         await stays(page, chosen);
       }
@@ -268,6 +296,8 @@ test.describe('a rejected form', () => {
       end_date: '',
       end_time: '',
       location: '',
+      address: '',
+      description: '',
       max_companions: '3'
     };
     for (const [wrong, field, problem] of [
@@ -278,19 +308,27 @@ test.describe('a rejected form', () => {
       [{ end_date: dateIn(8) }, 'end_time', 'or leave both empty'],
       [{ end_date: dateIn(6), end_time: '10:00' }, 'end_date', 'before the start'],
       [{ location: 'x'.repeat(90) }, 'location', '80 characters'],
+      [{ address: 'x'.repeat(501) }, 'address', '500 characters'],
+      [{ description: 'x'.repeat(4001) }, 'description', '4000 characters'],
       [{ max_companions: '11' }, 'max_companions', 'Enter a number from 0 to']
     ] as const) {
       await page.goto('/new');
       await page.waitForLoadState('networkidle');
       await expect(page.locator('[autofocus]')).toHaveCount(0);
-      await page.locator('form:has(select) input').evaluateAll((inputs) => {
+      const area = page.locator('summary', { hasText: 'Add an end' });
+      if (await area.isVisible()) await area.click();
+      await page.locator('form:has(select) :is(input, textarea)').evaluateAll((inputs) => {
         for (const input of inputs) input.removeAttribute('maxlength');
       });
       for (const [name, value] of Object.entries({ ...values, ...wrong })) {
         await page.locator(`[name=${name}]`).fill(value);
       }
-      await send(page, 'Publish');
+      await send(page, 'Show preview');
       await starts(page, field, problem);
+      // Nothing that was entered gets lost.
+      for (const [name, value] of Object.entries({ ...values, ...wrong })) {
+        await expect(page.locator(`[name=${name}]`)).toHaveValue(value);
+      }
     }
   });
 

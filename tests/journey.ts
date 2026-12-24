@@ -10,12 +10,23 @@ const TEXTS = {
     date: 'Datum',
     time: 'Uhrzeit',
     zone: 'Zeitzone',
-    place: 'Ort',
+    place: 'Ort (freiwillig)',
     companions: 'Begleitpersonen pro Antwort',
     publish: 'Veröffentlichen',
+    addEnd: 'Ende hinzufügen',
+    end: 'Ende (freiwillig)',
+    more: 'Mehr Einstellungen',
+    language: 'Sprache der Einladung',
+    address: 'Adresse (freiwillig)',
+    description: 'Beschreibung (freiwillig)',
+    preview: 'Vorschau ansehen',
+    edit: 'Bearbeiten',
+    editInvitation: 'Einladung bearbeiten',
+    save: 'Änderungen speichern',
+    draft: 'Diesen Entwurf siehst nur du.',
     past: 'Der Beginn muss in der Zukunft liegen.',
     lost: 'Geht er verloren, lässt er sich nicht wiederherstellen.',
-    invited: 'Lena Muster lädt dich ein',
+    invited: 'Es lädt ein: Lena Muster',
     name: 'Dein Name',
     yes: 'Ja',
     no: 'Nein',
@@ -45,12 +56,23 @@ const TEXTS = {
     date: 'Date',
     time: 'Time',
     zone: 'Time zone',
-    place: 'Place',
+    place: 'Place (optional)',
     companions: 'Companions per response',
     publish: 'Publish',
+    addEnd: 'Add an end',
+    end: 'End (optional)',
+    more: 'More settings',
+    language: 'Language of the invitation',
+    address: 'Address (optional)',
+    description: 'Description (optional)',
+    preview: 'Show preview',
+    edit: 'Edit',
+    editInvitation: 'Edit the invitation',
+    save: 'Save changes',
+    draft: 'Only you can see this draft.',
     past: 'The start must be in the future.',
     lost: 'If it gets lost, it cannot be restored.',
-    invited: 'Lena Muster invites you',
+    invited: 'Hosted by Lena Muster',
     name: 'Your name',
     yes: 'Yes',
     no: 'No',
@@ -86,7 +108,7 @@ interface Options {
 
 /**
  * The shortest way through the whole app, with one browser for the host and one for the guest:
- * invite, respond, change, count and delete. Returns the addresses that no longer work at the end.
+ * invite, preview, edit, publish, respond, change, count and delete. Returns the addresses that no longer work at the end.
  */
 export async function travel(browser: Browser, options: Options): Promise<string[]> {
   const { origin, locale, javaScriptEnabled = false, retentionDays = 30 } = options;
@@ -108,27 +130,72 @@ export async function travel(browser: Browser, options: Options): Promise<string
     await host.getByRole('link', { name: t.create }).click();
     const button = (name: string) => host.getByRole('button', { name, exact: true });
 
+    // Without JavaScript every area is open. With it, most people do not need two of them.
+    for (const [area, label] of [
+      [t.addEnd, host.getByRole('group', { name: t.end, exact: true })],
+      [t.more, host.getByLabel(t.language)]
+    ] as const) {
+      const summary = host.locator('summary', { hasText: area });
+      await expect(summary).toBeVisible({ visible: javaScriptEnabled });
+      await expect(label).toBeVisible({ visible: !javaScriptEnabled });
+      if (javaScriptEnabled) await summary.click();
+      await expect(label).toBeVisible();
+    }
+
     // 1 Create: the form comes back with everything that was entered, and names the problem.
+    await expect(host.getByLabel(t.language)).toHaveValue(locale);
     await expect(host.getByLabel(t.zone)).toHaveValue('Europe/Zurich');
     await host.getByLabel(t.title, { exact: true }).fill(title);
     await host.getByLabel(t.host, { exact: true }).fill('Lena Muster');
     const start = host.getByRole('group', { name: t.start, exact: true });
     await start.getByLabel(t.date).fill(inputDate(day(-2)));
     await start.getByLabel(t.time).fill('12:00');
-    await host.getByRole('textbox', { name: t.place }).fill('Gartenhaus');
+    await host.getByLabel(t.place).fill('Gartenhaus');
     await host.getByRole('spinbutton', { name: t.companions }).fill('3');
-    await button(t.publish).click();
+    await host.getByLabel(t.address).fill('Musterweg 1\n8000 Zürich');
+    const description = 'Mit Kuchen.\n\nMehr dazu: https://party.example';
+    await host.getByLabel(t.description).fill(description);
+    await button(t.preview).click();
     await expect(start.getByLabel(t.date)).toHaveAccessibleDescription(new RegExp(t.past));
     await expect(host.getByLabel(t.title, { exact: true })).toHaveValue(title);
     await expect(host.getByLabel(t.host, { exact: true })).toHaveValue('Lena Muster');
     await expect(start.getByLabel(t.time)).toHaveValue('12:00');
-    await expect(host.getByRole('textbox', { name: t.place })).toHaveValue('Gartenhaus');
+    await expect(host.getByLabel(t.place)).toHaveValue('Gartenhaus');
     await expect(host.getByRole('spinbutton', { name: t.companions })).toHaveValue('3');
+    await expect(host.getByLabel(t.address)).toHaveValue('Musterweg 1\n8000 Zürich');
+    await expect(host.getByLabel(t.description)).toHaveValue(description);
     await start.getByLabel(t.date).fill(inputDate(day(14)));
 
-    // 2 Publish: the page of the host shows both links.
+    // 2 Preview: only the host sees the draft, and can still change it.
+    await button(t.preview).click();
+    await expect(host).toHaveURL(/\/host\/preview$/);
+    const heading = host.getByRole('heading', { level: 1 });
+    await expect(heading).toHaveText(title);
+    await expect(host.getByText(t.draft)).toBeVisible();
+    await expect(host.getByText(t.lost)).toBeVisible();
+    await expect(host.getByText(t.invited)).toBeVisible();
+    expect(await host.locator('article .description').innerText()).toBe(description);
+    const stranger = await visiting.newPage();
+    const draft = host.url().replace('/host/preview', '');
+    expect((await stranger.goto(draft))?.status()).toBe(404);
+    await stranger.close();
+    await host.getByRole('link', { name: t.edit, exact: true }).click();
+    await expect(host.getByLabel(t.description)).toHaveValue(description);
+    await expect(start.getByLabel(t.date)).toHaveValue(inputDate(day(14)));
+    await host.getByLabel(t.title, { exact: true }).fill(`${title} 2`);
+    await button(t.preview).click();
+    await expect(heading).toHaveText(`${title} 2`);
+    await expect(host).toHaveURL(`${draft}/host/preview`);
+
+    // Publish: the page of the host shows both links, and leads to the form once more.
     await button(t.publish).click();
-    await expect(host.getByRole('heading', { level: 1 })).toHaveText(title);
+    await expect(host).toHaveURL(`${draft}/host`);
+    await host.getByRole('link', { name: t.editInvitation }).click();
+    await expect(host.getByLabel(t.title, { exact: true })).toHaveValue(`${title} 2`);
+    await host.getByLabel(t.title, { exact: true }).fill(title);
+    await button(t.save).click();
+    await expect(host).toHaveURL(`${draft}/host`);
+    await expect(heading).toHaveText(title);
     await expect(host.getByText(t.lost)).toBeVisible();
     const links = host.locator('section a');
     await expect(links).toHaveCount(2);

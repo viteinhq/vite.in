@@ -1,4 +1,5 @@
-// Reads the texts that visitors enter. The database limits their length once more.
+// Reads the texts that visitors enter. The database limits their length once more. The live preview
+// reads them in the same way, so that it shows what would be stored.
 
 /** Counts characters the way Postgres does. `length` counts most emoji twice. */
 export const characters = (text: string) => [...text].length;
