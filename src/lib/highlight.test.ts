@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import {
   cleanHighlight,
@@ -159,6 +160,24 @@ describe('the room a figure needs', () => {
   test('is fixed for letters with an accent that not every font of the app has', () => {
     for (const text of ['Ḧ', 'Ṁ', 'Ḍ', 'Ṇ', 'Ǵ', 'Ȯ', 'ǧ', 'Ấ']) {
       expect(roomFor(text).isDrawn, text).toBe(true);
+    }
+  });
+
+  test('counts joined emojis like all others, also those that no list has', () => {
+    const texts = ['🏳\u200d🌈', '❤\u200d🔥', '👁\u200d🗨', '🐱\u200d👤', '🇽🇽', '★🏽'];
+    for (const text of texts) {
+      expect(highlightProblem(text.repeat(6)), text).toBeUndefined();
+      expect(roomFor(text.repeat(6)).tenths, text).toBe(tenths('葛\u{e0100}'.repeat(6)));
+      expect(tenths(`${text.repeat(3)}🎉🎂🥳`), text).toBe(tenths(text.repeat(6)));
+    }
+  });
+
+  test('never exceeds the largest step in the style sheet', () => {
+    const steps =
+      readFileSync('src/lib/ui/Figure.svelte', 'utf8').split("[data-whole='").length - 1;
+    // Far more than six characters, which no form accepts.
+    for (const text of ['௵'.repeat(50), 'W'.repeat(50), `${'நி'.repeat(50)}40`]) {
+      expect(Math.floor(tenths(text) / 10), text).toBe(steps);
     }
   });
 

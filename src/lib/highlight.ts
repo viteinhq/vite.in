@@ -107,6 +107,10 @@ const isWide = (character: string) =>
     character.normalize('NFC')
   );
 
+/** As wide as an emoji, also when no list has it. */
+const LIKE_EMOJI =
+  /^\p{Script=Han}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200d\p{Extended_Pictographic}/u;
+
 /** Usual widths of letters and symbols in other fonts, in hundredths of their size. */
 const USUAL_WIDTHS: [RegExp, number][] = [
   [/[\u2070-\u209c]/, 32],
@@ -120,7 +124,7 @@ const USUAL_WIDTHS: [RegExp, number][] = [
  * same, so it lies between their fonts for known characters. For others it is a usual width.
  */
 function drawnWidth(character: string): number {
-  if (EMOJI?.test(character) || /^\p{Script=Han}/u.test(character)) return 110;
+  if (EMOJI?.test(character) || LIKE_EMOJI.test(character)) return 110;
   // Marks above and below a letter need no room.
   const known = knownWidth(character) ?? knownWidth(character.normalize('NFD').charAt(0));
   if (known !== undefined) return 1.2 * known;
@@ -132,6 +136,9 @@ function drawnWidth(character: string): number {
 
 /** Room at both ends of a picture for letters that lean out of it, in hundredths. */
 export const DRAWN_MARGIN = 20;
+
+/** The largest step in the style sheet, see Figure.svelte. A longer picture is squeezed instead. */
+const MAX_TENTHS = 79;
 
 export interface FigureRoom {
   /** In tenths of the font size, without the characters in `wide`. */
@@ -156,7 +163,8 @@ export function roomFor(text: string): FigureRoom {
     (sum, character) => sum + (isDrawn ? drawnWidth(character) : (knownWidth(character) ?? 0)),
     isDrawn ? 2 * DRAWN_MARGIN : 0
   );
-  return { tenths: Math.ceil(width / 10), wide: isDrawn ? 0 : wide.length, isDrawn };
+  const tenths = Math.min(Math.ceil(width / 10), MAX_TENTHS);
+  return { tenths, wide: isDrawn ? 0 : wide.length, isDrawn };
 }
 
 /** True when nothing sticks out above the capital letters or below the line. */

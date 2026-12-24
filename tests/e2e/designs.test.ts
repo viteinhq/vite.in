@@ -207,7 +207,9 @@ test.describe('the highlight', () => {
       'عيد 40',
       // Letters that only some fonts have, and characters with a variant.
       'ḦḦḦḦḦḦ',
-      '葛\u{e0100}'.repeat(6)
+      '葛\u{e0100}'.repeat(6),
+      // Joined emojis that are in no list, so each system draws them in its own way.
+      '🏳\u200d🌈❤\u200d🔥👁\u200d🗨🐱\u200d👤🇽🇽★🏽'
     ]
   ];
   for (const theme of THEMES) {
