@@ -1,0 +1,106 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6a491242-de7b-45da-8864-442906a17475",
+  "prevIds": [
+    "23aa09bf-7a7a-4c0e-93ae-a7b02cf94303"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "theme_variant"
+      ],
+      "writes": [
+        "s|col|public.event.theme_variant",
+        "n|col|public.event.theme_variant",
+        "e|col|public.event.theme_variant"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "highlight"
+      ],
+      "writes": [
+        "s|col|public.event.highlight",
+        "n|col|public.event.highlight",
+        "e|col|public.event.highlight"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "theme"
+      ],
+      "writes": [
+        "s|colprop|public.event.theme.default"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public",
+        "n|col|public.event.theme"
+      ],
+      "sqlHash": "d819f2a00baf1fff"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event",
+        "name": "theme_variant",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event",
+        "name": "highlight",
+        "type": "varchar(100)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"event\",\"theme\"]",
+      "set": {
+        "default": "'plakat'"
+      }
+    }
+  ]
+}

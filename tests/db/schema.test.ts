@@ -120,6 +120,7 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       ['description', 4001],
       ['address', 501],
       ['theme', 51],
+      ['highlight', 101],
       ['locale', 36]
     ])('an event whose %s has %i characters', (field, length) =>
       rejects(newEvent({ [field]: 'x'.repeat(length) }), TOO_LONG)
