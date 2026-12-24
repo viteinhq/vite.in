@@ -183,6 +183,8 @@ test('a text that is too long comes back whole with its problem', async ({ page 
   // Longer than allowed, as a program for texts would paste it.
   for (const [name, text, problem] of [
     ['title', 'Fest '.repeat(30).trim(), 'höchstens 120 Zeichen'],
+    ['host_name', 'Lena '.repeat(20).trim(), 'höchstens 80 Zeichen'],
+    ['location', 'Garten '.repeat(15).trim(), 'höchstens 80 Zeichen'],
     ['description', 'Apéro 🎉'.repeat(644), 'höchstens 4000 Zeichen'],
     ['address', 'Weg 🎉'.repeat(120), 'höchstens 500 Zeichen']
   ] as const) {
@@ -446,6 +448,21 @@ test.describe('the live preview', () => {
       await problem.boundingBox()
     ];
     expect((message?.y ?? 0) - (field?.y ?? 0) - (field?.height ?? 0)).toBeLessThan(24);
+  });
+
+  test('stays visible beside the form while scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.goto('/new');
+    await settle(page);
+    await fill(page, { ...EVENT, address: '', description: '' });
+    const title = page.locator('[name=title]');
+    const heading = live(page).getByRole('heading', { name: EVENT.title });
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    await page.mouse.move(300, 300);
+    await page.mouse.wheel(0, 300);
+    await expect(title).not.toBeInViewport();
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await live(page).boundingBox())?.y).toBe(0);
   });
 
   test('takes turns with the form on a phone', async ({ page }) => {
