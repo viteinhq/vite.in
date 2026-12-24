@@ -8,13 +8,15 @@
    */
   interface Props {
     label: string;
+    /** What is inside. */
+    hint?: string;
     /** Open from the beginning, because something inside needs attention. */
     open?: boolean;
     /** Also opens when the browser fills in a text again, for example after going back. */
     opensWhenFilled?: boolean;
     children: Snippet;
   }
-  let { label, open = false, opensWhenFilled = false, children }: Props = $props();
+  let { label, hint, open = false, opensWhenFilled = false, children }: Props = $props();
   const id = $props.id();
 
   // Somebody may open it before the scripts arrive.
@@ -25,7 +27,9 @@
   onMount(() => {
     if (!opensWhenFilled) return;
     const look = () => {
-      const inputs = details.querySelectorAll('input');
+      const inputs = details.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+        'input:not([type=hidden]), textarea'
+      );
       if ([...inputs].some(({ value }) => value !== '')) isOpen = true;
     };
     look();
@@ -37,7 +41,11 @@
 
 <!-- The browser cannot show its message at a field that is hidden, so this opens first. -->
 <details {id} bind:this={details} bind:open={isOpen} oninvalidcapture={() => (details.open = true)}>
-  <summary>{label}</summary>
+  <summary>
+    <span>
+      {label}{#if hint}<span class="hint">{hint}</span>{/if}
+    </span>
+  </summary>
   <div class="inside">{@render children()}</div>
 </details>
 
@@ -58,6 +66,13 @@
 
   summary::-webkit-details-marker {
     display: none;
+  }
+
+  .hint {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: normal;
   }
 
   summary::before {
