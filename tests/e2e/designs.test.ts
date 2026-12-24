@@ -136,6 +136,28 @@ test.describe('beside each other', () => {
   }
 });
 
+test.describe('the first screen', () => {
+  test.use({ locale: 'de-CH', viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+
+  for (const theme of THEMES) {
+    test(`of ${theme} shows the form beside a very long description`, async ({ page }) => {
+      const description = 'Es gibt Feuer, lange Tische und viel zu viel Kuchen. '.repeat(80);
+      const { invitation } = await createEvent({
+        ...{ ...FULL, theme, locale: 'de-CH', description: description.slice(0, 4000) }
+      });
+      await show(page, invitation);
+      const top = async (selector: string) =>
+        (await page.locator(selector).boundingBox())?.y ?? Infinity;
+      const name = await page.locator('.form input[type=text]').first().boundingBox();
+      expect((name?.y ?? Infinity) + (name?.height ?? 0)).toBeLessThan(800);
+      // A form beside a card begins where the card begins.
+      if (theme === 'briefkarte') {
+        expect(Math.abs((await top('.form')) - (await top('header')))).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+});
+
 test.describe('the highlight', () => {
   test.use({ locale: 'de-CH', reducedMotion: 'reduce' });
 
@@ -171,7 +193,18 @@ test.describe('the highlight', () => {
       '௵௵',
       'JA﷽!',
       'नमः',
-      'سلام'
+      'سلام',
+      // Letters and symbols that lean out of their length, and some beside each other.
+      '✓',
+      'ƒ',
+      'ﬁ',
+      'Ü40',
+      'JA 40',
+      '€50',
+      'm²',
+      '¥99',
+      '₺₹',
+      'عيد 40'
     ]
   ];
   for (const theme of THEMES) {
@@ -224,20 +257,23 @@ test.describe('the highlight', () => {
           await page.setViewportSize({ width, height: 800 });
           expect(await findOverflow(page, fontSize), place).toEqual([]);
           const text = page.locator('.highlight .text');
-          const { used, room, size } = await text.evaluate((element) => {
+          const { used, room, disc, size } = await text.evaluate((element) => {
             const range = document.createRange();
             range.selectNodeContents(element);
             // Drawn letters have a length of their own, and the text is only for screen readers.
-            const drawn = element.querySelector('[aria-hidden]') ?? range;
+            const drawn = element.querySelector('svg') ?? range;
             const stage = element.closest('.stage');
             if (!stage) throw new Error('The figure is missing');
             return {
               used: drawn.getBoundingClientRect().width,
               room: stage.getBoundingClientRect().width,
+              disc: element.closest('.figure')?.getBoundingClientRect().width ?? 0,
               size: parseFloat(getComputedStyle(element).fontSize)
             };
           });
           expect(used / room, place).toBeLessThan(0.97);
+          // The moon does not grow with the text, and is narrower where the text ends.
+          if (theme === 'papiergarten') expect(used / disc, place).toBeLessThan(0.87);
           expect(size, place).toBeGreaterThanOrEqual(theme === 'briefkarte' ? 24 : 16);
           if (width === 320 || width === 768) continue;
           // Without the box that keeps marks inside, the picture is the same: it cuts nothing off.
@@ -306,6 +342,123 @@ test.describe('the highlight', () => {
     });
   }
 
+  for (const theme of THEMES) {
+    test(`of ${theme} stands in the order in which it is read`, async ({ page }) => {
+      const { invitation } = await createEvent({ ...FULL, theme });
+      await page.setViewportSize({ width: 360, height: 800 });
+      // Left the text, right what the eye sees from left to right, without vowel marks.
+      for (const [highlight, expected] of [
+        ['שלום', 'םולש'],
+        ['שָׁלוֹם', 'םולש'],
+        ['שלום!', '!םולש'],
+        ['أب وأم', 'مأو بأ'],
+        ['عيد 40', '40 ديع'],
+        ['40 עיד', 'דיע 40'],
+        ['JA ﷽!', 'JA ﷽!'],
+        ['40 ½', '40 ½']
+      ] as const) {
+        await query('update event set highlight = $1 where public_id = $2', [
+          ...[highlight, idOf(invitation)]
+        ]);
+        await show(page, invitation);
+        const seen = await page.locator('.highlight .text').evaluate((element) => {
+          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+          const found: { character: string; x: number }[] = [];
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (!(node instanceof Text) || node.parentElement?.closest('.visually-hidden'))
+              continue;
+            const drawn = node.parentElement?.closest('text');
+            const start = node.data.length - node.data.trimStart().length;
+            for (const { segment, index } of new Intl.Segmenter().segment(node.data)) {
+              const range = document.createRange();
+              range.setStart(node, index);
+              range.setEnd(node, index + segment.length);
+              const box = range.getBoundingClientRect();
+              const matrix = drawn?.getScreenCTM();
+              if (!segment.trim() && (index < start || index >= node.data.trimEnd().length))
+                continue;
+              // The browser knows where a drawn character starts and ends.
+              const x =
+                drawn && matrix
+                  ? new DOMPoint(
+                      drawn.getExtentOfChar(index - start).x +
+                        drawn.getExtentOfChar(index - start).width / 2,
+                      0
+                    ).matrixTransform(matrix).x
+                  : box.left + box.width / 2;
+              found.push({ character: [...segment.normalize('NFC')][0] ?? '', x });
+            }
+          }
+          return found
+            .toSorted((a, b) => a.x - b.x)
+            .map(({ character }) => character)
+            .join('');
+        });
+        expect(seen, highlight).toBe(expected);
+      }
+    });
+  }
+
+  test('has its point inside of the last nought or beside the text', async ({ page, context }) => {
+    test.skip(!hasScripts(), 'The style is the same without scripts');
+    const empty = await context.newPage();
+    const { invitation } = await createEvent({ ...FULL, theme: 'plakat', themeVariant: 1 });
+    await page.setViewportSize({ width: 360, height: 800 });
+    for (const highlight of ['40', 'JA!', '14', 'Ü40', 'JA 40', '€50', 'm²', 'עיד 40', '½ 40']) {
+      await query('update event set highlight = $1 where public_id = $2', [
+        ...[highlight, idOf(invitation)]
+      ]);
+      await show(page, invitation);
+      const picture = await page.locator('.stage').screenshot();
+      const { point, letters } = await empty.evaluate(async (source) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${source}`;
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+        canvas?.drawImage(image, 0, 0);
+        const { data } = canvas?.getImageData(0, 0, image.width, image.height) ?? { data: [] };
+        /** The first and the last line with this colour. */
+        const lines = (matches: (red: number, green: number, blue: number) => boolean) => {
+          const found: number[] = [];
+          for (let place = 0; place < data.length; place += 4) {
+            const [red = 0, green = 0, blue = 0] = data.slice(place, place + 3);
+            if (matches(red, green, blue)) found.push(Math.floor(place / 4 / image.width));
+          }
+          return { first: found[0] ?? -1, last: found.at(-1) ?? -1 };
+        };
+        return {
+          point: lines((red, green, blue) => blue > 150 && red < 90 && green < 90),
+          letters: lines((red, green, blue) => Math.max(red, green, blue) < 60)
+        };
+      }, picture.toString('base64'));
+      expect(point.first, highlight).toBeGreaterThan(letters.first);
+      expect(point.last, highlight).toBeLessThanOrEqual(letters.last + 1);
+    }
+  });
+
+  test('keeps the shape of common symbols', async ({ page }) => {
+    const { invitation } = await createEvent({ ...FULL, theme: 'plakat' });
+    for (const highlight of ['²', 'm²', '¥99', '€50', '£5', '₹', '₺', '½', '20 °', '±1', '™']) {
+      await query('update event set highlight = $1 where public_id = $2', [
+        ...[highlight, idOf(invitation)]
+      ]);
+      await show(page, invitation);
+      // How much wider than its font a drawn text is. All others have the width of their font.
+      const stretched = await page.locator('.highlight .text').evaluate((element) =>
+        [...element.querySelectorAll('text')].map((text) => {
+          const length = text.textLength.baseVal.value;
+          text.removeAttribute('textLength');
+          return length / text.getComputedTextLength();
+        })
+      );
+      for (const factor of stretched) {
+        expect(factor, highlight).toBeGreaterThan(0.6);
+        expect(factor, highlight).toBeLessThan(1.5);
+      }
+    }
+  });
+
   test('fills most of the width of a poster', async ({ page }) => {
     const { invitation } = await createEvent({ ...FULL, theme: 'plakat', highlight: '40' });
     await page.setViewportSize({ width: 360, height: 800 });
@@ -345,10 +498,9 @@ for (const locale of ['de-CH', 'en-GB']) {
   test.describe(`what can be read in ${locale}`, () => {
     test.use({ locale });
 
-    for (const highlight of ['JA!', null]) {
-      test(`is the same in every design ${highlight ? 'with' : 'without'} a highlight`, async ({
-        page
-      }) => {
+    // The second one is drawn, so the text for screen readers stands beside it.
+    for (const highlight of ['JA!', 'سلام', null]) {
+      test(`is the same in every design with ${highlight ?? 'no highlight'}`, async ({ page }) => {
         const { invitation } = await createEvent({ ...FULL, locale, highlight });
         const texts = new Set<string>();
         for (const { theme, themeVariant } of DESIGNS) {
@@ -362,7 +514,7 @@ for (const locale of ['de-CH', 'en-GB']) {
         expect(texts.size).toBe(1);
         const [text = ''] = texts;
         expect(text).toContain('Lena wird 40');
-        expect(text.split('JA!')).toHaveLength(highlight ? 2 : 1);
+        expect(text.split(highlight ?? 'JA!')).toHaveLength(highlight ? 2 : 1);
       });
     }
   });
@@ -558,6 +710,18 @@ test('the names of the designs have a reserve, also where letters are a little w
               return name.clientWidth - word - mark;
             })
           );
+          // The choice has a mark, so that it does not depend on a colour.
+          const marks = await page.locator('.design label:visible').evaluateAll((labels) =>
+            labels.map((label) => {
+              const face = label.querySelector('.face');
+              return {
+                isMarked: face !== null && getComputedStyle(face, '::after').content.includes('✓'),
+                isChosen: label.querySelector('input')?.checked
+              };
+            })
+          );
+          expect(marks.filter(({ isMarked }) => isMarked)).toHaveLength(2);
+          expect(marks.filter(({ isMarked, isChosen }) => isMarked !== isChosen)).toEqual([]);
           expect(reserves).toHaveLength(6);
           expect(
             Math.min(...reserves),
