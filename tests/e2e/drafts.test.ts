@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Pool } from 'pg';
-import { createEvent, databaseUrl } from './event.ts';
+import { createEvent, databaseUrl, reveal } from './event.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const dateIn = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
@@ -25,6 +25,7 @@ const settle = async (page: Page) => {
 };
 const fill = async (page: Page, values: Record<string, string>) => {
   for (const [name, value] of Object.entries(values)) {
+    await reveal(page, name);
     await page.locator(`[name=${name}]`).fill(value);
   }
 };
@@ -81,10 +82,6 @@ for (const locale of ['de-CH', 'en-GB']) {
     await page.goto('/new');
     await settle(page);
     await fill(page, EVENT);
-    if (hasScripts()) {
-      await page.locator('summary', { hasText: 'Mehr Einstellungen' }).click();
-      await page.locator('summary', { hasText: 'Ende hinzufügen' }).click();
-    }
     await fill(page, { end_date: dateIn(21), end_time: '02:00' });
     await page.getByLabel('Sprache der Einladung').selectOption(locale);
     const live = hasScripts() ? await invitation(page) : undefined;
@@ -364,7 +361,10 @@ test.describe('areas that most people do not need', () => {
     test('open when the browser misses something inside', async ({ page }) => {
       await page.goto('/new');
       await settle(page);
-      await fill(page, EVENT);
+      // Everything but the field in the same area, which stays closed.
+      const others = Object.entries(EVENT).filter(([name]) => name !== 'max_companions');
+      await fill(page, Object.fromEntries(others));
+      await expect(zone(page)).toBeHidden();
       await zone(page).evaluate((field) => {
         (field as HTMLSelectElement).selectedIndex = -1;
       });
@@ -393,7 +393,6 @@ test.describe('the live preview', () => {
       await expect(live(page)).toContainText(text);
     }
     expect(await live(page).locator('.description').innerText()).toBe(TEXT);
-    await page.locator('summary', { hasText: 'Mehr Einstellungen' }).click();
     await page.getByLabel('Zeitzone').selectOption('Asia/Tokyo');
     await expect(live(page)).toContainText('Ortszeit Asia/Tokyo');
     await page.getByLabel('Sprache der Einladung').selectOption('en-GB');
@@ -431,7 +430,7 @@ test.describe('the live preview', () => {
     await description.focus();
     const top = () => description.evaluate((field) => field.getBoundingClientRect().top);
     const start = await top();
-    for (let line = 0; line < 40; line++) {
+    for (let line = 0; line < 60; line++) {
       await page.keyboard.insertText(`Zeile ${line}\n`);
       expect(await top()).toBe(start);
     }

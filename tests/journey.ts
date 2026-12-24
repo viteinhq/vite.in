@@ -161,7 +161,7 @@ export async function travel(browser: Browser, options: Options): Promise<string
     await expect(host.getByLabel(t.host, { exact: true })).toHaveValue('Lena Muster');
     await expect(start.getByLabel(t.time)).toHaveValue('12:00');
     await expect(host.getByLabel(t.place)).toHaveValue('Gartenhaus');
-    await expect(host.getByRole('spinbutton', { name: t.companions })).toHaveValue('3');
+    await expect(host.locator('[name=max_companions]')).toHaveValue('3');
     await expect(host.getByLabel(t.address)).toHaveValue('Musterweg 1\n8000 Zürich');
     await expect(host.getByLabel(t.description)).toHaveValue(description);
     await start.getByLabel(t.date).fill(inputDate(day(14)));

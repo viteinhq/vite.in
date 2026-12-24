@@ -99,7 +99,7 @@ describe.each(POSTGRES_VERSIONS)('the rules for responses on Postgres %i', (vers
     test('new responses', async () => {
       const party = await app.invite();
       await app.set(party, changes);
-      const forms = [
+      const forms: Record<string, string>[] = [
         { status: 'yes' },
         { status: 'maybe' },
         { status: 'no' },
@@ -144,7 +144,8 @@ describe.each(POSTGRES_VERSIONS)('the rules for responses on Postgres %i', (vers
         expect(guest.status).toBe(OK);
         const before = await app.read(guest);
         await app.set(party, changes);
-        const { status } = await app.change(guest, { ...form, note: 'New note' });
+        const sent = { ...(form as Record<string, string>), note: 'New note' };
+        const { status } = await app.change(guest, sent);
         answers.push(status);
         const after = await app.read(guest);
         if (status === OK) expect(after).toMatchObject({ status: form.status, note: 'New note' });

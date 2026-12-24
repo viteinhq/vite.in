@@ -154,13 +154,14 @@ describe('answers', () => {
   test('and names of companions have limits, and belong to somebody', async () => {
     const party = await app.invite();
     const names = (fields: Record<string, string>) => app.respond(party.address, fields);
-    for (const fields of [
+    const wrong: Record<string, string>[] = [
       { adult_names: 'Bob' },
       { companion_adults: '1', adult_names: 'Bob\nCem' },
       { companion_adults: '1', child_names: 'Bob' },
       { companion_children: '1', child_names: 'x'.repeat(81) },
       { companion_adults: '1', adult_names: TOO_MUCH }
-    ]) {
+    ];
+    for (const fields of wrong) {
       const { status, answer } = await names(fields);
       expect(status).toBe(400);
       expect(answer.body.length).toBeLessThan(40_000);
@@ -338,8 +339,9 @@ describe('questions', () => {
       expect(body.includes('<script>alert')).toBe(false);
       expect(body.length).toBeLessThan(40_000);
     }
-    for (const fields of [{ id: '' }, { id: 'x' }, { replaces: '' }, { replaces: "' or 1=1" }]) {
-      expect((await save(party, fields)).status).toBe(400);
+    for (const id of ['', 'x', "' or 1=1"]) {
+      expect((await save(party, { id })).status).toBe(400);
+      expect((await save(party, { replaces: id })).status).toBe(400);
     }
     expect(await app.questionsOf(party)).toEqual([]);
     for (const [id, place] of [
