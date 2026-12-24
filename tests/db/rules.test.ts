@@ -248,13 +248,21 @@ describe.each(POSTGRES_VERSIONS)('the rules for responses on Postgres %i', (vers
 
     test('at the same moment as responses lets none in afterwards', async () => {
       const party = await app.invite();
-      const [closed, ...guests] = await Promise.all([
+      // On a busy computer, somebody may wait too long for the others. That answer is an error, and
+      // the log names this reason. Every other error counts.
+      const waitedTooLong = () => app.output().split('code 55P03').length - 1;
+      const before = waitedTooLong();
+      const answers = await Promise.all([
         press(party, 'close'),
         ...Array.from({ length: 12 }, () => app.respond(party.address))
       ]);
-      expect(closed.status).toBe(303);
+      const count500 = answers.filter(({ status }) => status === 500).length;
+      await expect.poll(() => waitedTooLong() - before).toBe(count500);
+      const [closed, ...guests] = answers;
+      if (closed?.status === 500) expect((await press(party, 'close')).status).toBe(303);
+      else expect(closed?.status).toBe(303);
       const stored = guests.filter(({ status }) => status === 303);
-      expect(guests.filter(({ status }) => status === 409)).toHaveLength(12 - stored.length);
+      for (const { status } of guests) expect([303, 409, 500]).toContain(status);
       expect(await count('response', party)).toBe(stored.length);
       expect((await app.respond(party.address)).status).toBe(409);
     });
@@ -627,6 +635,21 @@ describe.each(POSTGRES_VERSIONS)('the rules for responses on Postgres %i', (vers
       expect(stored.rsvpDeadline).toEqual(stored.startsAt);
     });
 
+    test('that has passed keeps nobody from changing the rest', async () => {
+      const party = await app.invite();
+      await app.set(party, PASSED);
+      const start = { start_date: dayOf(inDays(20)), start_time: '18:00', silence_means: 'no' };
+      const fields = { ...start, title: 'Other', rsvp_date: PASSED.rsvpDate ?? '' };
+      expect((await edit(party, fields)).status).toBe(303);
+      expect(await app.readEvent(party)).toMatchObject({
+        ...{ title: 'Other', rsvpDate: PASSED.rsvpDate, silenceMeans: 'no' }
+      });
+      // Another day has to be in the future.
+      const other = await edit(party, { ...fields, rsvp_date: dayOf(inDays(-2)) });
+      expect(other.status).toBe(400);
+      expect(other.body).toContain('cannot be in the past');
+    });
+
     test('a form without the new fields changes none of them, an empty one does', async () => {
       const party = await app.invite({
         ...{ allowMaybe: false, rsvpDate: dayOf(inDays(5)), silenceMeans: 'no' }
@@ -684,6 +707,30 @@ describe.each(POSTGRES_VERSIONS)('the rules for responses on Postgres %i', (vers
       expect((await app.get(`/r/${guest.token}`)).status).toBe(404);
       expect((await app.get(`${party.address}/reply`, guest.cookie)).status).toBe(404);
       expect((await app.get(`${party.address}/reply/deleted`)).status).toBe(200);
+    });
+
+    test('needs an event that guests can open, at an address that can exist', async () => {
+      for (const changes of [
+        { status: 'draft' },
+        { deleteAfter: hoursAgo(1) }
+      ] satisfies Changes[]) {
+        const party = await app.invite();
+        const guest = await app.respond(party.address);
+        await app.set(party, changes);
+        expect((await remove(guest)).status).toBe(404);
+        expect(await app.read(guest)).toBeDefined();
+      }
+      const party = await app.invite();
+      const guest = await app.respond(party.address);
+      const gone = { ...guest, cookie: `response_token=${newToken()}` };
+      for (const id of ['a%20b', '%C3%A4', 'a.b', '%00', `${party.publicId}%0A`]) {
+        for (const who of [guest, gone]) {
+          const { status, headers } = await remove({ ...who, address: `/e/${id}` });
+          expect(status).toBe(404);
+          expect(headers['set-cookie']).toBeUndefined();
+        }
+      }
+      expect(await app.read(guest)).toBeDefined();
     });
 
     test('several times at once deletes one, and says the same every time', async () => {

@@ -14,6 +14,15 @@ interface Target {
   deleteAfter: Date;
 }
 
+/** The same for a cookie and for its removal. Otherwise, browsers may keep it. */
+const rulesFor = (url: URL, publicId: string) => ({
+  path: `/e/${publicId}`,
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  // Browsers ignore such a cookie when the page itself comes without https.
+  secure: url.protocol === 'https:'
+});
+
 /** Remembers the token for the pages of this one event, until its data is deleted. */
 export function rememberToken(
   { cookies, url }: RequestEvent,
@@ -23,12 +32,8 @@ export function rememberToken(
 ): void {
   const { value, maxAge } = writeCookie(token, deleteAfter);
   cookies.set(COOKIES[role], value, {
-    path: `/e/${publicId}`,
-    maxAge,
-    httpOnly: true,
-    sameSite: 'lax',
-    // Browsers ignore such a cookie when the page itself comes without https.
-    secure: url.protocol === 'https:'
+    ...rulesFor(url, publicId),
+    maxAge
   });
 }
 
@@ -50,8 +55,8 @@ export const hostToken = (event: RequestEvent) => read(event, 'host')?.token;
 export const guestToken = (event: RequestEvent) => read(event, 'guest')?.token;
 
 /** Removes a cookie when what it leads to is deleted. */
-export function forgetToken({ cookies }: RequestEvent, role: Role, publicId: string): void {
-  cookies.delete(COOKIES[role], { path: `/e/${publicId}` });
+export function forgetToken({ cookies, url }: RequestEvent, role: Role, publicId: string): void {
+  cookies.delete(COOKIES[role], rulesFor(url, publicId));
 }
 
 /**

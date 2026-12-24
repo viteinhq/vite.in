@@ -287,6 +287,7 @@ export async function deleteResponse(
   token: string,
   id: string
 ): Promise<'deleted' | 'gone' | undefined> {
+  if (!isPublicId(publicId)) return undefined;
   const [found] = await db
     .select({
       id: response.id,
