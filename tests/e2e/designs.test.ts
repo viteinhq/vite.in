@@ -74,9 +74,13 @@ test.describe('difficult contents', () => {
       test(`${theme} has room for ${what}`, async ({ page }) => {
         const { invitation } = await createEvent({ ...FULL, locale: 'de-CH', theme, ...values });
         await show(page, invitation);
-        for (const width of [320, 360]) {
+        for (const [width, fontSize] of [
+          [320, '200%'],
+          [320, '100%'],
+          [360, '100%']
+        ] as const) {
           await page.setViewportSize({ width, height: 800 });
-          expect(await findOverflow(page), `${width} pixels`).toEqual([]);
+          expect(await findOverflow(page, fontSize), `${width} pixels, ${fontSize}`).toEqual([]);
         }
         // The whole text is there, and nothing stands on something else.
         const title = 'title' in values ? values.title : FULL.title;
@@ -101,6 +105,37 @@ test.describe('difficult contents', () => {
   }
 });
 
+test.describe('beside each other', () => {
+  test.use({ locale: 'de-CH', reducedMotion: 'reduce' });
+
+  for (const theme of THEMES) {
+    test(`the details and the form of ${theme} keep their distance`, async ({ page }) => {
+      const { invitation } = await createEvent({
+        ...{ ...FULL, theme, locale: 'de-CH', endsAt: new Date(Date.now() + 10 * DAY) },
+        locationName: 'Gemeinschaftsgarten der Genossenschaft am grossen Fluss hinter dem Bahnhof',
+        description: 'Es gibt Feuer, lange Tische und viel zu viel Kuchen. '.repeat(12)
+      });
+      await show(page, invitation);
+      for (const width of [1024, 1100, 1280, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        const gap = await article(page).evaluate((element) => {
+          const form = element.querySelector('.form');
+          if (!form) throw new Error('The form is missing');
+          const lines = [...element.querySelectorAll('.details p')].flatMap((text) => {
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            return [...range.getClientRects()];
+          });
+          const { left } = form.getBoundingClientRect();
+          return left - Math.max(...lines.map(({ right }) => right));
+        });
+        expect(gap, `${width} pixels`).toBeGreaterThanOrEqual(32);
+        expect(await findOverflow(page), `${width} pixels`).toEqual([]);
+      }
+    });
+  }
+});
+
 test.describe('the highlight', () => {
   test.use({ locale: 'de-CH', reducedMotion: 'reduce' });
 
@@ -121,7 +156,22 @@ test.describe('the highlight', () => {
       '🎉🎂🥳🎈🎁🍰',
       '100000',
       '½',
-      '花見'
+      '花見',
+      // Digits that are emojis, wide letters, and characters whose width depends on the system.
+      '5️⃣',
+      '4️⃣0️⃣',
+      '%%%%%%',
+      'ŒŒŒŒŒŒ',
+      'ŴŴŴŴŴŴ',
+      // Accents high above a capital letter, one of them with two.
+      'ÅÅ',
+      'Ấgjy',
+      'Щенок',
+      '﷽﷽﷽﷽﷽﷽',
+      '௵௵',
+      'JA﷽!',
+      'नमः',
+      'سلام'
     ]
   ];
   for (const theme of THEMES) {
@@ -162,19 +212,27 @@ test.describe('the highlight', () => {
           ...[highlight, idOf(invitation)]
         ]);
         await show(page, invitation);
-        for (const width of [320, 360, 768, 1280]) {
-          const place = `${highlight}, ${width} pixels`;
+        await expect(page.locator('.highlight')).toContainText(highlight);
+        for (const [width, fontSize] of [
+          [320, '200%'],
+          [320, '100%'],
+          [360, '100%'],
+          [768, '100%'],
+          [1280, '100%']
+        ] as const) {
+          const place = `${highlight}, ${width} pixels, ${fontSize}`;
           await page.setViewportSize({ width, height: 800 });
-          expect(await findOverflow(page), place).toEqual([]);
+          expect(await findOverflow(page, fontSize), place).toEqual([]);
           const text = page.locator('.highlight .text');
-          await expect(text).toHaveText(highlight);
           const { used, room, size } = await text.evaluate((element) => {
             const range = document.createRange();
             range.selectNodeContents(element);
+            // Drawn letters have a length of their own, and the text is only for screen readers.
+            const drawn = element.querySelector('[aria-hidden]') ?? range;
             const stage = element.closest('.stage');
             if (!stage) throw new Error('The figure is missing');
             return {
-              used: range.getBoundingClientRect().width,
+              used: drawn.getBoundingClientRect().width,
               room: stage.getBoundingClientRect().width,
               size: parseFloat(getComputedStyle(element).fontSize)
             };
@@ -184,11 +242,47 @@ test.describe('the highlight', () => {
           if (width === 320 || width === 768) continue;
           // Without the box that keeps marks inside, the picture is the same: it cuts nothing off.
           const pictures = [await page.locator('.stage').screenshot()];
-          await text.evaluate((element) => (element.style.overflow = 'visible'));
+          const setOverflow = (value: string) =>
+            text.evaluate((element, overflow) => {
+              for (const box of [element, ...element.querySelectorAll('svg')]) {
+                box.style.overflow = overflow;
+              }
+            }, value);
+          await setOverflow('visible');
           pictures.push(await page.locator('.stage').screenshot());
-          await text.evaluate((element) => (element.style.overflow = ''));
+          await setOverflow('');
           expect(await difference(pictures), place).toBeLessThan(25);
         }
+      }
+    });
+
+    test(`of ${theme} has room for the emojis of every system`, async ({ page }) => {
+      const { invitation } = await createEvent({ ...FULL, theme, highlight: '🎉🎂🥳🎈🎁🍰' });
+      await show(page, invitation);
+      for (const [width, fontSize] of [
+        [320, '200%'],
+        [320, '100%'],
+        [360, '100%'],
+        [1280, '100%']
+      ] as const) {
+        await page.setViewportSize({ width, height: 800 });
+        // The widest known ones are those of Windows, with 1.37 times the size of the font.
+        const { used, room } = await page.locator('.highlight .text').evaluate((element, size) => {
+          document.documentElement.style.fontSize = size;
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const font = parseFloat(getComputedStyle(element).fontSize);
+          element.style.letterSpacing = '';
+          const own = range.getBoundingClientRect().width / 6;
+          element.style.letterSpacing = `${Math.max(0, 1.37 * font - own)}px`;
+          const stage = element.closest('.stage');
+          return {
+            used: range.getBoundingClientRect().width,
+            room: stage?.getBoundingClientRect().width ?? 0
+          };
+        }, fontSize);
+        expect(used / room, `${width} pixels, ${fontSize}`).toBeLessThan(0.97);
+        expect(await findOverflow(page, fontSize), `${width} pixels, ${fontSize}`).toEqual([]);
       }
     });
 
@@ -431,6 +525,73 @@ for (const locale of ['de-CH', 'en-GB'] as const) {
     });
   });
 }
+
+test('the names of the designs have a reserve, also where letters are a little wider', async ({
+  page
+}) => {
+  for (const locale of ['de-CH', 'en-GB']) {
+    await page.context().setExtraHTTPHeaders({ 'accept-language': locale });
+    await page.goto('/new');
+    await settle(page);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 360, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const [index, theme] of THEMES.entries()) {
+        await page.locator('[name=theme]').nth(index).check();
+        for (const variant of VARIANTS) {
+          await page.locator(`[name=theme_variant][value="${variant}"]`).check();
+          const reserves = await page.locator('.design .name:visible').evaluateAll((names) =>
+            names.map((name) => {
+              const text = [...name.childNodes].find((node) => node instanceof Text);
+              if (!text) throw new Error('The name is missing');
+              const range = document.createRange();
+              // As wide as with letters of whole pixels, and with everything that stands beside it.
+              let word = 0;
+              for (let place = 0; place < text.length; place++) {
+                range.setStart(text, place);
+                range.setEnd(text, place + 1);
+                word += Math.ceil(range.getBoundingClientRect().width - 0.01);
+              }
+              const { content, width, marginRight } = getComputedStyle(name, '::before');
+              const mark =
+                content === 'none' ? 0 : 13 + (parseFloat(width) || 0) + parseFloat(marginRight);
+              return name.clientWidth - word - mark;
+            })
+          );
+          expect(reserves).toHaveLength(6);
+          expect(
+            Math.min(...reserves),
+            `${locale}, ${theme} ${variant}, ${width} pixels`
+          ).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  }
+});
+
+test('an old form that comes back shows the design of its event', async ({ page }) => {
+  const design = { theme: 'briefkarte', themeVariant: 3, highlight: 'JA!' };
+  for (const status of ['draft', 'published'] as const) {
+    const { invitation, hostLink } = await createEvent({ ...FULL, ...design, status });
+    await page.goto(hostLink);
+    await page.goto(`${invitation}/host/edit`);
+    await settle(page);
+    // A form from before the designs has none of these fields.
+    await page.locator('form:has([name=title])').evaluate((form) => {
+      for (const field of form.querySelectorAll('[name^=theme], [name=highlight]')) field.remove();
+      form.querySelector('[name=title]')?.removeAttribute('required');
+    });
+    await page.locator('[name=title]').fill('');
+    const answer = page.waitForResponse((response) => response.request().method() === 'POST');
+    await page.locator('form:has([name=title]) button:not([type=button])').click();
+    expect((await answer).status()).toBe(400);
+    await expect(page.locator('[name=title]')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('[name=theme][value=briefkarte]')).toBeChecked();
+    await expect(page.locator('[name=theme_variant][value="3"]')).toBeChecked();
+    await expect(page.locator('[name=highlight]')).toHaveValue('JA!');
+    expect(await read(invitation)).toMatchObject({ theme: 'briefkarte', theme_variant: 3 });
+  }
+});
 
 test('the live preview follows the choice at once', async ({ page }) => {
   test.skip(!hasScripts(), 'Needs scripts');

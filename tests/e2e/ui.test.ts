@@ -205,7 +205,7 @@ test('every control is at least 44 pixels wide and high', async ({ page, javaScr
   }
 });
 
-for (const width of [360, 768, 1280]) {
+for (const width of [320, 360, 768, 1280]) {
   for (const fontSize of ['100%', '200%']) {
     test(`nothing overflows at ${width} pixels and ${fontSize} font size`, async ({
       page,
