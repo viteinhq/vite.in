@@ -129,7 +129,7 @@
   "live_host": "dein Name",
   "live_when": "Datum und Uhrzeit",
   "preview_title": "Vorschau deiner Einladung",
-  "preview_draft": "Diesen Entwurf siehst nur du. Er wird am {date} gelöscht, wenn du ihn bis dahin weder änderst noch veröffentlichst.",
+  "preview_draft": "Diesen Entwurf sehen nur Personen mit dem Gastgeberlink. Er wird am {date} gelöscht, wenn du ihn bis dahin weder änderst noch veröffentlichst.",
   "preview_reply": "Hier antworten deine Gäste.",
   "preview_past": "Der Beginn liegt nicht mehr in der Zukunft. Bearbeite die Einladung und wähle ein neues Datum.",
   "edit": "Bearbeiten",

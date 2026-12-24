@@ -129,7 +129,7 @@
   "live_host": "your name",
   "live_when": "Date and time",
   "preview_title": "Preview of your invitation",
-  "preview_draft": "Only you can see this draft. It will be deleted on {date} unless you change or publish it before then.",
+  "preview_draft": "Only people with the host link can see this draft. It will be deleted on {date} unless you change or publish it before then.",
   "preview_reply": "This is where your guests respond.",
   "preview_past": "The start is no longer in the future. Edit the invitation and choose a new date.",
   "edit": "Edit",

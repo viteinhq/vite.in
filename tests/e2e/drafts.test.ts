@@ -87,7 +87,9 @@ for (const locale of ['de-CH', 'en-GB']) {
     await showPreview(page);
     // The page around the invitation follows the host.
     await expect(page.locator('html')).toHaveAttribute('lang', 'de-CH');
-    await expect(page.getByText('Diesen Entwurf siehst nur du.')).toBeVisible();
+    await expect(
+      page.getByText('Diesen Entwurf sehen nur Personen mit dem Gastgeberlink.')
+    ).toBeVisible();
     const preview = await invitation(page);
     const note = locale === 'de-CH' ? 'Hier antworten' : 'This is where your guests respond';
     await expect(page.locator('article')).toContainText(note);
@@ -144,6 +146,66 @@ test('going back from the preview changes the same draft', async ({ page }) => {
   await publish(page);
   await page.goto('/new');
   await expect(page.locator('[name=title]')).toHaveValue('');
+});
+
+test('going back leads to each of two invitations, also when one is published', async ({
+  page
+}) => {
+  const title = `Zwei ${crypto.randomUUID()}`;
+  const forms: string[] = [];
+  const previews: string[] = [];
+  for (const name of ['A', 'B']) {
+    await page.goto('/new');
+    await settle(page);
+    forms.push(page.url());
+    await fill(page, { ...EVENT, title: `${title} ${name}` });
+    await showPreview(page);
+    previews.push(page.url());
+  }
+  await page.goto(forms[0] ?? '');
+  await settle(page);
+  await fill(page, { title: `${title} A2` });
+  await showPreview(page);
+  expect(page.url()).toBe(previews[0]);
+  await publish(page);
+  await page.goto(forms[0] ?? '');
+  expect(page.url()).toBe(previews[0]?.replace('/preview', ''));
+  await page.goto(forms[1] ?? '');
+  await expect(page.locator('[name=title]')).toHaveValue(`${title} B`);
+  expect([
+    await count(`${title} A`),
+    await count(`${title} A2`),
+    await count(`${title} B`)
+  ]).toEqual([...[0, 1, 1]]);
+});
+
+test('a text that is too long comes back whole with its problem', async ({ page }) => {
+  // Longer than allowed, as a program for texts would paste it.
+  for (const [name, text, problem] of [
+    ['title', 'Fest '.repeat(30).trim(), 'höchstens 120 Zeichen'],
+    ['description', 'Apéro 🎉'.repeat(644), 'höchstens 4000 Zeichen'],
+    ['address', 'Weg 🎉'.repeat(120), 'höchstens 500 Zeichen']
+  ] as const) {
+    await page.goto('/new');
+    await settle(page);
+    await fill(page, { ...EVENT, [name]: '' });
+    const field = page.locator(`[name=${name}]`);
+    // Unlike `fill`, this respects `maxlength` the way pasting does.
+    await field.focus();
+    await page.keyboard.insertText(text);
+    await expect(field).toHaveValue(text);
+    await page.getByRole('button', { name: 'Vorschau ansehen' }).click();
+    await expect(field).toHaveAccessibleDescription(new RegExp(problem));
+    await expect(field).toBeFocused();
+  }
+  // As long as allowed, with emojis only.
+  await page.goto('/new');
+  await settle(page);
+  await fill(page, { ...EVENT, title: '' });
+  await page.locator('[name=title]').focus();
+  await page.keyboard.insertText('🎉'.repeat(120));
+  await showPreview(page);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('🎉'.repeat(120));
 });
 
 test('text of the host is only text', async ({ page }) => {
@@ -280,6 +342,19 @@ test.describe('areas that most people do not need', () => {
       await expect(zone(page)).toBeHidden();
     });
 
+    test('are open when the browser fills them in again', async ({ page }) => {
+      await page.goto('/new');
+      await settle(page);
+      await page.locator('summary').first().click();
+      await end(page).fill(dateIn(21));
+      await page.goto('/');
+      await page.goBack();
+      await settle(page);
+      await expect(end(page)).toHaveValue(dateIn(21));
+      await expect(end(page)).toBeVisible();
+      await expect(zone(page)).toBeHidden();
+    });
+
     test('open when the browser misses something inside', async ({ page }) => {
       await page.goto('/new');
       await settle(page);
@@ -329,6 +404,48 @@ test.describe('the live preview', () => {
       ])
     ).toEqual([0, expect.any(Number), '?form='.length + 36]);
     expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain('Sommerfest');
+  });
+
+  test('that is higher than the form moves none of its fields', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/new');
+    await settle(page);
+    await page.evaluate(() => document.fonts.ready);
+    await fill(page, { ...EVENT, description: '' });
+    const places = () =>
+      page.locator('form:has([name=title]) > *:not([type=hidden])').evaluateAll((blocks) =>
+        blocks.map((block) => {
+          const { top, height } = block.getBoundingClientRect();
+          return [top + scrollY, height];
+        })
+      );
+    const before = await places();
+    const form = page.locator('form:has([name=title])');
+    const description = page.locator('[name=description]');
+    await description.focus();
+    const top = () => description.evaluate((field) => field.getBoundingClientRect().top);
+    const start = await top();
+    for (let line = 0; line < 40; line++) {
+      await page.keyboard.insertText(`Zeile ${line}\n`);
+      expect(await top()).toBe(start);
+    }
+    const height = async (locator: typeof form) => (await locator.boundingBox())?.height ?? 0;
+    expect(await height(live(page).locator('article'))).toBeGreaterThan(
+      (await height(form.locator('..'))) - 5
+    );
+    expect(await places()).toEqual(before);
+
+    // A message stands directly below its field, too, and both are visible.
+    await page.locator('[name=start_date]').fill('2020-01-01');
+    await page.getByRole('button', { name: 'Vorschau ansehen' }).click();
+    const problem = page.getByText('Der Beginn muss in der Zukunft liegen.');
+    await expect(problem).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[name=start_date]')).toBeInViewport({ ratio: 0.95 });
+    const [field, message] = [
+      await page.locator('[name=start_date]').boundingBox(),
+      await problem.boundingBox()
+    ];
+    expect((message?.y ?? 0) - (field?.y ?? 0) - (field?.height ?? 0)).toBeLessThan(24);
   });
 
   test('takes turns with the form on a phone', async ({ page }) => {
