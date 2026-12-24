@@ -32,7 +32,7 @@
 - Each query waits at most 0.5 seconds for a lock and takes at most 2.5 seconds, so that all other events stay reachable. If the database does not answer at all, the app gives up each query after 2.75 seconds and opens a new connection. A request with several queries can wait several times.
 - `docs/betrieb.md` explains why the app needs a direct connection to Postgres, without PgBouncer.
 - `compose.yaml` keeps names and notes of guests out of the log of Postgres. Operators with their own database find the setting in `docs/betrieb.md`.
-- The app processes no body of more than 64 KB, or 128 KB for the forms that create and edit an event, independent of `BODY_SIZE_LIMIT`. A larger form is answered with status 413 and an explanation in German or English. A body has to arrive within 30 seconds.
+- The app processes no body of more than 64 KB, or 128 KB for the forms that create and edit an event, independent of `BODY_SIZE_LIMIT`. A larger form is answered with status 413 and an explanation in German or English. A body has to arrive within 30 seconds, or 60 seconds for these two forms. A form with more than 100 fields is answered in the same way as one that is too large.
 - When a form that has already been used to respond arrives with other content, nothing is stored. The guest sees an explanation and can send it again as a new response.
 - Visits renew the cookies of a secret link at most once in 24 hours, except in the last two days before they end and once after an event was postponed.
 - A form always belongs to the response it was opened for, also when several guests share one device.
