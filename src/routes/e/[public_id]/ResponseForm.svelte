@@ -9,6 +9,7 @@
     MAX_NAME,
     MAX_NOTE,
     parseCount,
+    RESPONSE_LABELS,
     type ResponseProblems,
     type ResponseValues
   } from '#lib/response.ts';
@@ -44,7 +45,7 @@
   }
   let {
     values,
-    problems,
+    problems: found,
     rejected = false,
     choices,
     maxCompanions,
@@ -57,18 +58,22 @@
   const id = $props.id();
   let status = $derived(values?.status);
 
-  const statusProblems = {
-    missing: m.response_status_problem,
-    unavailable: m.response_status_unavailable
-  };
   const namesProblems = { many: m.response_names_many, long: m.response_names_long };
   const answerProblems = {
     missing: m.answer_missing,
     long: m.answer_long,
     unknown: m.answer_unknown
   };
+  /** Follows from what is possible now, which the host may have changed since the answer was checked. */
+  const isUnavailable = $derived(values?.status !== undefined && !choices.includes(values.status));
+  const canCome = $derived(choices.some((choice) => choice !== 'no'));
+  /** Only what the guest can correct. For «No», the server ignores companions and answers. */
+  const problems = $derived<ResponseProblems>({
+    ...(canCome ? found : { name: found?.name, note: found?.note }),
+    status: isUnavailable ? 'unavailable' : found?.status === 'missing' ? 'missing' : undefined
+  });
   const companionsProblem = $derived(
-    problems?.companions && m.response_companions_problem({ max: maxCompanions })
+    problems.companions && m.response_companions_problem({ max: maxCompanions })
   );
   /**
    * The guest has entered companions, and the form no longer has fields for them. So it says that
@@ -76,21 +81,32 @@
    */
   const leftOut = $derived(
     maxCompanions === 0 &&
+      canCome &&
       values !== undefined &&
       values.status !== 'no' &&
       (parseCount(values.companionAdults) !== 0 ||
         parseCount(values.companionChildren) !== 0 ||
         Boolean(values.adultNames.trim() || values.childNames.trim()))
   );
-  const firstQuestion = $derived(questions.find((question) => problems?.answers?.[question.id]));
+  const firstQuestion = $derived(questions.find((question) => problems.answers?.[question.id]));
+  /** One message for the answer. It names what is left, so that the guest can follow it. */
+  const statusProblem = $derived.by(() => {
+    if (problems.status === 'missing') return m.response_status_problem();
+    if (!isUnavailable) return undefined;
+    const [first, second] = choices.map((choice) => RESPONSE_LABELS[choice]());
+    if (!first || !second) return m.response_status_unavailable_only({ status: first ?? '' });
+    return leftOut
+      ? m.response_status_unavailable_alone({ first, second })
+      : m.response_status_unavailable({ first, second });
+  });
   /** Only what the page can show now. The host may have changed the event since the form was opened. */
   const shown = $derived({
     ...problems,
-    leftOut,
+    leftOut: leftOut && !isUnavailable,
     ...(maxCompanions === 0 && {
       ...{ companions: undefined, adultNames: undefined, childNames: undefined }
     }),
-    answers: firstQuestion && problems?.answers
+    answers: firstQuestion && problems.answers
   });
   const isUnexplained = $derived(rejected && !Object.values(shown).some(Boolean));
   const isFirst = $derived(
@@ -99,7 +115,7 @@
         ...(['status', 'name', 'leftOut', 'age', 'companions', 'adultNames'] as const),
         ...(['childNames', 'answers', 'note'] as const)
       ],
-      shown
+      rejected ? shown : undefined
     )
   );
   // The guest counts as an adult unless they say otherwise.
@@ -113,7 +129,7 @@
   const fieldFor = (question: Question) => {
     const { id, type, required } = question;
     const label = questionLabel(question);
-    const problem = problems?.answers?.[id];
+    const problem = problems.answers?.[id];
     const text = required || type === 'diet' ? label : m.answer_optional({ question: label });
     return {
       text,
@@ -152,7 +168,7 @@
       {choices}
       bind:value={status}
       autofocus={isFirst('status')}
-      error={problems?.status && statusProblems[problems.status]()}
+      error={statusProblem}
       required
     />
     <p class={['about-no', { changes }]}>
@@ -164,12 +180,12 @@
     name="name"
     value={values?.name}
     autofocus={isFirst('name')}
-    error={problems?.name && m.response_name_problem()}
+    error={problems.name && m.response_name_problem()}
     required
     maxlength={MAX_NAME}
     autocomplete={changes ? 'off' : 'name'}
   />
-  {#if leftOut}
+  {#if shown.leftOut}
     <div data-field>
       <Notice variant="error" focused={rejected && !shown.status && !shown.name}>
         {m.response_companions_none()}
@@ -186,7 +202,7 @@
         { value: 'child', label: m.response_child() }
       ]}
       autofocus={isFirst('age')}
-      error={problems?.age && m.response_age_problem()}
+      error={problems.age && m.response_age_problem()}
       required
     />
     {#if maxCompanions > 0}
@@ -212,7 +228,7 @@
         <More
           label={m.response_names()}
           open={Boolean(
-            values?.adultNames || values?.childNames || problems?.adultNames || problems?.childNames
+            values?.adultNames || values?.childNames || problems.adultNames || problems.childNames
           )}
           opensWhenFilled
         >
@@ -224,7 +240,7 @@
             rows={2}
             value={values?.adultNames}
             autofocus={isFirst('adultNames')}
-            error={problems?.adultNames && namesProblems[problems.adultNames]()}
+            error={problems.adultNames && namesProblems[problems.adultNames]()}
             autocomplete="off"
           />
           <TextArea
@@ -234,7 +250,7 @@
             rows={2}
             value={values?.childNames}
             autofocus={isFirst('childNames')}
-            error={problems?.childNames && namesProblems[problems.childNames]()}
+            error={problems.childNames && namesProblems[problems.childNames]()}
             autocomplete="off"
           />
         </More>
@@ -269,7 +285,7 @@
     rows={3}
     value={values?.note}
     autofocus={isFirst('note')}
-    error={problems?.note && m.response_note_problem()}
+    error={problems.note && m.response_note_problem()}
     maxlength={MAX_NOTE}
   />
   <Button>{submitLabel}</Button>

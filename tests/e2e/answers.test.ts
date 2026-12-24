@@ -63,14 +63,24 @@ const TEXTS = {
     ...{ names: 'Namen angeben', adultNames: 'Namen der Erwachsenen', note: 'Notiz (freiwillig)' },
     ...{ send: 'Antwort senden', change: 'Antwort ändern', missing: 'Beantworte diese Frage.' },
     ...{ about: 'Bei «Nein» zählen nur Name und Notiz.', diet: 'Allergien und Essenswünsche' },
-    ...{ free: 'Freiwillig. Nur der Gastgeber sieht deine Antwort.', optional: '(freiwillig)' }
+    ...{ free: 'Freiwillig. Nur der Gastgeber sieht deine Antwort.', optional: '(freiwillig)' },
+    only: 'Diese Antwort ist nicht mehr möglich. Du kannst nur noch «Nein» wählen.',
+    maybeAlone:
+      'Diese Antwort ist nicht mehr möglich, und du kannst niemanden mehr mitbringen. Wähle «Vielleicht» ohne Begleitung oder «Nein».',
+    yesAlone:
+      'Diese Antwort ist nicht mehr möglich, und du kannst niemanden mehr mitbringen. Wähle «Ja» ohne Begleitung oder «Nein».'
   },
   'en-GB': {
     ...{ yes: 'Yes', maybe: 'Maybe', no: 'No', name: 'Your name', adults: 'Adults' },
     ...{ names: 'Add names', adultNames: 'Names of the adults', note: 'Note (optional)' },
     ...{ send: 'Send response', change: 'Change response', missing: 'Answer this question.' },
     ...{ about: 'With “No”, only your name and note count.', diet: 'Allergies and dietary wishes' },
-    ...{ free: 'Optional. Only the host sees your answer.', optional: '(optional)' }
+    ...{ free: 'Optional. Only the host sees your answer.', optional: '(optional)' },
+    only: 'This answer is no longer possible. You can only choose “No” now.',
+    maybeAlone:
+      'This answer is no longer possible, and you can no longer bring anybody. Choose “Maybe” without companions or “No”.',
+    yesAlone:
+      'This answer is no longer possible, and you can no longer bring anybody. Choose “Yes” without companions or “No”.'
   }
 } as const;
 
@@ -155,6 +165,67 @@ for (const locale of ['de-CH', 'en-GB'] as const) {
       await button(page, t.send).click();
       await expect(responses(page)).toContainText(t.maybe);
     });
+
+    test('says maybe, and answers every type of question', async ({ page }) => {
+      const { invitation } = await createParty({ locale });
+      await page.goto(invitation);
+      await settle(page);
+      await status(page).getByLabel(t.maybe, { exact: true }).check();
+      await page.getByLabel(t.name).fill('Mia Beispiel');
+      await page.getByLabel(`${travel} ${t.optional}`).fill('Mit dem Zug');
+      await group(page, food ?? '')
+        .getByLabel('Salat')
+        .check();
+      await group(page, night ?? '')
+        .getByLabel(t.yes, { exact: true })
+        .check();
+      await page.getByLabel(t.diet).fill('Keine Nüsse');
+      await button(page, t.send).click();
+      await expect(page).toHaveURL(/\/reply$/);
+      for (const text of [t.maybe, 'Mit dem Zug', 'Salat', night, t.yes, 'Keine Nüsse']) {
+        await expect(responses(page)).toContainText(text ?? '');
+      }
+    });
+
+    // The host changes the event while the form is open. The one message names only what is left.
+    for (const [before, now, message, left] of [
+      [t.no, 'responses_closed_at = now()', t.only, [t.no]],
+      [t.maybe, 'responses_closed_at = now()', t.maybeAlone, [t.maybe, t.no]],
+      [undefined, 'allow_maybe = false, max_companions = 0', t.yesAlone, [t.yes, t.no]]
+    ] as const) {
+      test(`reads which answers are left: ${left.join(', ')}`, async ({ page }) => {
+        const { invitation } = await createEvent({ locale, maxCompanions: 3 });
+        await page.goto(invitation);
+        if (before) {
+          await status(page).getByLabel(before, { exact: true }).check();
+          await page.getByLabel(t.name).fill('Mia');
+          await button(page, t.send).click();
+          await expect(page).toHaveURL(/\/reply$/);
+        }
+        await settle(page);
+        await status(page)
+          .getByLabel(before ? t.yes : t.maybe, { exact: true })
+          .check();
+        await page.getByLabel(t.name).fill('Mia');
+        await page.getByRole('spinbutton', { name: t.adults }).fill('2');
+        await query(`update event set ${now} where public_id = $1`, [idOf(invitation)]);
+        await button(page, before ? t.change : t.send).click();
+
+        const radios = status(page).getByRole('radio');
+        await expect(radios).toHaveCount(left.length);
+        await expect(status(page).getByRole('radiogroup')).toHaveAccessibleDescription(
+          new RegExp(message.replaceAll('.', '\\.'))
+        );
+        await expect(radios.first()).toBeFocused();
+        await expect(page.locator('[autofocus]')).toHaveCount(1);
+        await expect(page.getByRole('alert')).toHaveCount(0);
+        // Whoever follows the advice is done.
+        await status(page).getByLabel(left[0], { exact: true }).check();
+        await button(page, before ? t.change : t.send).click();
+        await expect(page).toHaveURL(/\/reply$/);
+        await expect(responses(page)).toContainText(left[0]);
+      });
+    }
 
     test('says no with name and note', async ({ page }) => {
       const { invitation } = await createParty({ locale });
