@@ -19,6 +19,8 @@
   import { locales, type Locale } from './paraglide/runtime.js';
   import { MAX_COMPANIONS, MAX_NAME } from './response.ts';
   import Button from './ui/Button.svelte';
+  import Checkbox from './ui/Checkbox.svelte';
+  import DateField from './ui/DateField.svelte';
   import DateTimeField from './ui/DateTimeField.svelte';
   import DesignChoice from './ui/DesignChoice.svelte';
   import More from './ui/More.svelte';
@@ -60,7 +62,8 @@
       [
         ...(['theme', 'themeVariant', 'title', 'highlight', 'hostName'] as const),
         ...(['start', 'end', 'location', 'address'] as const),
-        ...(['description', 'maxCompanions', 'timeZone', 'locale'] as const)
+        ...(['description', 'maxCompanions', 'rsvpDate', 'silenceMeans'] as const),
+        ...(['timeZone', 'locale'] as const)
       ],
       problems
     )
@@ -82,6 +85,28 @@
     early: m.new_end_early,
     late: m.new_end_late
   };
+
+  const deadlineProblems = {
+    invalid: m.new_deadline_invalid,
+    past: m.new_deadline_past,
+    late: m.new_deadline_late
+  };
+  const silenceProblems = { unknown: m.new_silence_problem, alone: m.new_silence_alone };
+  const silence = $derived([
+    { value: 'open', label: m.new_silence_open() },
+    { value: 'no', label: m.new_silence_no() }
+  ]);
+  const silenceMeans = $derived(values?.silenceMeans ?? 'open');
+  /** Something under «More settings» needs attention. */
+  const hasOtherProblem = $derived(
+    Boolean(
+      problems?.maxCompanions ??
+      problems?.rsvpDate ??
+      problems?.silenceMeans ??
+      problems?.timeZone ??
+      problems?.locale
+    )
+  );
 
   const languages = locales.map((value) => ({ value, label: languageName(value) }));
   let timeZone = $derived(values?.timeZone ?? DEFAULT_TIME_ZONE);
@@ -243,16 +268,39 @@
       maxlength={2 * MAX_DESCRIPTION}
       autocomplete={changes ? 'off' : undefined}
     />
-    <Stepper
-      label={m.new_companions()}
-      hint={m.new_companions_hint()}
-      name="max_companions"
-      value={values?.maxCompanions}
-      max={MAX_COMPANIONS}
-      autofocus={isFirst('maxCompanions')}
-      error={problems?.maxCompanions && m.new_companions_problem()}
-    />
-    <More label={m.new_more()} open={Boolean(problems?.timeZone || problems?.locale)}>
+    <More label={m.new_more()} hint={m.new_more_hint()} open={hasOtherProblem}>
+      <Stepper
+        label={m.new_companions()}
+        hint={m.new_companions_hint()}
+        name="max_companions"
+        value={values?.maxCompanions}
+        max={MAX_COMPANIONS}
+        autofocus={isFirst('maxCompanions')}
+        error={problems?.maxCompanions && m.new_companions_problem()}
+      />
+      <Checkbox
+        label={m.new_allow_maybe()}
+        name="allow_maybe"
+        checked={values?.allowMaybe ?? true}
+      />
+      <DateField
+        label={m.new_deadline()}
+        hint={m.new_deadline_hint()}
+        name="rsvp_date"
+        value={values?.rsvpDate}
+        autofocus={isFirst('rsvpDate')}
+        error={problems?.rsvpDate && deadlineProblems[problems.rsvpDate]()}
+      />
+      <Select
+        label={m.new_silence()}
+        hint={m.new_silence_hint()}
+        name="silence_means"
+        value={silenceMeans}
+        options={silence}
+        autofocus={isFirst('silenceMeans')}
+        error={problems?.silenceMeans && silenceProblems[problems.silenceMeans]()}
+        required
+      />
       <Select
         label={m.new_time_zone()}
         name="time_zone"

@@ -17,10 +17,12 @@
     /** The language of the invitation. A host may use the app in another one. */
     locale: Locale;
     level?: 1 | 2;
+    /** Guests can respond, or will be able to. */
+    open?: boolean;
     /** The form for the response. In a preview, a note stands in its place. */
     children?: Snippet;
   }
-  let { facts, design, locale, level, children }: Props = $props();
+  let { facts, design, locale, level, open = true, children }: Props = $props();
 </script>
 
 <div lang={locale}>
@@ -40,6 +42,9 @@
     {level}
     links={facts.address ? links : undefined}
   >
+    {#if open && facts.reply.length > 0}
+      <p>{facts.reply.join(' ')}</p>
+    {/if}
     {#if children}
       {@render children()}
     {:else}

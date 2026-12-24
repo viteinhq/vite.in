@@ -36,15 +36,22 @@ export const actions: Actions = {
     if (of === 'draft' && hosted.status !== 'draft') redirect(303, hostPage);
     if (!hosted.editable) return fail(409, NOTHING);
 
-    const { input, values, problems } = readEvent(form, await readClock(getDatabase()));
+    const { input, values, problems } = readEvent(
+      form,
+      await readClock(getDatabase()),
+      hosted.rsvpDate
+    );
     if (!input) {
       // What the form does not have stays as it is, also in the corrected form.
-      const { theme, themeVariant, highlight } = eventValues(hosted);
+      const stored = eventValues(hosted);
       const kept = {
         ...values,
-        theme: values.theme ?? theme,
-        themeVariant: values.themeVariant ?? themeVariant,
-        highlight: values.highlight ?? highlight
+        theme: values.theme ?? stored.theme,
+        themeVariant: values.themeVariant ?? stored.themeVariant,
+        highlight: values.highlight ?? stored.highlight,
+        rsvpDate: values.rsvpDate ?? stored.rsvpDate,
+        silenceMeans: values.silenceMeans ?? stored.silenceMeans,
+        allowMaybe: values.allowMaybe ?? stored.allowMaybe
       };
       return fail(400, { values: kept, problems, timeZones: timeZones(values.timeZone) });
     }

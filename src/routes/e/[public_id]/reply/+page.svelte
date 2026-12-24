@@ -11,6 +11,7 @@
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
+  const params = $derived({ public_id: page.params.public_id ?? '' });
 </script>
 
 <svelte:head>
@@ -24,24 +25,26 @@
   <Facts facts={data.facts} />
   <h2>{m.response_own()}</h2>
   <ul role="list">
-    <ResponseRow response={data.response} />
+    <ResponseRow response={data.response} questions={data.questions} />
   </ul>
   <LinkToKeep title={m.response_link()} text={m.response_link_text()} address={data.link} />
   {#if data.open}
+    {#if data.paused}
+      <Notice>{m.response_paused_own()}</Notice>
+    {/if}
     <ResponseForm
       values={form?.values ?? data.values}
       problems={form?.problems}
+      choices={data.choices}
       maxCompanions={data.maxCompanions}
+      questions={data.questions}
       submitLabel={m.response_change()}
       changes
     >
       <input type="hidden" name="id" value={data.id} />
     </ResponseForm>
-    {#if !data.full}
-      <a
-        class="standalone"
-        href={resolve('/e/[public_id]', { public_id: page.params.public_id ?? '' })}
-      >
+    {#if !data.full && !data.paused}
+      <a class="standalone" href={resolve('/e/[public_id]', params)}>
         {m.response_another()}
       </a>
     {/if}
@@ -50,4 +53,7 @@
     <Notice focused={form !== null}>{m.response_closed()}</Notice>
   {/if}
   <p>{m.response_deletion({ date: data.facts.keptUntil ?? '' })}</p>
+  <a class="standalone" href={resolve('/e/[public_id]/reply/delete', params)}>
+    {m.response_delete()}
+  </a>
 </Page>
