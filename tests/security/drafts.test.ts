@@ -194,6 +194,14 @@ describe('a new form', () => {
       expect((cookiesOf(next).get('draft_form')?.[0] ?? '').length).toBeLessThan(450);
       expect((await visit(value)) === 200).toBe(true);
     }
+    // Only entries with an ID are kept, whatever else belongs to them.
+    const long = 'f'.repeat(4_000);
+    const sent = { ...fields(), token: newToken() };
+    const next = await post(form, sent, `draft_form=${long}.${newToken()}~${other}`);
+    const kept = cookiesOf(next).get('draft_form')?.[0] ?? '';
+    expect(kept.includes(long)).toBe(false);
+    expect(kept.length).toBeLessThan(450);
+    expect(kept.endsWith(`~${other}`)).toBe(true);
     expect(app.output()).not.toContain('Unexpected error');
   });
 
