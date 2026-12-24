@@ -39,7 +39,11 @@ export const event = snakeCase.table(
     publicId: text().notNull().unique().$defaultFn(newPublicId),
     title: varchar({ length: 120 }).notNull(),
     description: varchar({ length: 4000 }),
-    theme: varchar({ length: 50 }).notNull(),
+    /** Pages show an unknown template, or unknown colours, as the first design. See `designOf`. */
+    theme: varchar({ length: 50 }).notNull().default('plakat'),
+    themeVariant: integer().notNull().default(1),
+    /** A few characters that stand out, such as `40`. The form counts them as readers do. */
+    highlight: varchar({ length: 100 }),
     locale: varchar({ length: 35 }).notNull(),
     startsAt: instant().notNull(),
     endsAt: instant(),

@@ -1,5 +1,6 @@
 <script lang="ts">
   import '@fontsource-variable/archivo/wdth.css';
+  import '@fontsource-variable/bodoni-moda/opsz.css';
   import '@fontsource-variable/bodoni-moda/opsz-italic.css';
   import '@fontsource-variable/bricolage-grotesque';
   import '@fontsource-variable/instrument-sans';
@@ -17,10 +18,15 @@
   });
 
   // Around an invitation, nothing may use the font of the app: the browser would load it.
-  const theme = $derived(page.data.theme);
+  const design = $derived(page.data.design);
 </script>
 
-<div class="app" data-theme={theme} data-surface={theme && 'invite-ground'}>
+<div
+  class="app"
+  data-theme={design?.theme}
+  data-variant={design?.variant}
+  data-surface={design && 'invite-ground'}
+>
   <div class="content">{@render children()}</div>
 
   <footer>

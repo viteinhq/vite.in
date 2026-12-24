@@ -8,9 +8,12 @@ export const cut = (text: string, length: number) => [...text].slice(0, length).
 /** Finds a character that a reader can see. Joiners and similar ones only belong inside of names. */
 const VISIBLE = /[^\s\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]/u;
 
+/** True for a text with something that a reader can see. */
+export const isVisible = (text: string) => VISIBLE.test(text);
+
 /** True for a text that is short enough and has something to read. */
 export const isReadable = (text: string, maxLength: number) =>
-  VISIBLE.test(text) && characters(text) <= maxLength;
+  isVisible(text) && characters(text) <= maxLength;
 
 /** Reads a field with several lines, without the characters that Postgres cannot store. */
 export function readLines(form: FormData, name: string): string {

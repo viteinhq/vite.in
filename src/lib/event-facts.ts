@@ -1,5 +1,14 @@
 import { DEFAULT_TIME_ZONE, publicUntil, type EventValues } from './event.ts';
-import { formatEventDate, formatEventTime, isTimeZone, toInstant } from './event-time.ts';
+import {
+  eventDateParts,
+  formatEventDate,
+  formatEventDay,
+  formatEventTime,
+  isTimeZone,
+  toInstant,
+  type DatePart
+} from './event-time.ts';
+import { initialOf, shownHighlight } from './highlight.ts';
 import { matchLocale } from './locale.ts';
 import { m } from './paraglide/messages.js';
 import type { Locale } from './paraglide/runtime.js';
@@ -10,10 +19,18 @@ export interface EventFacts {
   hostName: string;
   /** Date and time, one line each. */
   when: string[];
+  /** The first line of `when` in pieces, if it is nothing but a date. */
+  date?: DatePart[];
   timeZone: string;
   location: string | null;
   address: string | null;
   description: string | null;
+  /** What the host wants to stand out. */
+  highlight: string | null;
+  /** The day of the start, which can stand out instead. Missing while it is not known. */
+  day?: string;
+  /** The first letter of the host, which can stand out instead. */
+  initial: string;
   /** The day until which the data is kept. Missing while the date of the event is not known. */
   keptUntil?: string;
 }
@@ -27,21 +44,31 @@ interface Details {
   locationName: string | null;
   address: string | null;
   description: string | null;
+  highlight: string | null;
   deleteAfter: Date;
 }
 
 /** Such as `Samstag, 12. Juni 2027` and `18:00 bis 23:00 Uhr`. */
-function lines(startsAt: Date, endsAt: Date | null, timeZone: string, locale: Locale): string[] {
+function dates(
+  startsAt: Date,
+  endsAt: Date | null,
+  timeZone: string,
+  locale: Locale
+): Pick<EventFacts, 'when' | 'date' | 'day'> {
   const at = (instant: Date) => ({
     date: formatEventDate(instant, timeZone, locale),
     time: formatEventTime(instant, timeZone, locale)
   });
   const start = at(startsAt);
   const end = endsAt && at(endsAt);
-  if (!end) return [start.date, m.event_time(start, { locale })];
-  return start.date === end.date
-    ? [start.date, m.event_times({ start: start.time, end: end.time }, { locale })]
-    : [m.event_start(start, { locale }), m.event_end(end, { locale })];
+  const day = formatEventDay(startsAt, timeZone, locale);
+  if (end && start.date !== end.date) {
+    return { when: [m.event_start(start, { locale }), m.event_end(end, { locale })], day };
+  }
+  const time = end
+    ? m.event_times({ start: start.time, end: end.time }, { locale })
+    : m.event_time(start, { locale });
+  return { when: [start.date, time], date: eventDateParts(startsAt, timeZone, locale), day };
 }
 
 /**
@@ -53,11 +80,13 @@ export function eventFacts(event: Details, locale: Locale): EventFacts {
   return {
     title,
     hostName,
-    when: lines(startsAt, endsAt, timezone, locale),
+    ...dates(startsAt, endsAt, timezone, locale),
     timeZone: timezone,
     location: event.locationName,
     address,
     description,
+    highlight: shownHighlight(event.highlight),
+    initial: initialOf(hostName, locale),
     keptUntil: formatEventDate(event.deleteAfter, timezone, locale)
   };
 }
@@ -80,14 +109,19 @@ export function liveFacts(
   const startsAt = at(values.startDate, values.startTime);
   const end = at(values.endDate, values.endTime);
   const endsAt = startsAt && end && end >= startsAt ? end : null;
+  const hostName = values.hostName || m.live_host({}, { locale });
   const facts: EventFacts = {
     title: values.title || m.live_title({}, { locale }),
-    hostName: values.hostName || m.live_host({}, { locale }),
-    when: startsAt ? lines(startsAt, endsAt, timeZone, locale) : [m.live_when({}, { locale })],
+    hostName,
+    ...(startsAt
+      ? dates(startsAt, endsAt, timeZone, locale)
+      : { when: [m.live_when({}, { locale })] }),
     timeZone,
     location: values.location || null,
     address: values.address || null,
     description: values.description || null,
+    highlight: shownHighlight(values.highlight),
+    initial: initialOf(hostName, locale),
     keptUntil:
       startsAt === null
         ? undefined

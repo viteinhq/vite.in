@@ -165,7 +165,7 @@ test.describe('the time zone of a new event', () => {
         // Other fields do not matter, also the one that is in use.
         await page.getByLabel('Title', { exact: true }).focus();
         await page.keyboard.type('Party');
-        await page.keyboard.press('Tab');
+        await page.getByLabel('Your name').focus();
         await page.keyboard.type('Lena');
         await expect(zone(page)).toHaveValue(ZURICH);
         release();

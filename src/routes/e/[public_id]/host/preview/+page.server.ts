@@ -8,7 +8,7 @@ import { readForm } from '#lib/server/body.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { publishEvent } from '#lib/server/db/host-links.ts';
-import { themeOf } from '#lib/ui/themes.ts';
+import { designOf } from '#lib/ui/themes.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Shows a draft as guests will see it. */
@@ -26,7 +26,7 @@ export const load: PageServerLoad = async (event) => {
       invitationLocale
     ),
     invitationLocale,
-    invitationTheme: themeOf(hosted.theme),
+    invitationDesign: designOf(hosted.theme, hosted.themeVariant),
     draftUntil: formatEventDate(hosted.deleteAfter, hosted.timezone, locale),
     /** Only for this host. The database does not know it. */
     link: `${event.url.origin}/h/${token}`

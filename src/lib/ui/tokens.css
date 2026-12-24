@@ -15,8 +15,7 @@
   --text-2xl: 2.75rem; /* 44 */
   --text-figure: 5.5rem; /* 88 */
   --text-status: clamp(var(--text-figure), 45cqi, 3 * var(--text-figure)); /* 404 */
-  --text-title: clamp(var(--text-2xl), 15cqi, var(--text-figure)); /* needs a size container */
-  --text-title-long: clamp(var(--text-xl), 9cqi, var(--text-2xl));
+  --text-title-long: clamp(var(--text-xl), 9cqi, var(--text-2xl)); /* needs a size container */
   --leading-tight: 0.95;
   --leading-heading: 1.2;
   --leading-body: 1.45;
@@ -51,6 +50,7 @@
   --rule: 4px;
   --target: 2.75rem; /* 44, smallest touch target */
   --control: 3.25rem; /* 52, buttons and fields */
+  --target-least: 44px; /* when text is enlarged and there is no room */
   --counter: 3.25rem; /* between the buttons for less and more */
   --counter-native: 4.5rem; /* with the arrows of the browser */
   --underline-offset: 0.2em;
@@ -62,6 +62,7 @@
   --column-fact: 9rem;
   --column-field: 9.5rem;
   --column-row: 10rem;
+  --column-design: 5.875rem;
 
   /* Marks, they grow with the text beside them */
   --mark: 1.45em;
@@ -72,11 +73,30 @@
   --tick-top: 0.2em; /* above the word, which may be as wide as its button */
   --tick-end: 0.75em;
 
+  /* The choice of a design in the form */
+  --picture: 3 / 2; /* width to height */
+  --swatch: 1.125rem;
+
+  /* The steps of a highlight, see Figure.svelte */
+  --drawn-height: 1.9em; /* of letters with a fixed length, as in the picture in Figure.svelte */
+  --drawn-line: -0.52em; /* where they stand */
+  --leading-marks: 1.44; /* room for accents, for letters below the line and for emojis */
+  --wide-character: 1.4; /* of the font size. The emojis of Windows need the most, 1.37 */
+  --dot: 0.17em;
+  --dot-gap: 0.03em;
+  --dot-inside: 0.1em; /* in a nought: its size and place */
+  --dot-end: 0.17em;
+  --dot-bottom: 0.17em;
+  --ring-gap: 0.25rem;
+
+  --garden-sky-height: 12.5rem;
+
   --focus-width: 3px;
   --focus-offset: 3px;
 
   /* Motion */
   --duration: 140ms;
+  --sway: 3600ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* Surface, light */
@@ -125,12 +145,13 @@
   }
 }
 
-/* Invitation themes: same names, own values, independent of dark mode. */
+/*
+ * Invitation themes: same names, own values, independent of dark mode. Every theme has three sets of
+ * colours, and each of them has all colours. The first one also applies without `data-variant`.
+ */
 
 [data-theme='plakat'] {
   color-scheme: light;
-  --invite-font-display: var(--font-ui);
-  --invite-font-body: var(--font-ui);
   --invite-bg: #ffd60a;
   --invite-text: #111111;
   --invite-form-bg: #111111;
@@ -138,27 +159,35 @@
   --invite-form-muted: #c9c9c9;
   --invite-field-bg: #ffffff;
   --invite-field-text: #111111;
+  --invite-field-muted: #555555;
   --invite-accent: #1230c4;
   --invite-action: #ffd60a;
+  --invite-action-hover: #ffe566;
   --invite-on-action: #111111;
   --invite-selected: #ffd60a;
   --invite-on-selected: #111111;
   --invite-focus: #1230c4;
   --invite-form-focus: #ffffff;
+  --invite-danger: #ff9a92;
+  --invite-on-danger: #111111;
+  --invite-scene: #ffd60a;
+  --invite-on-scene: #111111;
+  --invite-disc: #ffd60a;
+  --invite-on-disc: #111111;
+  --invite-font-display: var(--font-ui);
+  --invite-font-body: var(--font-ui);
   --invite-radius: 0px;
   --invite-radius-field: 0px;
   --invite-weight-display: 900;
   --invite-width-display: 78%;
   --invite-style-display: normal;
   --invite-tracking-display: -0.03em;
-  --invite-action-hover: #ffe566;
-  --invite-field-muted: #555555;
-  --invite-danger: #ff9a92;
-  --invite-on-danger: #111111;
   --invite-when: var(--invite-text);
   --invite-ground: var(--invite-form-bg);
   --invite-on-ground: var(--invite-form-text);
   --invite-ground-focus: var(--invite-form-focus);
+  --invite-title: clamp(2.75rem, 19cqi, 7rem);
+  --invite-title-medium: clamp(2.5rem, 15cqi, 5.5rem);
   /* Layout */
   --invite-align: start;
   --invite-rule: var(--rule);
@@ -167,12 +196,127 @@
   --invite-head-width: none;
   --invite-form-margin: 0px;
   --invite-form-width: none;
+  --invite-text-width: var(--measure);
+  --invite-art: none;
+  --invite-scene-top: var(--space-6);
+  --invite-scene-end: 0px;
+  --invite-scene-areas: 'title' 'figure';
+  --invite-scene-columns: minmax(0, 1fr);
+  --invite-details-top: var(--space-5);
+  /* Highlight, or what stands for it: as wide as the page, with a full stop in the accent */
+  --invite-day: block;
+  --invite-initial: none;
+  --invite-dot: inline-block;
+  --invite-figure-justify: start;
+  --invite-figure-size: 0px;
+  --invite-figure-size-given: 0px;
+  --invite-figure-space: 0px;
+  --invite-figure-ring: 0px;
+  --invite-figure-radius: 0px;
+  --invite-figure-stretch: 62%;
+  --invite-figure-scale: 1;
+  --invite-figure-overhang: 0.04em;
+  --invite-figure-leading: 0.8; /* digits and capital letters only */
+  --invite-figure-extra: 0.2;
+  --invite-figure-room: 100cqi;
+  --invite-figure-min: 0px;
+  --invite-figure-max: min(32rem, 120cqi);
+  --invite-figure-max-drawn: 38cqi;
+  /* Date */
+  --invite-when-size: 1.375rem;
+  --invite-when-weight: 800;
+  --invite-when-display: block;
+  --invite-date-display: block;
+  --invite-weekday: block;
+  --invite-comma: 0px;
+  --invite-point: 1em;
+  --invite-cell-line: 0px;
+  --invite-cell-space: 0px;
+  --invite-cell-size: 1em;
+  --invite-day-font: var(--invite-font-body);
+  --invite-day-weight: 800;
+  --invite-day-size: 1em;
+  --invite-day-leading: var(--leading-heading);
+  --invite-month-size: 1em;
+  --invite-facts-columns: repeat(auto-fit, minmax(min(100%, var(--column-fact)), 1fr));
+  /* Beside each other on wide screens */
+  --invite-wide-columns: minmax(0, 3fr) minmax(0, 2fr);
+  --invite-wide-head: 1 / 2;
+  --invite-wide-details: 1 / 2;
+  --invite-wide-form: 2 / 3;
+  --invite-wide-form-rows: 1 / 3;
+  --invite-wide-form-align: start;
+  --invite-wide-scene-areas: 'title' 'figure';
+  --invite-wide-scene-columns: minmax(0, 1fr);
+  --invite-wide-scene-top: var(--space-12);
+  --invite-wide-scene-end: 0px;
+  --invite-wide-side: var(--space-12);
+  --invite-wide-details-side: var(--space-12);
+  --invite-wide-head-margin: 0px;
+  --invite-wide-form-margin: 0px;
+  --invite-wide-form-space: var(--space-12);
+  --invite-wide-title: min(9.5rem, 19cqi);
+  --invite-wide-title-medium: 6rem;
+  --invite-wide-when-size: 1.625rem;
+  --invite-wide-head-align: stretch;
+  --invite-wide-figure-size: 0px;
+  --invite-wide-figure-size-given: 0px;
+  --invite-wide-figure-room: 100cqi;
+  --invite-wide-figure-max: max(34rem, 62cqi);
+}
+
+[data-theme='plakat'][data-variant='2'] {
+  --invite-bg: #1b34d1;
+  --invite-text: #ffffff;
+  --invite-form-bg: #f6f1e4;
+  --invite-form-text: #111111;
+  --invite-form-muted: #4b4a45;
+  --invite-field-bg: #ffffff;
+  --invite-field-text: #111111;
+  --invite-field-muted: #555555;
+  --invite-accent: #ffd60a;
+  --invite-action: #1b34d1;
+  --invite-action-hover: #0f1f85;
+  --invite-on-action: #ffffff;
+  --invite-selected: #1b34d1;
+  --invite-on-selected: #ffffff;
+  --invite-focus: #ffd60a;
+  --invite-form-focus: #1b34d1;
+  --invite-danger: #a81f17;
+  --invite-on-danger: #ffffff;
+  --invite-scene: #1b34d1;
+  --invite-on-scene: #ffffff;
+  --invite-disc: #1b34d1;
+  --invite-on-disc: #ffffff;
+}
+
+[data-theme='plakat'][data-variant='3'] {
+  --invite-bg: #ffb3d2;
+  --invite-text: #2a0713;
+  --invite-form-bg: #8f0a2f;
+  --invite-form-text: #ffffff;
+  --invite-form-muted: #ffd9e6;
+  --invite-field-bg: #ffffff;
+  --invite-field-text: #2a0713;
+  --invite-field-muted: #6b4350;
+  --invite-accent: #a8002f;
+  --invite-action: #ffb3d2;
+  --invite-action-hover: #ffd0e3;
+  --invite-on-action: #2a0713;
+  --invite-selected: #ffb3d2;
+  --invite-on-selected: #2a0713;
+  --invite-focus: #a8002f;
+  --invite-form-focus: #ffffff;
+  --invite-danger: #ffd0c9;
+  --invite-on-danger: #2a0713;
+  --invite-scene: #ffb3d2;
+  --invite-on-scene: #2a0713;
+  --invite-disc: #ffb3d2;
+  --invite-on-disc: #2a0713;
 }
 
 [data-theme='papiergarten'] {
   color-scheme: light;
-  --invite-font-display: 'Bricolage Grotesque Variable', 'Trebuchet MS', sans-serif;
-  --invite-font-body: 'Bricolage Grotesque Variable', 'Trebuchet MS', sans-serif;
   --invite-bg: #0b3b2e;
   --invite-text: #ffffff;
   --invite-form-bg: #fff4d6;
@@ -180,41 +324,165 @@
   --invite-form-muted: #3c5a4e;
   --invite-field-bg: #ffffff;
   --invite-field-text: #0b3b2e;
+  --invite-field-muted: #3c5a4e;
   --invite-accent: #ffe9a8;
   --invite-action: #c2185b;
+  --invite-action-hover: #9c1249;
   --invite-on-action: #ffffff;
   --invite-selected: #0b3b2e;
   --invite-on-selected: #ffffff;
   --invite-focus: #ffe9a8;
   --invite-form-focus: #c2185b;
+  --invite-danger: #b3261e;
+  --invite-on-danger: #ffffff;
+  --invite-scene: #163f66;
+  --invite-on-scene: #ffffff;
+  --invite-disc: #ffe9a8;
+  --invite-on-disc: #0b3b2e;
+  --invite-font-display: 'Bricolage Grotesque Variable', 'Trebuchet MS', sans-serif;
+  --invite-font-body: 'Bricolage Grotesque Variable', 'Trebuchet MS', sans-serif;
   --invite-radius: 28px;
   --invite-radius-field: 14px;
   --invite-weight-display: 800;
   --invite-width-display: 100%;
   --invite-style-display: normal;
   --invite-tracking-display: -0.03em;
-  --invite-action-hover: #9c1249;
-  --invite-field-muted: #3c5a4e;
-  --invite-danger: #b3261e;
-  --invite-on-danger: #ffffff;
   --invite-when: var(--invite-accent);
   --invite-ground: var(--invite-bg);
   --invite-on-ground: var(--invite-text);
   --invite-ground-focus: var(--invite-focus);
+  --invite-title: clamp(2.75rem, 19cqi, 6rem);
+  --invite-title-medium: clamp(2.25rem, 13cqi, 5rem);
   /* Layout */
   --invite-align: start;
   --invite-rule: 0px;
   --invite-frame: 0px;
   --invite-head-margin: 0px;
-  --invite-head-width: var(--measure);
+  --invite-head-width: none;
   --invite-form-margin: var(--space-2);
   --invite-form-width: var(--measure);
+  --invite-text-width: var(--measure);
+  --invite-art: block;
+  --invite-scene-top: 5.75rem;
+  --invite-scene-end: 13rem;
+  --invite-scene-areas: 'figure' 'title';
+  --invite-scene-columns: minmax(0, 1fr);
+  --invite-details-top: 0px;
+  /* The moon. A highlight stands on it, and makes it larger. */
+  --invite-day: none;
+  --invite-initial: none;
+  --invite-dot: none;
+  --invite-figure-justify: end;
+  --invite-figure-size: 4.75rem;
+  --invite-figure-size-given: min(10.5rem, 72cqi);
+  --invite-figure-space: 0px;
+  --invite-figure-ring: 0px;
+  --invite-figure-radius: 50%;
+  --invite-figure-stretch: 100%;
+  --invite-figure-scale: 1.45;
+  --invite-figure-overhang: 0.04em;
+  --invite-figure-leading: 1.1;
+  --invite-figure-extra: 0;
+  --invite-figure-room: min(8.5rem, 58cqi);
+  --invite-figure-min: 0px;
+  --invite-figure-max: 6rem;
+  --invite-figure-max-drawn: min(5.5rem, 37cqi);
+  /* Date */
+  --invite-when-size: var(--text-xl);
+  --invite-when-weight: 700;
+  --invite-when-display: block;
+  --invite-date-display: block;
+  --invite-weekday: inline;
+  --invite-comma: 1em;
+  --invite-point: 1em;
+  --invite-cell-line: 0px;
+  --invite-cell-space: 0px;
+  --invite-cell-size: 1em;
+  --invite-day-font: var(--invite-font-body);
+  --invite-day-weight: 700;
+  --invite-day-size: 1em;
+  --invite-day-leading: var(--leading-heading);
+  --invite-month-size: 1em;
+  --invite-facts-columns: minmax(0, 1fr);
+  /* Beside each other on wide screens */
+  --invite-wide-columns: minmax(var(--gutter), 1fr) minmax(0, 40rem) minmax(0, 30rem)
+    minmax(var(--gutter), 1fr);
+  --invite-wide-head: 1 / 5;
+  --invite-wide-details: 2 / 3;
+  --invite-wide-form: 3 / 4;
+  --invite-wide-form-rows: 2 / 3;
+  --invite-wide-form-align: start;
+  --invite-wide-scene-areas: 'title figure';
+  --invite-wide-scene-columns: minmax(0, 1fr) auto;
+  --invite-wide-scene-top: 9.5rem;
+  --invite-wide-scene-end: 14.5rem;
+  --invite-wide-side: max(var(--gutter), (100% - 70rem) / 2);
+  --invite-wide-details-side: 0px var(--space-12); /* the form begins there */
+  --invite-wide-head-margin: 0px;
+  --invite-wide-form-margin: -7rem;
+  --invite-wide-form-space: var(--space-8);
+  --invite-wide-title: 7rem;
+  --invite-wide-title-medium: 5rem;
+  --invite-wide-when-size: 2rem;
+  --invite-wide-head-align: stretch;
+  --invite-wide-figure-size: 10rem;
+  --invite-wide-figure-size-given: 15rem;
+  --invite-wide-figure-room: 12rem;
+  --invite-wide-figure-max: 9rem;
+}
+
+[data-theme='papiergarten'][data-variant='2'] {
+  --invite-bg: #d5ebb4;
+  --invite-text: #17382b;
+  --invite-form-bg: #fffaf0;
+  --invite-form-text: #17382b;
+  --invite-form-muted: #47604f;
+  --invite-field-bg: #ffffff;
+  --invite-field-text: #17382b;
+  --invite-field-muted: #47604f;
+  --invite-accent: #9a1650;
+  --invite-action: #a3195b;
+  --invite-action-hover: #7f1246;
+  --invite-on-action: #ffffff;
+  --invite-selected: #17382b;
+  --invite-on-selected: #ffffff;
+  --invite-focus: #9a1650;
+  --invite-form-focus: #a3195b;
+  --invite-danger: #b3261e;
+  --invite-on-danger: #ffffff;
+  --invite-scene: #bfe4f2;
+  --invite-on-scene: #17382b;
+  --invite-disc: #ffd049;
+  --invite-on-disc: #17382b;
+}
+
+[data-theme='papiergarten'][data-variant='3'] {
+  --invite-bg: #43163a;
+  --invite-text: #fff3e2;
+  --invite-form-bg: #fff0dc;
+  --invite-form-text: #43163a;
+  --invite-form-muted: #71465f;
+  --invite-field-bg: #ffffff;
+  --invite-field-text: #43163a;
+  --invite-field-muted: #71465f;
+  --invite-accent: #ffcf8a;
+  --invite-action: #b4232f;
+  --invite-action-hover: #8f1722;
+  --invite-on-action: #ffffff;
+  --invite-selected: #43163a;
+  --invite-on-selected: #ffffff;
+  --invite-focus: #ffcf8a;
+  --invite-form-focus: #b4232f;
+  --invite-danger: #a81f17;
+  --invite-on-danger: #ffffff;
+  --invite-scene: #ff9f7a;
+  --invite-on-scene: #43163a;
+  --invite-disc: #fff0c2;
+  --invite-on-disc: #43163a;
 }
 
 [data-theme='briefkarte'] {
   color-scheme: light;
-  --invite-font-display: 'Bodoni Moda Variable', Didot, serif;
-  --invite-font-body: 'Instrument Sans Variable', Helvetica, Arial, sans-serif;
   --invite-bg: #fbfcfe;
   --invite-text: #1b2a4a;
   --invite-form-bg: #c9d6e6;
@@ -222,35 +490,199 @@
   --invite-form-muted: #34425f;
   --invite-field-bg: #fbfcfe;
   --invite-field-text: #1b2a4a;
+  --invite-field-muted: #34425f;
   --invite-accent: #8a1f3d;
   --invite-action: #8a1f3d;
+  --invite-action-hover: #6b162e;
   --invite-on-action: #ffffff;
   --invite-selected: #1b2a4a;
   --invite-on-selected: #ffffff;
   --invite-focus: #8a1f3d;
   --invite-form-focus: #8a1f3d;
+  --invite-danger: #8f1d17;
+  --invite-on-danger: #ffffff;
+  --invite-scene: #fbfcfe;
+  --invite-on-scene: #1b2a4a;
+  --invite-disc: #fbfcfe;
+  --invite-on-disc: #8a1f3d;
+  --invite-font-display: 'Bodoni Moda Variable', Didot, serif;
+  --invite-font-body: 'Instrument Sans Variable', Helvetica, Arial, sans-serif;
   --invite-radius: 0px;
   --invite-radius-field: 0px;
   --invite-weight-display: 500;
   --invite-width-display: 100%;
   --invite-style-display: italic;
   --invite-tracking-display: -0.01em;
-  --invite-action-hover: #6b162e;
-  --invite-field-muted: #34425f;
-  --invite-danger: #8f1d17;
-  --invite-on-danger: #ffffff;
   --invite-when: var(--invite-text);
   --invite-ground: var(--invite-form-bg);
   --invite-on-ground: var(--invite-form-text);
   --invite-ground-focus: var(--invite-form-focus);
+  --invite-title: clamp(2.75rem, 21cqi, 5.5rem);
+  --invite-title-medium: clamp(2.25rem, 14cqi, 4.5rem);
   /* Layout */
   --invite-align: center;
-  --invite-rule: var(--border);
+  --invite-rule: 0px;
   --invite-frame: var(--border);
   --invite-head-margin: var(--space-4);
-  --invite-head-width: var(--measure);
+  --invite-head-width: 36rem;
   --invite-form-margin: 0px;
   --invite-form-width: var(--measure);
+  --invite-text-width: 27rem;
+  --invite-art: none;
+  --invite-scene-top: var(--space-12);
+  --invite-scene-end: 0px;
+  --invite-scene-areas: 'figure' 'title';
+  --invite-scene-columns: minmax(0, 1fr);
+  --invite-details-top: var(--space-8);
+  /* The monogram. A longer highlight turns its circle into an oval. */
+  --invite-day: none;
+  --invite-initial: block;
+  --invite-dot: none;
+  --invite-figure-justify: center;
+  --invite-figure-size: 5.25rem;
+  --invite-figure-size-given: 6.25rem;
+  --invite-figure-space: min(var(--space-5), 5cqi);
+  --invite-figure-ring: var(--border);
+  --invite-figure-radius: 50%;
+  --invite-figure-stretch: 100%;
+  --invite-figure-scale: 1.4;
+  --invite-figure-overhang: 0.25em; /* slanted letters stand out at the side */
+  --invite-figure-leading: 0.95;
+  --invite-figure-extra: 0;
+  --invite-figure-room: 72cqi;
+  --invite-figure-min: 24px; /* below, the hairlines of the font disappear */
+  --invite-figure-max: 2.75rem;
+  --invite-figure-max-drawn: 1.95rem;
+  /* Date: the day in the middle, between the weekday and the time */
+  --invite-when-size: var(--text-md);
+  --invite-when-weight: 500;
+  --invite-when-display: grid;
+  --invite-date-display: contents;
+  --invite-weekday: block;
+  --invite-comma: 0px;
+  --invite-point: 0px;
+  --invite-cell-line: var(--border);
+  --invite-cell-space: var(--space-2);
+  --invite-cell-size: var(--text-sm);
+  --invite-day-font: var(--invite-font-display);
+  --invite-day-weight: 500;
+  --invite-day-size: 5rem;
+  --invite-day-leading: 0.9;
+  --invite-month-size: var(--text-xl);
+  --invite-facts-columns: minmax(0, 1fr);
+  /* Beside each other on wide screens */
+  --invite-wide-columns: minmax(var(--gutter), 1fr) minmax(0, 38rem) minmax(0, 32rem)
+    minmax(var(--gutter), 1fr);
+  --invite-wide-head: 2 / 3;
+  --invite-wide-details: 1 / 2;
+  --invite-wide-form: 3 / 4;
+  --invite-wide-form-rows: 1 / 3;
+  --invite-wide-form-align: start;
+  --invite-wide-scene-areas: 'figure' 'title';
+  --invite-wide-scene-columns: minmax(0, 1fr);
+  --invite-wide-scene-top: 4.5rem;
+  --invite-wide-scene-end: 0px;
+  --invite-wide-side: var(--space-12);
+  --invite-wide-details-side: var(--space-12);
+  --invite-wide-head-margin: var(--space-12);
+  --invite-wide-form-margin: var(--invite-wide-head-margin); /* as high as the card */
+  --invite-wide-form-space: 4.5rem;
+  --invite-wide-title: 5.5rem;
+  --invite-wide-title-medium: 4rem;
+  --invite-wide-when-size: var(--text-md);
+  --invite-wide-head-align: start;
+  --invite-wide-figure-size: 5.25rem;
+  --invite-wide-figure-size-given: 6.25rem;
+  --invite-wide-figure-room: 72cqi;
+  --invite-wide-figure-max: 2.75rem;
+}
+
+[data-theme='briefkarte'][data-variant='2'] {
+  --invite-bg: #fdfcf6;
+  --invite-text: #26382c;
+  --invite-form-bg: #cbd6c1;
+  --invite-form-text: #26382c;
+  --invite-form-muted: #3f5044;
+  --invite-field-bg: #fdfcf6;
+  --invite-field-text: #26382c;
+  --invite-field-muted: #3f5044;
+  --invite-accent: #8c4316;
+  --invite-action: #26382c;
+  --invite-action-hover: #15231a;
+  --invite-on-action: #ffffff;
+  --invite-selected: #26382c;
+  --invite-on-selected: #ffffff;
+  --invite-focus: #8c4316;
+  --invite-form-focus: #26382c;
+  --invite-danger: #8f1d17;
+  --invite-on-danger: #ffffff;
+  --invite-scene: #fdfcf6;
+  --invite-on-scene: #26382c;
+  --invite-disc: #fdfcf6;
+  --invite-on-disc: #8c4316;
+}
+
+[data-theme='briefkarte'][data-variant='3'] {
+  --invite-bg: #fbf5e6;
+  --invite-text: #1a2140;
+  --invite-form-bg: #1a2140;
+  --invite-form-text: #f7efdc;
+  --invite-form-muted: #cfc8b8;
+  --invite-field-bg: #fbf5e6;
+  --invite-field-text: #1a2140;
+  --invite-field-muted: #575a6b;
+  --invite-accent: #7d5512;
+  --invite-action: #e3bd6b;
+  --invite-action-hover: #f0d394;
+  --invite-on-action: #1a2140;
+  --invite-selected: #e3bd6b;
+  --invite-on-selected: #1a2140;
+  --invite-focus: #7d5512;
+  --invite-form-focus: #e3bd6b;
+  --invite-danger: #ffb3a8;
+  --invite-on-danger: #1a2140;
+  --invite-scene: #fbf5e6;
+  --invite-on-scene: #1a2140;
+  --invite-disc: #fbf5e6;
+  --invite-on-disc: #7d5512;
+}
+
+/* The paper garden is only decoration, so nothing has to be readable on it. */
+
+[data-variant='1'] [data-art='garden'] {
+  --garden-back: #1f6259;
+  --garden-middle: #164d42;
+  --garden-leaf: #0e4537;
+  --garden-stem: #2f8a63;
+  --garden-wire: #0a2742;
+  --garden-one: #ff7bac;
+  --garden-two: #ffb02e;
+  --garden-three: #fff4d6;
+  --garden-four: #ff6b4a;
+}
+
+[data-variant='2'] [data-art='garden'] {
+  --garden-back: #7fb98a;
+  --garden-middle: #a5d08f;
+  --garden-leaf: #8fc27c;
+  --garden-stem: #3c8a57;
+  --garden-wire: #17382b;
+  --garden-one: #f0609a;
+  --garden-two: #ffb02e;
+  --garden-three: #fffaf0;
+  --garden-four: #ef5b3c;
+}
+
+[data-variant='3'] [data-art='garden'] {
+  --garden-back: #c94f6d;
+  --garden-middle: #82305a;
+  --garden-leaf: #5d2350;
+  --garden-stem: #c9688a;
+  --garden-wire: #43163a;
+  --garden-one: #ffd98f;
+  --garden-two: #e63e55;
+  --garden-three: #fff0dc;
+  --garden-four: #8a2a6b;
 }
 
 /*

@@ -31,7 +31,11 @@
     </div>
   </section>
 
-  <EventInvitation facts={data.facts} locale={data.invitationLocale} theme={data.invitationTheme} />
+  <EventInvitation
+    facts={data.facts}
+    locale={data.invitationLocale}
+    design={data.invitationDesign}
+  />
 
   <div class="more">
     <LinkToKeep title={m.host_link()} text={m.host_link_text()} address={data.link} />

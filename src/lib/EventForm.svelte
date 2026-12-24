@@ -20,12 +20,13 @@
   import { MAX_COMPANIONS, MAX_NAME } from './response.ts';
   import Button from './ui/Button.svelte';
   import DateTimeField from './ui/DateTimeField.svelte';
+  import DesignChoice from './ui/DesignChoice.svelte';
   import More from './ui/More.svelte';
   import Select from './ui/Select.svelte';
   import Stepper from './ui/Stepper.svelte';
   import TextArea from './ui/TextArea.svelte';
   import TextField from './ui/TextField.svelte';
-  import type { Theme } from './ui/themes.ts';
+  import { designOf } from './ui/themes.ts';
   import { isUntouched } from './untouched.ts';
 
   /** Everything a host can say about an event, with a live preview beside it. */
@@ -35,7 +36,6 @@
     timeZones: string[];
     /** The language of the page, which a new invitation gets, too. */
     locale: Locale;
-    theme: Theme;
     /** The setting of the operator, for the live preview. */
     retentionDays: number;
     submitLabel: string;
@@ -49,7 +49,6 @@
     problems,
     timeZones,
     locale,
-    theme,
     retentionDays,
     submitLabel,
     changes = false,
@@ -59,13 +58,15 @@
   const isFirst = $derived(
     firstProblem(
       [
-        ...(['title', 'hostName', 'start', 'end', 'location', 'address'] as const),
+        ...(['theme', 'themeVariant', 'title', 'highlight', 'hostName'] as const),
+        ...(['start', 'end', 'location', 'address'] as const),
         ...(['description', 'maxCompanions', 'timeZone', 'locale'] as const)
       ],
       problems
     )
   );
 
+  const highlightProblems = { long: m.new_highlight_long, complex: m.new_highlight_complex };
   const startFields = { dateName: 'start_date', timeName: 'start_time' };
   const endFields = { dateName: 'end_date', timeName: 'end_time' };
 
@@ -99,6 +100,7 @@
   const read = () => {
     entered = readEventValues(new FormData(form));
   };
+  const liveDesign = $derived(designOf(entered?.theme ?? '', Number(entered?.themeVariant)));
   /** On narrow screens, there is only room for the form or the preview. */
   let showsPreview = $state(false);
 
@@ -144,6 +146,14 @@
     {@attach showProblem}
   >
     {@render children()}
+    <DesignChoice
+      theme={values?.theme}
+      variant={values?.themeVariant}
+      themeError={problems?.theme && m.design_problem()}
+      variantError={problems?.themeVariant && m.design_variant_problem()}
+      autofocusTheme={isFirst('theme')}
+      autofocusVariant={isFirst('themeVariant')}
+    />
     <TextField
       label={m.new_event_title()}
       name="title"
@@ -153,6 +163,16 @@
       required
       maxlength={2 * MAX_TITLE}
       autocomplete={changes ? 'off' : undefined}
+    />
+    <!-- Without `maxlength`: it would cut off the text while somebody pastes it. -->
+    <TextField
+      label={m.new_highlight()}
+      hint={m.new_highlight_hint()}
+      name="highlight"
+      value={values?.highlight}
+      autofocus={isFirst('highlight')}
+      error={problems?.highlight && highlightProblems[problems.highlight]()}
+      autocomplete="off"
     />
     <TextField
       label={m.new_host_name()}
@@ -257,7 +277,7 @@
 
   <section class="live" aria-label={m.live_preview()}>
     {#if live}
-      <EventInvitation facts={live.facts} locale={live.locale} {theme} level={2} />
+      <EventInvitation facts={live.facts} locale={live.locale} design={liveDesign} level={2} />
     {/if}
   </section>
 </div>

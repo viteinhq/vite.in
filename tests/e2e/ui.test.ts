@@ -1,12 +1,21 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { THEMES } from '../../src/lib/ui/themes.ts';
+import { THEMES, VARIANTS } from '../../src/lib/ui/themes.ts';
+import { findOverflow } from './overflow.ts';
 
 const SAMPLES = '/dev/ui';
 const invitation = (theme: string) => `${SAMPLES}/invitation?theme=${theme}`;
 const CASES = `${SAMPLES}/cases`;
 const FORMS = `${CASES}/forms`;
-const ADDRESSES = [SAMPLES, CASES, FORMS, `${SAMPLES}/confirm`, ...THEMES.map(invitation)];
+/** Every template in every set of colours. */
+const DESIGNS = THEMES.flatMap((theme) =>
+  VARIANTS.map((variant) => `${invitation(theme)}&variant=${variant}&highlight=40`)
+);
+const ADDRESSES = [
+  ...[SAMPLES, CASES, FORMS, `${SAMPLES}/confirm`],
+  ...THEMES.map(invitation),
+  ...DESIGNS
+];
 const MODES = ['light', 'dark'] as const;
 
 test.use({ locale: 'de-CH' });
@@ -196,7 +205,7 @@ test('every control is at least 44 pixels wide and high', async ({ page, javaScr
   }
 });
 
-for (const width of [360, 768, 1280]) {
+for (const width of [320, 360, 768, 1280]) {
   for (const fontSize of ['100%', '200%']) {
     test(`nothing overflows at ${width} pixels and ${fontSize} font size`, async ({
       page,
@@ -206,36 +215,7 @@ for (const width of [360, 768, 1280]) {
       const long = THEMES.map((theme) => `${invitation(theme)}&long`);
       for (const address of [...ADDRESSES, ...long]) {
         await open(page, address, javaScriptEnabled);
-        const outside = await page.evaluate((size) => {
-          document.documentElement.style.fontSize = size;
-          const { clientWidth, scrollWidth } = document.documentElement;
-          const found = [...document.body.querySelectorAll('*')].filter((element) => {
-            if (element.closest('.visually-hidden, dialog, #svelte-announcer')) return;
-            const { left, right } = element.getBoundingClientRect();
-            const { overflowX } = getComputedStyle(element);
-            const isCut = overflowX !== 'visible' && element.scrollWidth > element.clientWidth + 1;
-            return left < -1 || right > clientWidth + 1 || isCut;
-          });
-          return [
-            ...(scrollWidth > clientWidth ? [`page: ${scrollWidth}`] : []),
-            ...found.map((element) => element.outerHTML.slice(0, 120))
-          ];
-        }, fontSize);
-        expect(outside, address).toEqual([]);
-        // A text can also stick out of its own box.
-        const wide = await page
-          .locator('h1, h2, h3, p, legend, button, .face, strong')
-          .evaluateAll((texts) =>
-            texts
-              .filter(
-                (text) =>
-                  !text.closest('.visually-hidden, dialog') &&
-                  text.scrollWidth > text.clientWidth + 2 &&
-                  getComputedStyle(text).display !== 'inline'
-              )
-              .map((text) => text.outerHTML.slice(0, 120))
-          );
-        expect(wide, address).toEqual([]);
+        expect(await findOverflow(page, fontSize), address).toEqual([]);
       }
     });
   }

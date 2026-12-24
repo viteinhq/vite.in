@@ -151,7 +151,6 @@
     input:checked + .face {
       --thicker: calc(var(--rule) - var(--border-strong));
       border-width: var(--rule);
-      /* The surface keeps its height. */
       padding-block: calc(var(--space-2) - var(--thicker));
     }
   }

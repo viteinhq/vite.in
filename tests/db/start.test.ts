@@ -1,11 +1,17 @@
 import { once } from 'node:events';
+import { cp, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterEach, describe, expect, test } from 'vitest';
 import { Client } from 'pg';
-import { MIGRATION_LOCK } from '#lib/server/db/migrate.ts';
+import { MIGRATION_LOCK, migrateDatabase } from '#lib/server/db/migrate.ts';
 import { freePort, startApp } from '../app.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
+const MIGRATIONS = (await readdir('drizzle')).sort();
 const TABLES = ['companion', 'event', 'host_link', 'response'];
 
 describe.each(POSTGRES_VERSIONS)(
@@ -68,13 +74,40 @@ describe.each(POSTGRES_VERSIONS)(
         "insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after) values ('id', 'Party', 'plain', 'de', now(), 'Europe/Zurich', 'Kim', now() + interval '1 day')"
       );
       const before = await state(url);
-      expect(before.migrations).toHaveLength(1);
+      expect(before.migrations).toHaveLength(MIGRATIONS.length);
       expect(before.events).toHaveLength(1);
 
       await (
         await start(url)
       ).listening;
       expect(await state(url)).toEqual(before);
+    });
+
+    test('an event from before the designs keeps its values and shows the first design', async () => {
+      const url = await postgres.createDatabase();
+      const [first = ''] = MIGRATIONS;
+      const folder = await mkdtemp(path.join(tmpdir(), 'migrations-'));
+      const client = new Client({ connectionString: url });
+      try {
+        await cp(path.join('drizzle', first), path.join(folder, first), { recursive: true });
+        await client.connect();
+        await migrate(drizzle({ client }), { migrationsFolder: folder });
+      } finally {
+        await client.end();
+        await rm(folder, { recursive: true });
+      }
+      await postgres.run(
+        url,
+        "insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after) values ('one', 'Party', 'plakat', 'de', now(), 'Europe/Zurich', 'Kim', now() + interval '1 day'), ('two', 'Party', 'plain', 'de', now(), 'Europe/Zurich', 'Kim', now() + interval '1 day')"
+      );
+      const before = await rows(url, 'select * from event order by public_id');
+      expect(before).toHaveLength(2);
+      expect(Object.keys(before[0] ?? {})).not.toContain('highlight');
+
+      await migrateDatabase(url);
+      expect(await rows(url, 'select * from event order by public_id')).toEqual(
+        before.map((row) => ({ ...row, theme_variant: 1, highlight: null }))
+      );
     });
 
     test('two apps that start at the same time migrate exactly once', async () => {
@@ -103,7 +136,7 @@ describe.each(POSTGRES_VERSIONS)(
         await blocker.end();
       }
       expect(await tables(url)).toEqual(TABLES);
-      expect(await migrations(url)).toHaveLength(1);
+      expect(await migrations(url)).toHaveLength(MIGRATIONS.length);
     });
 
     test.each([

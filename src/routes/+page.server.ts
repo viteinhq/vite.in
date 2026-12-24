@@ -25,6 +25,7 @@ export const load: PageServerLoad = ({ locals }) => {
         description: m.home_example_text(),
         locationName: m.home_example_place(),
         address: null,
+        highlight: null,
         startsAt,
         endsAt: null,
         timezone: DEFAULT_TIME_ZONE,

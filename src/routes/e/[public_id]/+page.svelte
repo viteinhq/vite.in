@@ -13,7 +13,7 @@
 </svelte:head>
 
 <main>
-  <EventInvitation facts={data.facts} theme={data.theme} locale={data.locale}>
+  <EventInvitation facts={data.facts} design={data.design} locale={data.locale}>
     {#if data.open && !data.full}
       {#if form?.used}
         <Notice focused>{m.response_used()}</Notice>

@@ -32,7 +32,7 @@
     "test:unit": "vitest run --project unit",
     "test:security": "vitest run --project security",
     "test:db": "vitest run --project db",
-    "test:e2e": "playwright install chromium && playwright test",
+    "test:e2e": "pnpm check:sync && playwright install chromium && playwright test",
     "test:image": "playwright install chromium && vitest run --project image"
   },
   "dependencies": {

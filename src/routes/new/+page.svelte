@@ -2,7 +2,6 @@
   import EventForm from '#lib/EventForm.svelte';
   import { m } from '#lib/paraglide/messages.js';
   import Page from '#lib/ui/Page.svelte';
-  import { THEMES } from '#lib/ui/themes.ts';
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
@@ -19,7 +18,6 @@
     problems={form?.problems}
     timeZones={form?.timeZones ?? data.timeZones}
     locale={data.locale}
-    theme={THEMES[0]}
     retentionDays={data.retentionDays}
     submitLabel={m.new_preview()}
   >

@@ -11,6 +11,49 @@ export function formatEventDate(instant: Date, timeZone: string, locale: string)
   return new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone }).format(instant);
 }
 
+/** Such as `27`. */
+export function formatEventDay(instant: Date, timeZone: string, locale: string): string {
+  const parts = new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone }).formatToParts(
+    instant
+  );
+  return parts.find(({ type }) => type === 'day')?.value ?? '';
+}
+
+/** A piece of a date, so that a design can give the day a place of its own. */
+export interface DatePart {
+  part: 'weekday' | 'comma' | 'day' | 'point' | 'month';
+  text: string;
+}
+
+/**
+ * The same text as `formatEventDate` in pieces: the weekday, the day, the month with its year, and
+ * what separates them. Undefined for a language that writes a date in another order.
+ */
+export function eventDateParts(
+  instant: Date,
+  timeZone: string,
+  locale: string
+): DatePart[] | undefined {
+  const parts = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone }).formatToParts(
+    instant
+  );
+  const day = parts.findIndex(({ type }) => type === 'day');
+  const month = parts.findIndex(({ type }) => type === 'month');
+  if (parts[0]?.type !== 'weekday' || day < 1 || month < day) return undefined;
+  const text = (from: number, to?: number) =>
+    parts
+      .slice(from, to)
+      .map(({ value }) => value)
+      .join('');
+  return [
+    { part: 'weekday', text: text(0, 1) },
+    { part: 'comma', text: text(1, day) },
+    { part: 'day', text: text(day, day + 1) },
+    { part: 'point', text: text(day + 1, month) },
+    { part: 'month', text: text(month) }
+  ];
+}
+
 /** True for IANA names such as `Europe/Zurich`. An offset such as `+01:00` knows no summer time. */
 export function isTimeZone(value: string): boolean {
   if (!/^[a-z]/i.test(value)) return false;

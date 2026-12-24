@@ -34,6 +34,8 @@ export const invitationFields = {
   hostName: event.hostName,
   description: event.description,
   theme: event.theme,
+  themeVariant: event.themeVariant,
+  highlight: event.highlight,
   startsAt: event.startsAt,
   endsAt: event.endsAt,
   timezone: event.timezone,

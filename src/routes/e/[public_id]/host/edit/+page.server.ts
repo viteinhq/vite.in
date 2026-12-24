@@ -6,7 +6,6 @@ import { getDatabase } from '#lib/server/db/client.ts';
 import { readClock } from '#lib/server/db/clock.ts';
 import { changeHostedEvent } from '#lib/server/db/host-links.ts';
 import { eventValues, readEvent, timeZones } from '#lib/server/event-form.ts';
-import { themeOf } from '#lib/ui/themes.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Shows a draft or, until it starts, a published event as a form. */
@@ -19,7 +18,6 @@ export const load: PageServerLoad = async (event) => {
     of: hosted.status === 'draft' ? ('draft' as const) : ('published' as const),
     values,
     timeZones: timeZones(values.timeZone),
-    eventTheme: themeOf(hosted.theme),
     retentionDays: readConfig().retentionDays
   };
 };
@@ -39,7 +37,17 @@ export const actions: Actions = {
     if (!hosted.editable) return fail(409, NOTHING);
 
     const { input, values, problems } = readEvent(form, await readClock(getDatabase()));
-    if (!input) return fail(400, { values, problems, timeZones: timeZones(values.timeZone) });
+    if (!input) {
+      // What the form does not have stays as it is, also in the corrected form.
+      const { theme, themeVariant, highlight } = eventValues(hosted);
+      const kept = {
+        ...values,
+        theme: values.theme ?? theme,
+        themeVariant: values.themeVariant ?? themeVariant,
+        highlight: values.highlight ?? highlight
+      };
+      return fail(400, { values: kept, problems, timeZones: timeZones(values.timeZone) });
+    }
     const { retentionDays } = readConfig();
     // Checks everything once more, because the event may have changed in the meantime.
     const changed = await changeHostedEvent(

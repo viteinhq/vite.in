@@ -10,7 +10,7 @@
   import Stepper from '#lib/ui/Stepper.svelte';
   import TextArea from '#lib/ui/TextArea.svelte';
   import TextField from '#lib/ui/TextField.svelte';
-  import { THEMES } from '#lib/ui/themes.ts';
+  import { designOf, THEMES } from '#lib/ui/themes.ts';
   import { EVENT } from '../samples.ts';
   import type { PageProps } from './$types';
 
@@ -68,7 +68,7 @@
     ]}
   />
 
-  <Invitation theme={THEMES[0]} title={EVENT.title} when={sameLines} level={2}>
+  <Invitation design={designOf(THEMES[0], 1)} title={EVENT.title} when={sameLines} level={2}>
     <p>{m.sample_footer()}</p>
   </Invitation>
 </main>

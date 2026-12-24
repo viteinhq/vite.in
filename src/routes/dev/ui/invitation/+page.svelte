@@ -12,5 +12,5 @@
 </svelte:head>
 
 <main>
-  <SampleInvitation theme={data.theme} {title} />
+  <SampleInvitation design={data.design} {title} highlight={data.highlight} />
 </main>

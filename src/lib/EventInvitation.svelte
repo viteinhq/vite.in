@@ -5,7 +5,7 @@
   import { m } from './paraglide/messages.js';
   import type { Locale } from './paraglide/runtime.js';
   import Invitation from './ui/Invitation.svelte';
-  import type { Theme } from './ui/themes.ts';
+  import type { Design } from './ui/themes.ts';
 
   /**
    * An invitation as guests see it. Their page, the saved preview and the live preview all use this
@@ -13,26 +13,30 @@
    */
   interface Props {
     facts: EventFacts;
-    theme: Theme;
+    design: Design;
     /** The language of the invitation. A host may use the app in another one. */
     locale: Locale;
     level?: 1 | 2;
     /** The form for the response. In a preview, a note stands in its place. */
     children?: Snippet;
   }
-  let { facts, theme, locale, level, children }: Props = $props();
+  let { facts, design, locale, level, children }: Props = $props();
 </script>
 
 <div lang={locale}>
   <Invitation
-    {theme}
+    {design}
     title={facts.title}
     when={facts.when}
+    date={facts.date}
     zone={m.event_time_zone({ timeZone: facts.timeZone.replaceAll('_', ' ') }, { locale })}
     place={facts.location ?? undefined}
     address={facts.address ?? undefined}
     host={m.invitation_from({ host: facts.hostName }, { locale })}
     description={facts.description ?? undefined}
+    highlight={facts.highlight ?? undefined}
+    day={facts.day}
+    initial={facts.initial}
     {level}
     links={facts.address ? links : undefined}
   >
