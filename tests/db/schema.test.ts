@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { formatEventTime } from '#lib/event-time.ts';
 import { createEvent, updateEvent, type NewEvent } from '#lib/server/db/events.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
-import { companion, event, hostLink, response } from '#lib/server/db/schema.ts';
+import { answer, companion, event, hostLink, question, response } from '#lib/server/db/schema.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -59,6 +59,18 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       })
       .returning();
     if (!row) throw new Error('No response was created');
+    return row;
+  };
+
+  const newQuestion = async (
+    eventId: string,
+    values: Partial<typeof question.$inferInsert> = {}
+  ) => {
+    const [row] = await db
+      .insert(question)
+      .values({ eventId, label: 'How?', type: 'text', position: 1, ...values })
+      .returning();
+    if (!row) throw new Error('No question was created');
     return row;
   };
 
@@ -156,6 +168,53 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       await rejects(newResponse(other.id, { editTokenHash: 'same' }), UNIQUE);
     });
 
+    test('a question that no form offers', async () => {
+      const { id } = await newEvent();
+      const choice = { type: 'choice' as const };
+      const cases: [Partial<typeof question.$inferInsert>, string][] = [
+        [{ type: 'file' as 'text' }, 'question_type_check'],
+        [{ position: 0 }, 'question_position_check'],
+        [{ position: 6 }, 'question_position_check'],
+        [choice, 'question_options_check'],
+        [{ ...choice, options: [] }, 'question_options_check'],
+        [{ ...choice, options: ['a'] }, 'question_options_check'],
+        [{ ...choice, options: [...'abcdefghi'] }, 'question_options_check'],
+        [{ options: ['a', 'b'] }, 'question_options_check'],
+        [{ type: 'diet', required: true }, 'question_diet_optional_check']
+      ];
+      for (const [values, constraint] of cases) {
+        await rejects(newQuestion(id, values), CHECK, constraint);
+      }
+      await rejects(newQuestion(id, { label: 'x'.repeat(201) }), TOO_LONG);
+      const options = ['x'.repeat(81), 'b'];
+      await rejects(newQuestion(id, { ...choice, options }), TOO_LONG);
+    });
+
+    test('an answer that is too long, exists already or belongs to another event', async () => {
+      const [one, two] = [await newEvent(), await newEvent()];
+      const [responseId, questionId] = [
+        (await newResponse(one.id)).id,
+        (await newQuestion(one.id)).id
+      ];
+      const add = (values: Partial<typeof answer.$inferInsert> = {}) =>
+        db
+          .insert(answer)
+          .values({ eventId: one.id, responseId, questionId, value: 'x', ...values });
+      await rejects(add({ value: 'x'.repeat(501) }), TOO_LONG);
+      await add();
+      await rejects(add(), UNIQUE);
+      const foreign = { question: await newQuestion(two.id), response: await newResponse(two.id) };
+      for (const values of [
+        { questionId: foreign.question.id },
+        { responseId: foreign.response.id },
+        { questionId: foreign.question.id, eventId: two.id },
+        { responseId: foreign.response.id, eventId: two.id },
+        { eventId: two.id, responseId: foreign.response.id, questionId }
+      ]) {
+        await rejects(add(values), FOREIGN_KEY);
+      }
+    });
+
     test('rows that belong to nothing', async () => {
       const missing = '00000000-0000-4000-8000-000000000000';
       await rejects(newLink(missing), FOREIGN_KEY);
@@ -197,8 +256,15 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     };
     const created = await newEvent(limits);
     expect(created).toMatchObject(limits);
-    const answer = { guestName: 'ä'.repeat(80), note: 'ä'.repeat(500) };
-    expect(await newResponse(created.id, answer)).toMatchObject(answer);
+    const texts = { guestName: 'ä'.repeat(80), note: 'ä'.repeat(500) };
+    const { id: responseId, ...stored } = await newResponse(created.id, texts);
+    expect(stored).toMatchObject(texts);
+    const options = Array.from({ length: 8 }, (_, index) => `${index}${'ä'.repeat(79)}`);
+    const longest = { label: 'ä'.repeat(200), type: 'choice' as const, options, position: 5 };
+    const { id: questionId, ...asked } = await newQuestion(created.id, longest);
+    expect(asked).toMatchObject(longest);
+    const value = 'ä'.repeat(500);
+    await db.insert(answer).values({ eventId: created.id, responseId, questionId, value });
     expect(await newEvent({ maxCompanions: 0, endsAt: startsAt })).toMatchObject({
       endsAt: startsAt,
       silenceMeans: 'open'
@@ -220,6 +286,8 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       await newLink(id);
       const { id: responseId } = await newResponse(id);
       await db.insert(companion).values({ responseId, name: 'Bob' });
+      const { id: questionId } = await newQuestion(id);
+      await db.insert(answer).values({ eventId: id, responseId, questionId, value: 'By train' });
       return id;
     };
     // Counts every table of the schema, so that a new table cannot be forgotten here.
@@ -233,10 +301,14 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     await db.delete(event);
     const kept = await fill();
     const one = await count();
-    expect(one).toEqual({ companion: 1, event: 1, host_link: 1, response: 1 });
+    expect(one).toEqual({
+      ...{ answer: 1, companion: 1, event: 1, host_link: 1, question: 1, response: 1 }
+    });
 
     const removed = await fill();
-    expect(await count()).toEqual({ companion: 2, event: 2, host_link: 2, response: 2 });
+    expect(await count()).toEqual({
+      ...{ answer: 2, companion: 2, event: 2, host_link: 2, question: 2, response: 2 }
+    });
     await db.delete(event).where(eq(event.id, removed));
     expect(await count()).toEqual(one);
     expect(await db.select({ id: event.id }).from(event)).toEqual([{ id: kept }]);

@@ -3,9 +3,10 @@ import { eq } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
+import { answerField } from '#lib/question.ts';
+import { createEventWithHostLink, listResponses } from '#lib/server/db/host-links.ts';
 import { createResponse } from '#lib/server/db/responses.ts';
-import { response } from '#lib/server/db/schema.ts';
+import { event, question } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { usePostgres } from '../db/postgres.ts';
@@ -36,6 +37,7 @@ let db: NodePgDatabase;
 let eventId: string;
 let invitation: string;
 let guest: { id: string; cookie: string };
+let host: string;
 
 beforeAll(async () => {
   port = await freePort();
@@ -45,7 +47,8 @@ beforeAll(async () => {
   await app.listening;
   pool = new Pool({ connectionString: url });
   db = drizzle({ client: pool });
-  const event = await createEventWithHostLink(
+  const hostToken = newToken();
+  const created = await createEventWithHostLink(
     db,
     {
       title: 'Party',
@@ -56,14 +59,15 @@ beforeAll(async () => {
       hostName: 'Kim',
       status: 'published'
     },
-    newToken(),
+    hostToken,
     30
   );
   const token = newToken();
-  const stored = await createResponse(db, event?.publicId ?? '', token, newResponseInput());
-  if (!event || typeof stored !== 'object') throw new Error('The data was not created');
-  eventId = event.id;
-  invitation = `/e/${event.publicId}`;
+  const stored = await createResponse(db, created?.publicId ?? '', token, newResponseInput());
+  if (!created || typeof stored !== 'object') throw new Error('The data was not created');
+  eventId = created.id;
+  invitation = `/e/${created.publicId}`;
+  host = `host_token=${hostToken}`;
   guest = { id: stored.id, cookie: `response_token=${token}` };
 }, 180_000);
 
@@ -104,7 +108,12 @@ const pages = () => [
   '/new',
   `${invitation}/host/edit`,
   `${invitation}/host/preview`,
-  `${invitation}/host/delete`
+  `${invitation}/host/delete`,
+  `${invitation}/host?/close`,
+  `${invitation}/host/questions?/save`,
+  `${invitation}/host/questions?/move`,
+  `${invitation}/host/questions/delete`,
+  `${invitation}/reply/delete`
 ];
 const eventFields = () => ({
   ...{ title: 'Party', host_name: 'Lena', time_zone: 'Europe/Zurich', locale: 'de-CH' },
@@ -166,9 +175,8 @@ describe('a form that is larger than the limit', () => {
     // What each page answers to a form that fits, but has nothing else to offer.
     const answers = new Map(pages().map((path) => [path, 400]));
     answers.set('/locale', 303);
-    for (const page of ['/reply', '/host/edit', '/host/preview', '/host/delete']) {
-      answers.set(invitation + page, 404);
-    }
+    // The others belong to a host, or to a response that the form does not name.
+    for (const path of pages()) if (/\/(reply|host)/.test(path)) answers.set(path, 404);
     for (const [path, status] of answers) {
       const fits = start + 'x'.repeat(limitOf(path) - start.length);
       expect((await send(path, fits)).status, path).toBe(status);
@@ -249,13 +257,28 @@ describe('a form within the limit', () => {
       const few =
         type === URLENCODED ? 'a&'.repeat(99) : `${part('', '', 'x').repeat(100)}--x--\r\n`;
       // Without an ID, the form does not belong to the response of the guest, who is no host either.
-      const usual = /\/(reply|delete|edit|preview)$/.test(path) ? 404 : 400;
+      const usual = /\/(reply|host)/.test(path) ? 404 : 400;
       expect((await send(path, few, type)).status, path).toBe(usual);
     }
   });
 
   test('may use every field up to its maximum', async () => {
-    const longest = { name: '🎉'.repeat(80), status: 'maybe', note: '🎉'.repeat(500) };
+    const texts = { guestName: '🎉'.repeat(80), note: '🎉'.repeat(500) };
+    await db.update(event).set({ maxCompanions: 10 }).where(eq(event.id, eventId));
+    const questions = await db
+      .insert(question)
+      .values(
+        [1, 2, 3, 4, 5].map((position) => ({
+          ...{ eventId, label: '🎉'.repeat(200), type: 'text' as const, required: true, position }
+        }))
+      )
+      .returning();
+    const longest = {
+      ...{ name: texts.guestName, status: 'yes', note: texts.note, companion_adults: '10' },
+      ...{ companion_children: '0', child_names: '', age: 'adult' },
+      adult_names: Array.from({ length: 10 }, () => '🎉'.repeat(80)).join('\r\n'),
+      ...Object.fromEntries(questions.map(({ id }) => [answerField(id), '🎉'.repeat(500)]))
+    };
     for (const [type, encode] of [
       [URLENCODED, urlencoded],
       [MULTIPART, multipart]
@@ -265,32 +288,62 @@ describe('a form within the limit', () => {
       const changed = await send(`${invitation}/reply`, encode({ ...longest, id: guest.id }), type);
       expect(changed.status).toBe(303);
     }
-    const stored = await db.select().from(response).where(eq(response.eventId, eventId));
+    const stored = await listResponses(db, eventId);
     expect(stored).toHaveLength(3);
-    for (const { guestName, note } of stored) {
-      expect({ guestName, note }).toEqual({ guestName: longest.name, note: longest.note });
+    for (const { guestName, note, adultNames, answers } of stored) {
+      expect({ guestName, note }).toEqual(texts);
+      expect(adultNames).toEqual(Array(10).fill(texts.guestName));
+      expect(Object.values(answers)).toEqual(Array(5).fill(texts.note));
     }
+    await db.delete(question).where(eq(question.eventId, eventId));
+  });
+
+  test('may use every field of a question up to its maximum', async () => {
+    const options = Array.from({ length: 8 }, (_, index) => `${index}${'🎉'.repeat(79)}`);
+    const longest = { type: 'choice', label: '🎉'.repeat(200), required: 'yes' };
+    for (const [type, encode] of [
+      [URLENCODED, urlencoded],
+      [MULTIPART, multipart]
+    ] as const) {
+      const fields = { ...longest, id: crypto.randomUUID(), options: options.join('\r\n') };
+      const path = `${invitation}/host/questions?/save`;
+      expect((await send(path, encode(fields), type, { cookie: host })).status).toBe(303);
+    }
+    const stored = await db.select().from(question).where(eq(question.eventId, eventId));
+    expect(stored).toHaveLength(2);
+    for (const { label, options: given } of stored) {
+      expect({ label, options: given }).toEqual({ label: longest.label, options });
+    }
+    await db.delete(question).where(eq(question.eventId, eventId));
   });
 
   test('may use every field of an event up to its maximum, also when a text is twice too long', async () => {
     const day = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const event = (texts: number) => ({
+    const longest = (texts: number) => ({
       ...{ title: '🎉'.repeat(120 * texts), host_name: '🎉'.repeat(80 * texts) },
       ...{ start_date: day, start_time: '18:00', time_zone: 'Europe/Zurich', locale: 'de-CH' },
       ...{ location: '🎉'.repeat(80 * texts), address: '🎉'.repeat(500 * texts) },
-      ...{ description: '🎉'.repeat(4000 * texts), max_companions: '2', token: newToken() }
+      ...{ description: '🎉'.repeat(4000 * texts), max_companions: '2', token: newToken() },
+      ...{ highlight: '🎉'.repeat(6), theme: 'papiergarten', theme_variant: '3' },
+      ...{
+        rsvp_date: day,
+        silence_means: 'open',
+        allow_maybe: 'no',
+        end_date: day,
+        end_time: '23:00'
+      }
     });
     for (const [type, encode] of [
       [URLENCODED, urlencoded],
       [MULTIPART, multipart]
     ] as const) {
-      const created = await send('/new', encode(event(1)), type);
+      const created = await send('/new', encode(longest(1)), type);
       expect(created.status).toBe(303);
       const edit = (created.headers.location ?? '').replace('preview', 'edit');
       const cookie = String(created.headers['set-cookie']?.[0]).split(';')[0] ?? '';
       const answers = [
-        await send('/new', encode(event(2)), type),
-        await send(edit, encode({ ...event(2), of: 'draft' }), type, { cookie })
+        await send('/new', encode(longest(2)), type),
+        await send(edit, encode({ ...longest(2), of: 'draft' }), type, { cookie })
       ];
       for (const { status, body } of answers) {
         expect(status).toBe(400);
@@ -301,7 +354,7 @@ describe('a form within the limit', () => {
           expect(body.includes('🎉'.repeat(length) + end)).toBe(true);
         }
       }
-      const changed = await send(edit, encode({ ...event(1), of: 'draft' }), type, { cookie });
+      const changed = await send(edit, encode({ ...longest(1), of: 'draft' }), type, { cookie });
       expect(changed.status).toBe(303);
     }
   });

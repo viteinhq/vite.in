@@ -7,7 +7,7 @@ import { deleteExpiredEvents } from '#lib/server/db/expired-events.ts';
 import { changeHostedEvent, createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { createResponse } from '#lib/server/db/responses.ts';
-import { event } from '#lib/server/db/schema.ts';
+import { event, question } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { request } from '../http.ts';
@@ -15,9 +15,9 @@ import { newResponseInput } from '../response.ts';
 import { DUMP, POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
-const SECRET = /Secret (title|host|guest|note)/;
+const SECRET = /Secret (title|host|guest|note|companion|question|option|answer)/;
 
-/** Creates an event with a guest and companions. `due` events should already be deleted. */
+/** Creates an event with a question, a guest, companions and an answer. `due` events should already be deleted. */
 async function newEvent(db: NodePgDatabase, due: boolean, values: Partial<NewEvent> = {}) {
   const created = await createEventWithHostLink(
     db,
@@ -36,13 +36,23 @@ async function newEvent(db: NodePgDatabase, due: boolean, values: Partial<NewEve
     30
   );
   if (!created) throw new Error('The event was not created');
+  const [asked] = await db
+    .insert(question)
+    .values({
+      ...{ eventId: created.id, label: 'Secret question', type: 'choice', position: 1 },
+      options: ['Secret answer', 'Secret option']
+    })
+    .returning();
   const input = newResponseInput({
     guestName: 'Secret guest',
     note: 'Secret note',
     companionAdults: 1,
-    companionChildren: 2
+    companionChildren: 2,
+    adultNames: ['Secret companion'],
+    answers: { [asked?.id ?? '']: 'Secret answer' }
   });
-  await createResponse(db, created.publicId, newToken(), input);
+  const stored = await createResponse(db, created.publicId, newToken(), input);
+  if (typeof stored !== 'object') throw new Error('The response was not created');
   if (due) {
     await db
       .update(event)
@@ -102,7 +112,9 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
       for (const [table, count] of [
         ['host_link', 1],
         ['response', 1],
-        ['companion', 3]
+        ['companion', 3],
+        ['question', 1],
+        ['answer', 1]
       ] as const) {
         const { rowCount } = await pool.query(`select 1 from ${table}`);
         expect(rowCount, table).toBe(count);

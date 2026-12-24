@@ -136,7 +136,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       const [a, b] = [await create(), await create()];
       await respond(a.publicId);
       await createResponse(db, b.publicId, newToken(), bob);
-      expect(await listResponses(db, a.id)).toEqual([ada]);
+      expect(await listResponses(db, a.id)).toEqual([{ ...ada, late: false }]);
     });
   });
 
@@ -233,7 +233,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       await change(id, { startsAt: inDays(-1) });
       expect(await createResponse(db, publicId, token, bob)).toBe('closed');
       expect(await createResponse(db, publicId, token, ada)).toMatchObject(ada);
-      expect(await listResponses(db, id)).toEqual([ada]);
+      expect(await listResponses(db, id)).toEqual([{ ...ada, late: false }]);
     });
 
     test('with a token from another event is not stored', async () => {
@@ -290,7 +290,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
           .toBe(2);
       });
       expect(await Promise.all(results)).toEqual(['closed', 'closed']);
-      expect(await listResponses(db, id)).toEqual([ada]);
+      expect(await listResponses(db, id)).toEqual([{ ...ada, late: false }]);
     });
   });
 
@@ -303,7 +303,9 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       expect(await changeResponse(db, publicId, first.token, second.id, bob)).toBeUndefined();
       expect(await changeResponse(db, publicId, newToken(), second.id, bob)).toBeUndefined();
       expect((await findOwnResponse(db, publicId, second.token))?.response).toMatchObject(ada);
-      expect(await listResponses(db, id)).toEqual(expect.arrayContaining([ada, bob]));
+      expect(await listResponses(db, id)).toEqual(
+        expect.arrayContaining([ada, bob].map((it) => ({ ...it, late: false })))
+      );
     });
 
     test('needs the event it belongs to', async () => {

@@ -382,7 +382,10 @@ describe('a link that gives no access', () => {
       JSON.stringify({ status, body, headers: { ...headers, date: '' } })
         .replaceAll(own.slice('/e/'.length), 'ID')
         .replace(/nonce(=\\"|-)[^"'\\]+/g, 'nonce');
-    const pages = ['', '/host', '/host/preview', '/host/edit', '/host/delete', '/reply', '/more'];
+    const pages = [
+      ...['', '/host', '/host/preview', '/host/edit', '/host/delete', '/reply', '/more'],
+      ...['/host/questions', '/host/questions/delete', '/reply/delete', '/reply/deleted']
+    ];
     for (const cookie of ['', other.cookie, `${GUEST}=${newToken()}`]) {
       for (const page of [...pages, ...pages.map((page) => `${page}/__data.json`), '/']) {
         for (const method of ['GET', 'HEAD', 'POST', 'PUT']) {
