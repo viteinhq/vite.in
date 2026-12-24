@@ -209,24 +209,66 @@ test.describe('in a browser that does not know where a page starts', () => {
       return { position: scrollY, focus: field?.name, text: field?.value };
     });
 
-  for (const [kind, name, height, fields] of [
-    // At these heights, the whole field is in the window at first, but its message is not. If the
-    // end of the field was missing, too, the browser could scroll a little by itself.
-    ['/new', 'max_companions', 940, { ...EVENT, max_companions: '11' }],
-    ['an invitation', 'note', 900, { ...RESPONSE, note: 'Kuchen '.repeat(80) }]
+  /** Where a field and its message end, on a page that stands at the top. */
+  const place = (page: Page, name: string) =>
+    page.locator(`[name=${name}]`).evaluate((field) => ({
+      end: field.getBoundingClientRect().bottom,
+      message: field.closest('[data-field]')?.getBoundingClientRect().bottom ?? 0
+    }));
+
+  for (const [kind, name, fields] of [
+    ['/new', 'max_companions', { ...EVENT, max_companions: '11' }],
+    ['an invitation', 'note', { ...RESPONSE, note: 'Kuchen '.repeat(80) }]
   ] as const) {
     test(`the script shows the field and its message on ${kind}`, async ({ page }) => {
-      await page.setViewportSize({ width: 360, height });
+      await page.setViewportSize({ width: 360, height: 5000 });
+      await open(page, kind);
+      await send(page, fields);
+      const { end } = await place(page, name);
+      // The whole field is in the window at first, but its message is not. If the end of the field
+      // was missing, too, the browser could scroll a little by itself.
+      await page.setViewportSize({ width: 360, height: Math.ceil(end) + 4 });
       await open(page, kind);
       await send(page, fields);
       expect(await look(page)).toEqual({ name, requests: 1, field: true, message: true });
+      expect((await state(page)).position).toBeGreaterThan(0);
+    });
+
+    test(`the script moves nothing on ${kind} when field and message are visible`, async ({
+      page
+    }) => {
+      await page.setViewportSize({ width: 360, height: 5000 });
+      await open(page, kind);
+      await send(page, fields);
+      const { message } = await place(page, name);
+      await page.setViewportSize({ width: 360, height: Math.ceil(message) + 24 });
+      await open(page, kind);
+      await send(page, fields);
+      expect(await look(page)).toEqual({ name, requests: 1, field: true, message: true });
+      expect((await state(page)).position).toBe(0);
     });
   }
 
-  for (const [kind, height, first, last, other, fieldsOfFirst, fieldsOfLast] of [
+  test('a browser that knows it is left alone', async ({ page }) => {
+    // Says that it knows the property, but does nothing. So only the script could scroll.
+    await page.addInitScript(() => {
+      CSS.supports = () => true;
+    });
+    const [name, fields] = ['max_companions', { ...EVENT, max_companions: '11' }] as const;
+    await page.setViewportSize({ width: 360, height: 5000 });
+    await open(page, '/new');
+    await send(page, fields);
+    const { end } = await place(page, name);
+    await page.setViewportSize({ width: 360, height: Math.ceil(end) + 4 });
+    await open(page, '/new');
+    await send(page, fields);
+    expect(await look(page)).toEqual({ name, requests: 1, field: true, message: false });
+    expect((await state(page)).position).toBe(0);
+  });
+
+  for (const [kind, first, last, other, fieldsOfFirst, fieldsOfLast] of [
     [
       '/new',
-      940,
       'host_name',
       'max_companions',
       'location',
@@ -235,7 +277,6 @@ test.describe('in a browser that does not know where a page starts', () => {
     ],
     [
       'an invitation',
-      900,
       'name',
       'note',
       'note',
@@ -305,12 +346,46 @@ test.describe('in a browser that does not know where a page starts', () => {
 
       test('a field above that somebody works in stays as it is', async ({ page }) => {
         // The field with the problem is in the window, too, so nothing has to scroll.
-        await page.setViewportSize({ width: 360, height });
+        await page.setViewportSize({ width: 360, height: 5000 });
         const before = await staysAfter(page, last, fieldsOfLast, async () => {
           await page.locator(`[name=${first}]`).fill('');
           await page.keyboard.type('Zoe');
         });
         expect(before).toEqual({ position: 0, focus: first, text: 'Zoe' });
+      });
+
+      test('a page whose empty place was clicked stays there', async ({ page }) => {
+        const before = await staysAfter(page, first, fieldsOfFirst, async () => {
+          await wheel(page, 450, (y) => y >= 450);
+          // A click beside everything takes the focus from the field.
+          await page.mouse.click(2, 300);
+          await expect(page.locator('*:focus')).toHaveCount(0);
+        });
+        expect(before.focus).toBeUndefined();
+        expect(before.position).toBeGreaterThanOrEqual(450);
+      });
+
+      test('a click at the top hides no message, and brings no focus back', async ({ page }) => {
+        await page.setViewportSize({ width: 360, height: 5000 });
+        await open(page, kind);
+        await send(page, fieldsOfLast);
+        const { end } = await place(page, last);
+        await page.setViewportSize({ width: 360, height: Math.ceil(end) + 4 });
+        await open(page, kind);
+        scripts.hold();
+        await submit(page, fieldsOfLast);
+        await expect(page.locator(`[name=${last}]`)).toBeFocused();
+        await page.mouse.click(2, 300);
+        await expect(page.locator('*:focus')).toHaveCount(0);
+        expect((await state(page)).position).toBe(0);
+        scripts.release();
+        await settle(page);
+        const { position, focus } = await state(page);
+        expect(focus).toBeUndefined();
+        expect(position).toBeGreaterThan(0);
+        await expect(page.locator('[data-field]:has([autofocus]) [id$=-error]')).toBeInViewport({
+          ratio: 1
+        });
       });
 
       test('another field that somebody works in stays as it is', async ({ page }) => {

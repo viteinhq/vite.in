@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { browser } from '$app/env';
   import { m } from '#lib/paraglide/messages.js';
 
   /** A message. The word in front names its kind, so it does not depend on the colour. */
@@ -17,12 +18,13 @@
   };
 </script>
 
+<!-- Only the server asks for the focus, for the same reason as in `firstProblem`. -->
 <!-- svelte-ignore a11y_autofocus, a11y_no_noninteractive_tabindex -->
 <div
   class={['notice', variant]}
   role={variant === 'error' ? 'alert' : 'status'}
   tabindex={focused ? -1 : undefined}
-  autofocus={focused}
+  autofocus={focused && !browser}
 >
   <strong>{kinds[variant]()}</strong>
   <div>{@render children()}</div>

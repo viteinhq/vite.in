@@ -123,7 +123,8 @@ a:hover {
 }
 
 /*
- * In browsers without this property, `showProblem` does the same if nobody has used the page yet.
+ * In browsers without this property, `showProblem` does the same as long as the page stands at the
+ * top and nobody works in another field.
  * Without scripts, only this margin is left, and Safari does not use it: there, the browser decides
  * alone how far it scrolls.
  */
