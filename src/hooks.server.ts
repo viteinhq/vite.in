@@ -3,6 +3,7 @@ import { getRequestEvent } from '$app/server';
 import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { BODY_LIMIT, LARGER_BODY_LIMITS } from '#lib/server/body-limits.ts';
 import { limitBody } from '#lib/server/body.ts';
+import { compressPage } from '#lib/server/compression.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
@@ -10,6 +11,12 @@ import { startJobs } from '#lib/server/jobs.ts';
 import { addMissingPolicy } from '#lib/server/headers.ts';
 import { resolveLocale } from '#lib/server/locale.ts';
 import { describeError, stopApp } from '#lib/server/log.ts';
+
+/**
+ * The only page that is compressed: it is the first one of a guest, on a phone. It contains no secret
+ * but the token for its form, which is new each time.
+ */
+const COMPRESSED = '/e/[public_id]';
 
 let ownOrigin: string;
 
@@ -55,7 +62,11 @@ export const handle: Handle = async ({ event, resolve }) => {
     response.headers.append('vary', 'Cookie, Accept-Language');
   }
   addMissingPolicy(response.headers);
-  return response;
+  // Neither the answer to a form nor the data that SvelteKit loads for a link.
+  const isVisit = event.request.method === 'GET' || event.request.method === 'HEAD';
+  return event.route.id === COMPRESSED && isVisit && !event.isDataRequest
+    ? compressPage(response, event.request.headers.get('accept-encoding'))
+    : response;
 };
 
 /** Replaces the default of SvelteKit, which logs errors with all their data. */

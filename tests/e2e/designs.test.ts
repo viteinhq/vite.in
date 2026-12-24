@@ -564,6 +564,22 @@ for (const locale of ['de-CH', 'en-GB']) {
 }
 
 test.describe('the first visit', () => {
+  /** Texts of exactly this length that hardly repeat, with letters from both parts of a font. */
+  const texts = () => {
+    let state = 1;
+    const letters = 'aeinrstdhulcgmobwfkzvpäöüéłčšžőęąńř';
+    const next = (below: number) => {
+      state = (state * 48271) % 2147483647;
+      return state % below;
+    };
+    return (length: number) => {
+      let text = 'Ł';
+      while (text.length < length - 1) {
+        text += next(7) === 0 && !text.endsWith(' ') ? ' ' : (letters[next(letters.length)] ?? '');
+      }
+      return `${text}ž`;
+    };
+  };
   const FONTS: Record<Theme, string[]> = {
     plakat: ['archivo'],
     papiergarten: ['bricolage-grotesque'],
@@ -594,6 +610,34 @@ test.describe('the first visit', () => {
       const total = files.reduce((sum, { bytes }) => sum + bytes, 0);
       test.info().annotations.push({ type: 'bytes', description: `${theme}: ${total}` });
       expect(total).toBeGreaterThan(10_000);
+      expect(total).toBeLessThanOrEqual(300_000);
+    });
+
+    test(`of ${theme} with everything a host can add takes at most 300 KB`, async ({ page }) => {
+      const text = texts();
+      const { invitation } = await createEvent({
+        ...{ ...FULL, theme, highlight: 'JA!', hostName: text(80), title: text(120) },
+        ...{ locationName: text(80), address: text(500), description: text(4000) },
+        ...{ rsvpDate: new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10) },
+        ...{ silenceMeans: 'no', maxCompanions: 10 }
+      });
+      for (let position = 1; position <= 5; position++) {
+        await query(
+          `insert into question (event_id, label, type, options, required, position)
+           select id, $2, 'choice', $3, false, $4 from event where public_id = $1`,
+          [idOf(invitation), text(200), Array.from({ length: 8 }, () => text(80)), position]
+        );
+      }
+      const sizes: Promise<number>[] = [];
+      page.on('requestfinished', (request) => {
+        sizes.push(
+          request.sizes().then((size) => size.responseBodySize + size.responseHeadersSize)
+        );
+      });
+      await page.goto(invitation, { waitUntil: 'networkidle' });
+      await expect(page.locator('fieldset .face')).toHaveCount(3 + 5 * 9);
+      const total = (await Promise.all(sizes)).reduce((sum, bytes) => sum + bytes, 0);
+      test.info().annotations.push({ type: 'bytes', description: `${theme} heavy: ${total}` });
       expect(total).toBeLessThanOrEqual(300_000);
     });
   }
