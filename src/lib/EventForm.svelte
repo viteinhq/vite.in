@@ -151,7 +151,7 @@
       autofocus={isFirst('title')}
       error={problems?.title && m.new_event_title_problem()}
       required
-      maxlength={MAX_TITLE}
+      maxlength={2 * MAX_TITLE}
       autocomplete={changes ? 'off' : undefined}
     />
     <TextField
@@ -162,7 +162,7 @@
       autofocus={isFirst('hostName')}
       error={problems?.hostName && m.new_host_name_problem()}
       required
-      maxlength={MAX_NAME}
+      maxlength={2 * MAX_NAME}
       autocomplete={changes ? 'off' : 'name'}
     />
     <DateTimeField
@@ -198,7 +198,7 @@
       value={values?.location}
       autofocus={isFirst('location')}
       error={problems?.location && m.new_location_problem()}
-      maxlength={MAX_LOCATION}
+      maxlength={2 * MAX_LOCATION}
       autocomplete={changes ? 'off' : undefined}
     />
     <TextArea
@@ -209,7 +209,7 @@
       value={values?.address}
       autofocus={isFirst('address')}
       error={problems?.address && m.new_address_problem()}
-      maxlength={MAX_ADDRESS}
+      maxlength={2 * MAX_ADDRESS}
       autocomplete={changes ? 'off' : undefined}
     />
     <TextArea
@@ -220,7 +220,7 @@
       value={values?.description}
       autofocus={isFirst('description')}
       error={problems?.description && m.new_description_problem()}
-      maxlength={MAX_DESCRIPTION}
+      maxlength={2 * MAX_DESCRIPTION}
       autocomplete={changes ? 'off' : undefined}
     />
     <Stepper
@@ -274,6 +274,8 @@
   }
 
   form {
+    /* A live preview that is higher than the form must not stretch the fields. */
+    align-content: start;
     inline-size: 100%;
     max-inline-size: var(--measure);
   }
