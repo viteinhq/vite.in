@@ -80,8 +80,7 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
     return rows[0]?.count;
   };
 
-  // Hundreds of statements take a while on a busy computer.
-  describe('one run', { timeout: 60_000 }, () => {
+  describe('one run', () => {
     let log: string[];
 
     beforeEach(() => {
