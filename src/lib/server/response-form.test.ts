@@ -1,15 +1,22 @@
 import { expect, test } from 'vitest';
-import { readResponse } from '#lib/server/response-form.ts';
+import { answerField, type Question } from '#lib/question.ts';
+import { readResponse, responseValues } from '#lib/server/response-form.ts';
 
-const read = (fields: Record<string, string | Blob>) => {
+const read = (fields: Record<string, string | Blob>, questions?: Question[]) => {
   const form = new FormData();
   for (const [name, value] of Object.entries(fields)) form.set(name, value);
-  return readResponse(form);
+  return readResponse(form, questions);
 };
 
 /** An adult without companions, as when the form has no such fields. */
-const alone = { age: 'adult', companionAdults: '', companionChildren: '' };
-const aloneInput = { isChild: false, companionAdults: 0, companionChildren: 0 };
+const alone = {
+  ...{ age: 'adult', companionAdults: '', companionChildren: '' },
+  ...{ adultNames: '', childNames: '', answers: {} }
+};
+const aloneInput = {
+  ...{ isChild: false, companionAdults: 0, companionChildren: 0 },
+  ...{ adultNames: [], childNames: [], answers: {} }
+};
 
 test('reads a response', () => {
   expect(read({ name: ' Ada ', status: 'yes', note: 'one\r\ntwo ' })).toEqual({
@@ -43,12 +50,12 @@ test('leaves out control characters, which Postgres cannot store', () => {
 test('names every missing or invalid field and keeps the values', () => {
   expect(read({ name: ' ', status: 'late', note: 'x' })).toEqual({
     values: { ...alone, name: '', status: undefined, note: 'x' },
-    problems: { name: true, status: true }
+    problems: { name: true, status: 'missing' }
   });
   const file = new Blob(['Ada']);
   expect(read({ name: file, status: file, note: file })).toEqual({
     values: { ...alone, name: '', status: undefined, note: '' },
-    problems: { name: true, status: true }
+    problems: { name: true, status: 'missing' }
   });
 });
 
@@ -142,4 +149,64 @@ test('an unknown age is a problem', () => {
   const { problems, values } = read({ name: 'Ada', status: 'yes', age: 'old' });
   expect(problems).toEqual({ age: true });
   expect(values.age).toBeUndefined();
+});
+
+test('reads one name from each line, and only names that somebody can see', () => {
+  const fields = { name: 'Ada', status: 'yes', companion_adults: '2', companion_children: '1' };
+  const { input } = read({
+    ...fields,
+    adult_names: ' Bob \r\n\r\n\u200b\r\nZo\u0007ë',
+    child_names: 'Mia'
+  });
+  expect(input).toMatchObject({ adultNames: ['Bob', 'Zoë'], childNames: ['Mia'] });
+  // Not everybody needs a name.
+  expect(read({ ...fields, adult_names: 'Bob' }).problems).toEqual({});
+  expect(read({ ...fields, adult_names: 'Bob\nCem\nDan' }).problems).toEqual({
+    adultNames: 'many'
+  });
+  expect(read({ ...fields, child_names: 'Mia\nNoa' }).problems).toEqual({ childNames: 'many' });
+  expect(read({ ...fields, adult_names: '🎉'.repeat(80) }).problems).toEqual({});
+  expect(read({ ...fields, adult_names: '🎉'.repeat(81) }).problems).toEqual({
+    adultNames: 'long'
+  });
+});
+
+const QUESTION_ID = '00000000-0000-4000-8000-000000000001';
+const FIELD = answerField(QUESTION_ID);
+const question: Question = {
+  ...{ id: QUESTION_ID, label: 'How?', type: 'text', options: null, required: true }
+};
+
+test('reads the answers, and names what is wrong with them', () => {
+  const fields = { name: 'Ada', status: 'yes', [FIELD]: ' By train\r\nand bus ' };
+  expect(read(fields, [question])).toMatchObject({
+    input: { answers: { [QUESTION_ID]: 'By train\nand bus' } },
+    values: { answers: { [QUESTION_ID]: 'By train\nand bus' } }
+  });
+  const problems = (value: string, status = 'yes') =>
+    read({ ...fields, status, [FIELD]: value }, [question]).problems.answers;
+  expect(problems('')).toEqual({ [QUESTION_ID]: 'missing' });
+  expect(problems('', 'maybe')).toBeUndefined();
+  expect(problems('🎉'.repeat(500))).toBeUndefined();
+  expect(problems('🎉'.repeat(501))).toEqual({ [QUESTION_ID]: 'long' });
+  const { values } = read({ ...fields, [FIELD]: '🎉'.repeat(5_000) }, [question]);
+  expect(values.answers[QUESTION_ID]).toBe('🎉'.repeat(1_000));
+});
+
+test('a guest who does not come says nothing but name and note', () => {
+  const fields = { name: 'Ada', status: 'no', note: 'Sorry', [FIELD]: 'x'.repeat(501) };
+  const names = { companion_adults: '1', adult_names: 'Bob\nCem', child_names: 'x'.repeat(81) };
+  expect(read({ ...fields, ...names }, [question])).toMatchObject({
+    input: { ...aloneInput, guestName: 'Ada', status: 'no', note: 'Sorry' },
+    problems: {}
+  });
+});
+
+test('a response comes back to the form with the same values', () => {
+  const fields = {
+    ...{ name: 'Ada', status: 'maybe', age: 'child', note: 'one\ntwo', [FIELD]: 'By train' },
+    ...{ companion_adults: '2', companion_children: '0', adult_names: 'Bob\nCem' }
+  };
+  const { input, values } = read(fields, [question]);
+  expect(input && responseValues(input)).toEqual(values);
 });

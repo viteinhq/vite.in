@@ -46,9 +46,12 @@ function read({ cookies, request }: RequestEvent, role: Role) {
 /** The token of a host, not checked yet. */
 export const hostToken = (event: RequestEvent) => read(event, 'host')?.token;
 
-/** Removes the cookie of the host when the event is deleted. */
-export function forgetHost({ cookies }: RequestEvent, publicId: string): void {
-  cookies.delete(COOKIES.host, { path: `/e/${publicId}` });
+/** The token of a guest, not checked yet. */
+export const guestToken = (event: RequestEvent) => read(event, 'guest')?.token;
+
+/** Removes a cookie when what it leads to is deleted. */
+export function forgetToken({ cookies }: RequestEvent, role: Role, publicId: string): void {
+  cookies.delete(COOKIES[role], { path: `/e/${publicId}` });
 }
 
 /**

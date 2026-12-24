@@ -2,6 +2,7 @@ import { redirect, type RequestEvent } from '@sveltejs/kit';
 import { rememberToken } from './access.ts';
 import { getDatabase } from './db/client.ts';
 import { findHostLink } from './db/host-links.ts';
+import { isUuid } from '#lib/uuid.ts';
 import { isToken } from './token.ts';
 
 // After going back from the preview, browsers ask for the empty form again. So every form has an
@@ -12,11 +13,10 @@ const COOKIE = 'draft_form';
 // Every entry has 80 characters, so the cookie stays far below the 4096 that browsers accept.
 const MAX_FORMS = 5;
 const SEPARATOR = '~';
-const ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/;
 
 const formId = ({ url }: RequestEvent) => {
   const id = url.searchParams.get('form') ?? '';
-  return ID.test(id) ? id : undefined;
+  return isUuid(id) ? id : undefined;
 };
 
 /** The forms in the cookie, newest first. Ignores everything that this app has not written. */
@@ -24,7 +24,7 @@ function readForms({ cookies }: RequestEvent): { id: string; token: string }[] {
   const entries = (cookies.get(COOKIE) ?? '').split(SEPARATOR, MAX_FORMS);
   return entries.flatMap((entry) => {
     const [id = '', token, ...more] = entry.split('.');
-    return ID.test(id) && isToken(token) && more.length === 0 ? [{ id, token }] : [];
+    return isUuid(id) && isToken(token) && more.length === 0 ? [{ id, token }] : [];
   });
 }
 

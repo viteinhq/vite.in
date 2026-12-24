@@ -1,4 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
+import type { AnswerProblems, Answers } from './question.ts';
 
 /** The same limits as in the database. */
 export const MAX_NAME = 80;
@@ -25,12 +26,55 @@ export interface ResponseValues {
   /** As entered, also when it is not a whole number. */
   companionAdults: string;
   companionChildren: string;
+  /** One in each line. */
+  adultNames: string;
+  childNames: string;
+  answers: Answers;
   note: string;
 }
 /** The fields that need a correction. */
-export type ResponseProblems = Partial<
-  Record<'name' | 'age' | 'status' | 'companions' | 'note', true>
->;
+export interface ResponseProblems {
+  name?: true;
+  age?: true;
+  /** `unavailable` for an answer that this guest can no longer choose. */
+  status?: 'missing' | 'unavailable';
+  companions?: true;
+  adultNames?: 'many' | 'long';
+  childNames?: 'many' | 'long';
+  answers?: AnswerProblems;
+  note?: true;
+}
+
+/** What the host allows at the moment. */
+export interface ResponseRules {
+  maxCompanions: number;
+  allowMaybe: boolean;
+  /** The host takes no more responses. Guests can still decline. */
+  paused: boolean;
+}
+/** What the response already contains, if it exists. */
+interface Stored {
+  status: ResponseStatus;
+  companionAdults: number;
+  companionChildren: number;
+}
+
+/**
+ * The answers that a guest can choose. What is stored stays possible, also when the host has
+ * switched it off since.
+ */
+export const statusChoices = (rules: ResponseRules, stored?: Stored): ResponseStatus[] =>
+  RESPONSE_STATUS.filter((status) => {
+    if (status === stored?.status) return true;
+    if (rules.paused) return stored !== undefined && status === 'no';
+    return status !== 'maybe' || rules.allowMaybe;
+  });
+
+/** How many people a guest can bring. Never fewer than are stored. */
+export function companionLimit(rules: ResponseRules, stored?: Stored): number {
+  const already = stored ? stored.companionAdults + stored.companionChildren : 0;
+  return rules.paused ? already : Math.max(rules.maxCompanions, already);
+}
 
 /** Reads a whole number. Null for everything else, and 0 for an empty text. */
 export function parseCount(text: string): number | null {
