@@ -65,10 +65,14 @@ const invitation = (page: Page) =>
       for (const { name } of attributes) element.removeAttribute(name);
       for (const { name, value } of attributes) element.setAttribute(name, value);
     }
+    // Svelte marks places in the page with comments.
+    const comments = document.createTreeWalker(copy, NodeFilter.SHOW_COMMENT);
+    const marks: Node[] = [];
+    while (comments.nextNode()) marks.push(comments.currentNode);
+    for (const mark of marks) (mark as Comment).remove();
     return {
       language: article.closest('[lang]')?.getAttribute('lang'),
-      // Svelte marks places in the page with comments.
-      content: copy.outerHTML.replace(/<!--.*?-->/g, '').replace(/\s+</g, '<')
+      content: copy.outerHTML.replace(/\s+</g, '<')
     };
   });
 
