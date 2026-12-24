@@ -397,6 +397,57 @@ test.describe('in German', () => {
     await expect(responses(page)).toContainText('Ja (nach der Frist)');
   });
 
+  test('a host decides about companions without opening anything', async ({ page }) => {
+    // A short title: a longer one would scroll inside of its field, which is no overflow.
+    const { hostLink } = await createEvent({ locale: 'de-CH', title: 'Fest', maxCompanions: 2 });
+    const field = page.getByRole('spinbutton', { name: 'Begleitpersonen pro Antwort' });
+    const ALONE = 'Die Einladung gilt für dich allein.';
+    await page.goto(hostLink);
+    for (const [address, value] of [
+      [page.url().replace(/\/host$/, '/host/edit'), '2'],
+      ['/new', '0']
+    ] as const) {
+      for (const width of [320, 1280]) {
+        await page.setViewportSize({ width, height: 740 });
+        await page.goto(address);
+        await settle(page);
+        await expect(field).toBeVisible();
+        await expect(field).toHaveValue(value);
+        await expect(field).toHaveAccessibleDescription(new RegExp(`Bei 0 .*${ALONE}`));
+        // Directly between the description and the other settings.
+        const places = await page
+          .locator('[name=description], [name=max_companions], [name=allow_maybe][type=checkbox]')
+          .evaluateAll((fields) => fields.map((field) => field.getAttribute('name')));
+        expect(places).toEqual(['description', 'max_companions', 'allow_maybe']);
+        for (const size of ['100%', '200%']) expect(await findOverflow(page, size)).toEqual([]);
+      }
+    }
+    await expect(page.locator('summary', { hasText: 'Mehr Einstellungen' })).not.toContainText(
+      'Begleitung'
+    );
+    if (hasScripts()) {
+      const live = page.locator('.live');
+      await expect(live).toContainText(ALONE);
+      await field.fill('1');
+      await expect(live).not.toContainText(ALONE);
+    }
+    await page.locator('[name=title]').fill('Sommerfest');
+    await page.locator('[name=host_name]').fill('Lena');
+    await page.locator('[name=start_date]').fill(dateIn(20));
+    await page.locator('[name=start_time]').fill('18:00');
+    await field.fill('11');
+    // The browser would already stop this number.
+    await page.locator('form:has([name=title])').evaluate((form) => {
+      (form as HTMLFormElement).noValidate = true;
+    });
+    await button(page, 'Vorschau ansehen').click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('11');
+    await expect(field).toHaveAccessibleDescription(/Gib eine Zahl von 0 bis 10 an/);
+    // Its problem opens nothing else.
+    if (hasScripts()) await expect(page.locator('[name=rsvp_date]')).toBeHidden();
+  });
+
   test('a host sets deadline, silence and maybe, and sees the sentence at once', async ({
     page
   }) => {
@@ -407,8 +458,8 @@ test.describe('in German', () => {
     await field('host_name').fill('Lena');
     await field('start_date').fill('2027-06-12');
     await field('start_time').fill('18:00');
-    await open(page, 'Mehr Einstellungen');
     await field('max_companions').fill('2');
+    await open(page, 'Mehr Einstellungen');
     await expect(field('allow_maybe')).toBeChecked();
     await field('allow_maybe').uncheck();
     await field('silence_means').selectOption('no');

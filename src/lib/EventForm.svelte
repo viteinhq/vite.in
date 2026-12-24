@@ -99,13 +99,7 @@
   const silenceMeans = $derived(values?.silenceMeans ?? 'open');
   /** Something under «More settings» needs attention. */
   const hasOtherProblem = $derived(
-    Boolean(
-      problems?.maxCompanions ??
-      problems?.rsvpDate ??
-      problems?.silenceMeans ??
-      problems?.timeZone ??
-      problems?.locale
-    )
+    Boolean(problems?.rsvpDate ?? problems?.silenceMeans ?? problems?.timeZone ?? problems?.locale)
   );
 
   const languages = locales.map((value) => ({ value, label: languageName(value) }));
@@ -268,16 +262,16 @@
       maxlength={2 * MAX_DESCRIPTION}
       autocomplete={changes ? 'off' : undefined}
     />
+    <Stepper
+      label={m.new_companions()}
+      hint={m.new_companions_hint()}
+      name="max_companions"
+      value={values?.maxCompanions}
+      max={MAX_COMPANIONS}
+      autofocus={isFirst('maxCompanions')}
+      error={problems?.maxCompanions && m.new_companions_problem()}
+    />
     <More label={m.new_more()} hint={m.new_more_hint()} open={hasOtherProblem}>
-      <Stepper
-        label={m.new_companions()}
-        hint={m.new_companions_hint()}
-        name="max_companions"
-        value={values?.maxCompanions}
-        max={MAX_COMPANIONS}
-        autofocus={isFirst('maxCompanions')}
-        error={problems?.maxCompanions && m.new_companions_problem()}
-      />
       <Checkbox
         label={m.new_allow_maybe()}
         name="allow_maybe"

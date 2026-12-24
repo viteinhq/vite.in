@@ -83,6 +83,7 @@ for (const locale of ['de-CH', 'en-GB']) {
     await settle(page);
     await fill(page, EVENT);
     await fill(page, { end_date: dateIn(21), end_time: '02:00' });
+    await reveal(page, 'locale');
     await page.getByLabel('Sprache der Einladung').selectOption(locale);
     const live = hasScripts() ? await invitation(page) : undefined;
     await showPreview(page);
@@ -361,9 +362,7 @@ test.describe('areas that most people do not need', () => {
     test('open when the browser misses something inside', async ({ page }) => {
       await page.goto('/new');
       await settle(page);
-      // Everything but the field in the same area, which stays closed.
-      const others = Object.entries(EVENT).filter(([name]) => name !== 'max_companions');
-      await fill(page, Object.fromEntries(others));
+      await fill(page, EVENT);
       await expect(zone(page)).toBeHidden();
       await zone(page).evaluate((field) => {
         (field as HTMLSelectElement).selectedIndex = -1;
@@ -393,6 +392,7 @@ test.describe('the live preview', () => {
       await expect(live(page)).toContainText(text);
     }
     expect(await live(page).locator('.description').innerText()).toBe(TEXT);
+    await reveal(page, 'time_zone');
     await page.getByLabel('Zeitzone').selectOption('Asia/Tokyo');
     await expect(live(page)).toContainText('Ortszeit Asia/Tokyo');
     await page.getByLabel('Sprache der Einladung').selectOption('en-GB');

@@ -41,7 +41,7 @@ export async function createEvent(values: Partial<NewEvent> = {}) {
 
 /** Shows the field when it is in an area that is still closed. Without scripts, all are open. */
 export async function reveal(page: Page, name: string): Promise<void> {
-  const field = page.locator(`[name=${name}]:not([type=hidden])`);
+  const field = page.locator(`:is(input:not([type=hidden]), select, textarea)[name=${name}]`);
   if (await field.isVisible()) return;
   await page.locator('details').filter({ has: field }).locator('summary').click();
 }

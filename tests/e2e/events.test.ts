@@ -25,7 +25,6 @@ test.describe('the pages of the shortest way', () => {
     const end = page.getByRole('group', { name: 'Ende' });
     await end.getByLabel('Datum').fill(dateIn(8));
     await page.getByRole('textbox', { name: 'Ort' }).fill('Gartenhaus');
-    await reveal(page, 'max_companions');
     await page.getByRole('spinbutton').fill('3');
     await page.getByLabel('Adresse').fill(`Musterweg 1\n${'Donaudampfschifffahrt'.repeat(4)}`);
     await page.getByLabel('Beschreibung').fill(`Kuchen\nhttps://${'party.'.repeat(20)}example`);

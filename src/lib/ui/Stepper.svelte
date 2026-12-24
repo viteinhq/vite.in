@@ -87,7 +87,6 @@
 <div class="stepper" data-field>
   <div class="text">
     <label for={id}>{label}</label>
-    {#if hint}<p class="hint" id="{id}-hint">{hint}</p>{/if}
   </div>
   <div class={['controls', { invalid: error }]}>
     {#if hasScript}
@@ -115,6 +114,8 @@
       {@render button(more)}
     {/if}
   </div>
+  <!-- Below both, because a sentence beside the buttons would be very narrow on a phone. -->
+  {#if hint}<p class="hint" id="{id}-hint">{hint}</p>{/if}
   <span class="visually-hidden" aria-live="polite">{announcement}</span>
   <div class="error"><FieldError id="{id}-error" {error} /></div>
 </div>
@@ -137,6 +138,7 @@
   }
 
   .hint {
+    flex-basis: 100%;
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }

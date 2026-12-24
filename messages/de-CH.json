@@ -128,7 +128,7 @@
   "new_location": "Ort (freiwillig)",
   "new_location_problem": "Der Ort darf höchstens 80 Zeichen haben.",
   "new_companions": "Begleitpersonen pro Antwort",
-  "new_companions_hint": "So viele Personen darf jeder Gast mitbringen, höchstens 10.",
+  "new_companions_hint": "So viele Personen darf jeder Gast mitbringen, höchstens 10. Bei 0 steht in der Einladung: «Die Einladung gilt für dich allein.»",
   "new_companions_problem": "Gib eine Zahl von 0 bis 10 an.",
   "new_publish": "Veröffentlichen",
   "new_end_add": "Ende hinzufügen",
@@ -210,7 +210,7 @@
       }
     }
   ],
-  "new_more_hint": "Begleitung, Antwortfrist, Zeitzone, Sprache",
+  "new_more_hint": "Antwortfrist, Zeitzone, Sprache",
   "new_allow_maybe": "«Vielleicht» ist als Antwort möglich",
   "new_deadline": "Antwortfrist (freiwillig)",
   "new_deadline_hint": "Gilt bis zum Ende dieses Tages, am Tag des Events bis zum Beginn. Antworten sind auch danach möglich, du siehst sie dann als «nach der Frist».",

@@ -128,7 +128,7 @@
   "new_location": "Place (optional)",
   "new_location_problem": "The place can have 80 characters at most.",
   "new_companions": "Companions per response",
-  "new_companions_hint": "How many people each guest can bring, 10 at most.",
+  "new_companions_hint": "How many people each guest can bring, 10 at most. With 0, the invitation says: “The invitation is for you alone.”",
   "new_companions_problem": "Enter a number from 0 to 10.",
   "new_publish": "Publish",
   "new_end_add": "Add an end",
@@ -210,7 +210,7 @@
       }
     }
   ],
-  "new_more_hint": "Companions, deadline, time zone, language",
+  "new_more_hint": "Deadline, time zone, language",
   "new_allow_maybe": "“Maybe” is a possible response",
   "new_deadline": "Deadline for responses (optional)",
   "new_deadline_hint": "Lasts until the end of that day, or until the start on the day of the event. Guests can still respond later, marked “after the deadline” for you.",
