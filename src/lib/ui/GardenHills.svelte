@@ -2,7 +2,9 @@
   /**
    * The lower half of the paper garden: three layers of hills with leaves and flowers. The front one
    * has the colour of the area below, so the garden continues there. A phone shows the middle.
+   * Every shape is in the page once, so that the drawing stays small.
    */
+  const id = $props.id();
 
   const HILLS = {
     back: 'M0 62C110 20 230 6 350 34S560 84 690 40 900 4 1030 34 1290 92 1440 44V230H0Z',
@@ -55,42 +57,51 @@
   aria-hidden="true"
   focusable="false"
 >
-  <path class="back" d={HILLS.back} />
-  <path class="shade" d={HILLS.middle} transform="translate(0 -5)" />
-  <path class="middle" d={HILLS.middle} />
-  {#each LEAVES as { x, y, size, turn } (x)}
-    <g transform="translate({x} {y}) rotate({turn}) scale({size})">
+  <defs>
+    <g id="{id}-leaf">
       <path class="shade" d="M5-2C-24-30-22-74 7-108 32-74 32-30 5-2Z" />
       <path class="leaf" d="M0 0C-28-30-26-76 2-110 27-76 27-30 0 0Z" />
       <path class="rib" d="M0-6Q-2-60 2-94M0-30-11-44M0-30 11-46M0-54-11-68M1-54 11-70" />
     </g>
+    <path id="{id}-blade" d="M0 0Q22-26 40-24 32 2 0 0ZM0 14Q-22-10-38-6-28 16 0 14Z" />
+    <g id="{id}-cross">
+      {#each petals(4) as turn (turn)}
+        <ellipse class="shade" cx="3" cy="-14" rx="9" ry="14.5" transform="rotate({turn})" />
+      {/each}
+      {#each petals(4) as turn (turn)}
+        <ellipse cy="-16" rx="9" ry="14" transform="rotate({turn})" />
+      {/each}
+    </g>
+    <g id="{id}-daisy">
+      <circle class="shade" cx="3" cy="4" r="25" />
+      {#each petals(9) as turn (turn)}
+        <ellipse cy="-17" rx="6" ry="12" transform="rotate({turn})" />
+      {/each}
+    </g>
+    <g id="{id}-tulip">
+      <path class="shade" d="M-15-17-7-8 3-23 13-8 21-17V7Q21 25 3 25T-15 7Z" />
+      <path d="M-18-20-9-10 0-26 9-10 18-20V4Q18 22 0 22T-18 4Z" />
+    </g>
+  </defs>
+  <path class="back" d={HILLS.back} />
+  <path class="shade" d={HILLS.middle} transform="translate(0 -5)" />
+  <path class="middle" d={HILLS.middle} />
+  {#each LEAVES as { x, y, size, turn } (x)}
+    <use href="#{id}-leaf" transform="translate({x} {y}) rotate({turn}) scale({size})" />
   {/each}
   {#each FLOWERS as { x, y, kind, color, heart, size } (x)}
     <path class="stem" d="M{x} {y}Q{x - 7} {(y + 220) / 2} {x} 226" />
-    <path
+    <use
       class="blade"
+      href="#{id}-blade"
       transform="translate({x - 3} {y + 78 * size}) scale({size})"
-      d="M0 0Q22-26 40-24 32 2 0 0ZM0 14Q-22-10-38-6-28 16 0 14Z"
     />
     <g transform="translate({x} {y}) scale({size})">
-      {#if kind === 'cross'}
-        {#each petals(4) as turn (turn)}
-          <ellipse class="shade" cx="3" cy="-14" rx="9" ry="14.5" transform="rotate({turn})" />
-        {/each}
-        {#each petals(4) as turn (turn)}
-          <ellipse class={color} cy="-16" rx="9" ry="14" transform="rotate({turn})" />
-        {/each}
-        <circle class={heart} r="8" />
-      {:else if kind === 'daisy'}
-        <circle class="shade" cx="3" cy="4" r="25" />
-        {#each petals(9) as turn (turn)}
-          <ellipse class={color} cy="-17" rx="6" ry="12" transform="rotate({turn})" />
-        {/each}
-        <circle class={heart} r="9" />
-      {:else}
-        <path class="shade" d="M-15-17-7-8 3-23 13-8 21-17V7Q21 25 3 25T-15 7Z" />
-        <path class={color} d="M-18-20-9-10 0-26 9-10 18-20V4Q18 22 0 22T-18 4Z" />
+      <use class={color} href="#{id}-{kind}" />
+      {#if kind === 'tulip'}
         <path class={heart} d="M0-4Q8 6 0 16-8 6 0-4Z" />
+      {:else}
+        <circle class={heart} r={kind === 'cross' ? 8 : 9} />
       {/if}
     </g>
   {/each}

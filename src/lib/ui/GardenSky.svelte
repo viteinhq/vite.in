@@ -1,8 +1,10 @@
 <script lang="ts">
   /**
    * The upper half of the paper garden: lanterns on a line. It is drawn for wide screens, a phone
-   * shows the middle. Its colours come from `tokens.css`.
+   * shows the middle. Its colours come from `tokens.css`. Every shape is in the page once, so that
+   * the drawing stays small.
    */
+  const id = $props.id();
 
   /** Where the line is fixed. It hangs through between two of these places. */
   const POSTS = [-190, 170, 530, 910, 1270, 1630];
@@ -52,43 +54,39 @@
   aria-hidden="true"
   focusable="false"
 >
+  <defs>
+    <g id="{id}-round">
+      <ellipse class="shade" cx="4" cy="26" rx="21" ry="24" />
+      <ellipse cy="23" rx="21" ry="24" />
+      <path class="fold" d="M0-1a21 24 0 0 1 0 48Z" />
+      <path class="cut" d="M0 1V45M-10 4q-7 19 0 38M10 4q7 19 0 38" />
+      <path class="cap" d="M-8-3H8V3H-8ZM-6 44H6V49H-6Z" />
+    </g>
+    <g id="{id}-flat">
+      <ellipse class="shade" cx="4" cy="22" rx="24" ry="20" />
+      <ellipse cy="19" rx="24" ry="20" />
+      <path class="fold" d="M0-1a24 20 0 0 1 0 40Z" />
+      <path class="cut" d="M-19 10H19M-23 19H23M-19 28H19" />
+      <path class="cap" d="M-8-3H8V2H-8ZM-6 37H6V41H-6Z" />
+    </g>
+    <g id="{id}-kite">
+      <path class="shade" d="M4 2 26 26 4 50-18 26Z" />
+      <path d="M0-1 22 23 0 47-22 23Z" />
+      <path class="fold" d="M0-1 22 23 0 47Z" />
+      <path class="cut" d="M0 4V42M-17 23H17" />
+    </g>
+    <g id="{id}-star">
+      <path class="shade" d="M4 0 11 18 30 19 15 31 20 49 4 39-12 49-7 31-22 19-3 18Z" />
+      <path d="M0-3 7 15 26 16 11 28 16 46 0 36-16 46-11 28-26 16-7 15Z" />
+      <path class="fold" d="M0-3 7 15 26 16 11 28 16 46 0 36Z" />
+    </g>
+  </defs>
   <path class="wire" d={line} />
   {#each LANTERNS as { x, y, shape, color, cord } (x)}
     <g transform="translate({x} {y})">
       <g class="lantern">
         <path class="wire" d="M0 0V{cord}" />
-        <g transform="translate(0 {cord})">
-          {#if shape === 'round'}
-            <ellipse class="shade" cx="4" cy="26" rx="21" ry="24" />
-            <ellipse class={color} cy="23" rx="21" ry="24" />
-            <path class="fold" d="M0-1a21 24 0 0 1 0 48Z" />
-            <path class="cut" d="M0 1V45M-10 4q-7 19 0 38M10 4q7 19 0 38" />
-            <path class="cap" d="M-8-3H8V3H-8ZM-6 44H6V49H-6Z" />
-          {:else if shape === 'flat'}
-            <ellipse class="shade" cx="4" cy="22" rx="24" ry="20" />
-            <ellipse class={color} cy="19" rx="24" ry="20" />
-            <path class="fold" d="M0-1a24 20 0 0 1 0 40Z" />
-            <path class="cut" d="M-19 10H19M-23 19H23M-19 28H19" />
-            <path class="cap" d="M-8-3H8V2H-8ZM-6 37H6V41H-6Z" />
-          {:else if shape === 'kite'}
-            <path class="shade" d="M4 2 26 26 4 50-18 26Z" />
-            <path class={color} d="M0-1 22 23 0 47-22 23Z" />
-            <path class="fold" d="M0-1 22 23 0 47Z" />
-            <path class="cut" d="M0 4V42M-17 23H17" />
-          {:else}
-            <path
-              class="shade"
-              transform="translate(4 27)"
-              d="M0-27 7-9 26-8 11 4 16 22 0 12-16 22-11 4-26-8-7-9Z"
-            />
-            <path
-              class={color}
-              transform="translate(0 24)"
-              d="M0-27 7-9 26-8 11 4 16 22 0 12-16 22-11 4-26-8-7-9Z"
-            />
-            <path class="fold" transform="translate(0 24)" d="M0-27 7-9 26-8 11 4 16 22 0 12Z" />
-          {/if}
-        </g>
+        <use class={color} href="#{id}-{shape}" y={cord} />
       </g>
     </g>
   {/each}
