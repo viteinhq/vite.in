@@ -103,7 +103,7 @@ function knownWidth(character: string): number | undefined {
 /** Characters of other fonts, which are never wider than `--wide-character`. */
 const isWide = (character: string) =>
   EMOJI?.test(character) === true ||
-  /^(?:[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}가-힣Α-Ωα-ωΆ-ώЀ-џҐґא-ת])$/u.test(
+  /^(?:[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}가-힣Ά-ώЀ-џҐґא-ת])$/u.test(
     character.normalize('NFC')
   );
 
