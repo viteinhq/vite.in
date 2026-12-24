@@ -240,6 +240,132 @@ test.describe('in German', () => {
     await expect(names).toHaveAccessibleDescription(/mehr Namen als Personen/);
   });
 
+  /** The message that explains why a form came back. It is visible, has the focus and is announced. */
+  const expectNotice = async (page: Page, text: string) => {
+    const notice = page.getByRole('alert');
+    await expect(notice).toContainText(text);
+    await expect(notice).toBeFocused();
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[autofocus]')).toHaveCount(1);
+  };
+  const LEFT_OUT = 'Du kannst niemanden mehr mitbringen. Deine Begleitung ist nicht gespeichert.';
+  const stored = (invitation: string) =>
+    query(
+      `select guest_name, note, count(companion.*)::int as companions from event
+       join response on event_id = event.id left join companion on response_id = response.id
+       where public_id = $1 group by response.id`,
+      [idOf(invitation)]
+    );
+
+  test('says that nobody can come along any more, and keeps the rest', async ({ page }) => {
+    const { invitation } = await createParty();
+    await page.goto(invitation);
+    await settle(page);
+    await page.locator('.status').getByLabel('Ja', { exact: true }).check();
+    await page.getByLabel('Dein Name').fill('Mia');
+    await page.getByRole('spinbutton', { name: 'Erwachsene' }).fill('2');
+    await group(page, 'Was bringst du mit?').getByLabel('Salat').check();
+    await page.getByLabel('Notiz').fill('Bis bald');
+    await query('update event set max_companions = 0 where public_id = $1', [idOf(invitation)]);
+
+    // Also when another problem comes first.
+    await button(page, 'Antwort senden').click();
+    await expectNotice(page, LEFT_OUT);
+    await expect(group(page, 'Bleibst du')).toHaveAccessibleDescription(/Beantworte diese Frage/);
+    expect(await stored(invitation)).toEqual([]);
+
+    await expect(page.getByLabel('Dein Name')).toHaveValue('Mia');
+    await expect(page.getByLabel('Notiz')).toHaveValue('Bis bald');
+    await expect(group(page, 'Was bringst du mit?').getByLabel('Salat')).toBeChecked();
+    await group(page, 'Bleibst du').getByLabel('Ja', { exact: true }).check();
+    await button(page, 'Antwort senden').click();
+    await expect(page).toHaveURL(/\/reply$/);
+    expect(await stored(invitation)).toEqual([
+      { guest_name: 'Mia', note: 'Bis bald', companions: 0 }
+    ]);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('says so when the limit alone is the reason', async ({ page }) => {
+    const { invitation } = await createEvent({ locale: 'de-CH', maxCompanions: 3 });
+    await page.goto(invitation);
+    await settle(page);
+    await page.locator('.status').getByLabel('Vielleicht').check();
+    await page.getByLabel('Dein Name').fill('Mia');
+    await page.getByRole('spinbutton', { name: 'Kinder' }).fill('1');
+    await query('update event set max_companions = 0 where public_id = $1', [idOf(invitation)]);
+    await button(page, 'Antwort senden').click();
+    await expectNotice(page, LEFT_OUT);
+    await expect(page.locator('.status').getByLabel('Vielleicht')).toBeChecked();
+    expect(await stored(invitation)).toEqual([]);
+  });
+
+  test('says that nobody can come along once responses are closed', async ({ page }) => {
+    const { invitation } = await createEvent({ locale: 'de-CH', maxCompanions: 3 });
+    await page.goto(invitation);
+    await page.locator('.status').getByLabel('Ja', { exact: true }).check();
+    await page.getByLabel('Dein Name').fill('Mia');
+    await button(page, 'Antwort senden').click();
+    await expect(page).toHaveURL(/\/reply$/);
+    await settle(page);
+    await page.getByRole('spinbutton', { name: 'Erwachsene' }).fill('1');
+    await open(page, 'Namen angeben');
+    await page.getByLabel('Namen der Erwachsenen').fill('Noah');
+    await page.getByLabel('Notiz').fill('Zu zweit');
+    await query('update event set responses_closed_at = now() where public_id = $1', [
+      idOf(invitation)
+    ]);
+    await button(page, 'Antwort ändern').click();
+    await expectNotice(page, LEFT_OUT);
+    await expect(page.getByText('nimmt zurzeit keine neuen Zusagen an')).toBeVisible();
+    await expect(page.getByLabel('Notiz')).toHaveValue('Zu zweit');
+    expect(await stored(invitation)).toEqual([{ guest_name: 'Mia', note: null, companions: 0 }]);
+    await button(page, 'Antwort ändern').click();
+    await expect(responses(page)).toContainText('Zu zweit');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('a form that was refused as a whole explains it with the focus', async ({ page }) => {
+    const change = (invitation: string, change: string) =>
+      query(`update event set ${change} where public_id = $1`, [idOf(invitation)]);
+    const focused = page.locator('.notice:focus');
+    for (const [text, happens] of [
+      ['Antworten sind nicht mehr möglich.', "starts_at = now() - interval '1 minute'"],
+      ['nimmt zurzeit keine neuen Antworten an', 'responses_closed_at = now()']
+    ] as const) {
+      const { invitation } = await createEvent({ locale: 'de-CH' });
+      await page.goto(invitation);
+      await settle(page);
+      await page.locator('.status').getByLabel('Ja', { exact: true }).check();
+      await page.getByLabel('Dein Name').fill('Mia');
+      await change(invitation, happens);
+      await button(page, 'Antwort senden').click();
+      await expect(focused).toContainText(text);
+    }
+  });
+
+  test('an answer without a duty has room beside its texts', async ({ page }) => {
+    const { invitation } = await createParty({ theme: 'briefkarte' });
+    for (const width of [320, 360, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(invitation);
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator('.status').getByLabel('Ja', { exact: true }).check();
+      const rooms = await group(page, 'Vorabend')
+        .locator('.face')
+        .evaluateAll((faces) =>
+          faces.map((face) => {
+            const range = document.createRange();
+            range.selectNodeContents(face);
+            const [outer, inner] = [face.getBoundingClientRect(), range.getBoundingClientRect()];
+            return Math.min(inner.left - outer.left, outer.right - inner.right);
+          })
+        );
+      expect(rooms).toHaveLength(3);
+      expect(Math.min(...rooms), `at ${width} pixels`).toBeGreaterThanOrEqual(6);
+    }
+  });
+
   test('the invitation says until when, what silence means, and for whom it is', async ({
     page
   }) => {

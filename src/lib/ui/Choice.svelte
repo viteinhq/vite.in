@@ -141,7 +141,12 @@
       color var(--duration) var(--ease);
   }
 
-  .long .face {
+  /* Longer words need some, and may take a second line. */
+  fieldset:not(.large) .face {
+    padding-inline: var(--space-2);
+  }
+
+  fieldset:not(.large) .long .face {
     justify-items: start;
     /* The tick stands at the end. */
     padding-inline: var(--space-4) var(--space-8);
