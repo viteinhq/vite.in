@@ -215,6 +215,12 @@ test.describe('in a browser that does not know where a page starts', () => {
       return { position: scrollY, focus: field?.name, text: field?.value };
     });
 
+  /**
+   * Keeps every text in the font that is there first. Otherwise, a message could be outside of the
+   * window for a moment, until the own font arrives and makes the page shorter.
+   */
+  const withoutFonts = (page: Page) => page.route('**/*.woff2', (route) => route.abort());
+
   /** Where a field and its message end, on a page that stands at the top. */
   const place = (page: Page, name: string) =>
     page.locator(`[name=${name}]`).evaluate((field) => ({
@@ -227,6 +233,7 @@ test.describe('in a browser that does not know where a page starts', () => {
     ['an invitation', 'note', { ...RESPONSE, note: 'Kuchen '.repeat(80) }]
   ] as const) {
     test(`the script shows the field and its message on ${kind}`, async ({ page }) => {
+      await withoutFonts(page);
       await page.setViewportSize({ width: 360, height: 5000 });
       await open(page, kind);
       await send(page, fields);
@@ -243,6 +250,7 @@ test.describe('in a browser that does not know where a page starts', () => {
     test(`the script moves nothing on ${kind} when field and message are visible`, async ({
       page
     }) => {
+      await withoutFonts(page);
       await page.setViewportSize({ width: 360, height: 5000 });
       await open(page, kind);
       await send(page, fields);
@@ -261,6 +269,7 @@ test.describe('in a browser that does not know where a page starts', () => {
       CSS.supports = () => true;
     });
     const [name, fields] = ['max_companions', { ...EVENT, max_companions: '11' }] as const;
+    await withoutFonts(page);
     await page.setViewportSize({ width: 360, height: 5000 });
     await open(page, '/new');
     await send(page, fields);
@@ -372,6 +381,7 @@ test.describe('in a browser that does not know where a page starts', () => {
       });
 
       test('a click at the top hides no message, and brings no focus back', async ({ page }) => {
+        await withoutFonts(page);
         await page.setViewportSize({ width: 360, height: 5000 });
         await open(page, kind);
         await send(page, fieldsOfLast);
