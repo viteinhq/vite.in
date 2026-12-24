@@ -148,7 +148,10 @@
 
   @media (forced-colors: active) {
     input:checked + .face {
+      --thicker: calc(var(--rule) - var(--border-strong));
       border-width: var(--rule);
+      /* The word keeps its room, so that it stays in one line. */
+      padding: calc(var(--space-2) - var(--thicker)) calc(var(--space-1) - var(--thicker));
     }
   }
 </style>
