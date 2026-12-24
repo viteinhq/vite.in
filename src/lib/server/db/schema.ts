@@ -3,11 +3,15 @@ import { sql, type SQL } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
+  foreignKey,
   index,
   integer,
+  primaryKey,
   snakeCase,
   text,
   timestamp,
+  unique,
   uuid,
   varchar,
   type AnyPgColumn
@@ -28,6 +32,7 @@ const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
 const EVENT_STATUS = ['draft', 'published', 'cancelled'] as const;
 const RESPONSE_STATUS = ['yes', 'no', 'maybe'] as const;
 const SILENCE_MEANS = ['open', 'no'] as const;
+const QUESTION_TYPE = ['text', 'choice', 'yes_no', 'diet'] as const;
 
 /** 128 random bits, so that nobody can guess the address of an invitation. */
 const newPublicId = () => randomBytes(16).toString('base64url');
@@ -51,10 +56,16 @@ export const event = snakeCase.table(
     timezone: varchar({ length: 64 }).notNull(),
     locationName: name(),
     address: varchar({ length: 500 }),
+    /** The last day to respond at the place of the event, such as `2027-06-05`. */
+    rsvpDate: date({ mode: 'string' }),
+    /** The end of that day. Calculated by `createEvent` and `updateEvent`, never by hand. */
     rsvpDeadline: instant(),
     /** What a missing response counts as after the deadline. */
     silenceMeans: text({ enum: SILENCE_MEANS }).notNull().default('open'),
     maxCompanions: integer().notNull().default(0),
+    allowMaybe: boolean().notNull().default(true),
+    /** Since when the host takes no more responses. */
+    responsesClosedAt: instant(),
     status: text({ enum: EVENT_STATUS }).notNull().default('draft'),
     hostName: name().notNull(),
     /** Set by `createEvent` and `updateEvent`, never by hand. */
@@ -102,11 +113,15 @@ export const response = snakeCase.table(
     status: text({ enum: RESPONSE_STATUS }).notNull(),
     note: varchar({ length: 500 }),
     editTokenHash: text().notNull().unique(),
+    /** When the guest has last changed `status`. A change by anybody else does not count. */
+    guestStatusAt: createdAt(),
     createdAt: createdAt(),
     updatedAt: updatedAt()
   },
   (table) => [
     index().on(table.eventId),
+    // Only so that an answer can refer to both.
+    unique().on(table.eventId, table.id),
     check('response_status_check', oneOf(table.status, RESPONSE_STATUS))
   ]
 );
@@ -123,4 +138,60 @@ export const companion = snakeCase.table(
     isChild: boolean().notNull().default(false)
   },
   (table) => [index().on(table.responseId)]
+);
+
+/** What the host asks every guest, in the order of `position`. */
+export const question = snakeCase.table(
+  'question',
+  {
+    id: id(),
+    eventId: uuid()
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    label: varchar({ length: 200 }).notNull(),
+    type: text({ enum: QUESTION_TYPE }).notNull(),
+    /** Only for `choice`. An answer repeats the text, so their order never changes its meaning. */
+    options: varchar({ length: 80 }).array(),
+    required: boolean().notNull().default(false),
+    position: integer().notNull()
+  },
+  (table) => [
+    // Also so that an answer can refer to both.
+    unique().on(table.eventId, table.id),
+    check('question_type_check', oneOf(table.type, QUESTION_TYPE)),
+    check('question_position_check', sql`${table.position} between 1 and 5`),
+    check(
+      'question_options_check',
+      sql`case when ${table.type} = 'choice'
+        then coalesce(cardinality(${table.options}) between 2 and 8, false)
+        else ${table.options} is null end`
+    ),
+    // Nobody has to say anything about their health.
+    check('question_diet_optional_check', sql`${table.type} <> 'diet' or not ${table.required}`)
+  ]
+);
+
+/** What a guest has answered. Without an answer, there is no row. */
+export const answer = snakeCase.table(
+  'answer',
+  {
+    eventId: uuid().notNull(),
+    responseId: uuid().notNull(),
+    questionId: uuid().notNull(),
+    /** The text, the chosen option, or `yes` and `no`. */
+    value: varchar({ length: 500 }).notNull()
+  },
+  (table) => [
+    primaryKey({ columns: [table.responseId, table.questionId] }),
+    index().on(table.questionId),
+    // Both with the event, so that an answer never belongs to a question of another one.
+    foreignKey({
+      columns: [table.eventId, table.responseId],
+      foreignColumns: [response.eventId, response.id]
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.eventId, table.questionId],
+      foreignColumns: [question.eventId, question.id]
+    }).onDelete('cascade')
+  ]
 );

@@ -77,7 +77,11 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       rejects(newEvent({ status: 'open' as 'draft' }), CHECK, 'event_status_check'));
 
     test('an unknown meaning of silence', () =>
-      rejects(newEvent({ silenceMeans: 'yes' as 'no' }), CHECK, 'event_silence_means_check'));
+      rejects(
+        newEvent({ silenceMeans: 'yes' as 'no', rsvpDate: '2027-06-01' }),
+        CHECK,
+        'event_silence_means_check'
+      ));
 
     test('an end before the start', () =>
       rejects(
