@@ -155,7 +155,7 @@ describe('the room a figure needs', () => {
   });
 
   test('is lower for digits and capital letters without marks', () => {
-    for (const text of ['40', 'JA!', '14']) expect(isFlat(text)).toBe(true);
+    for (const text of ['40', 'JA!', '14', '€50', '¥99']) expect(isFlat(text)).toBe(true);
     for (const text of ['ja', 'ÄH', '🎉', 'Q', '1,5', 'Ü40', '']) expect(isFlat(text)).toBe(false);
   });
 });

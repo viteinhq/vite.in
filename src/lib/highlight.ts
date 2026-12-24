@@ -150,4 +150,4 @@ export function roomFor(text: string): FigureRoom {
 }
 
 /** True when nothing sticks out above the capital letters or below the line. */
-export const isFlat = (text: string): boolean => /^[\dA-PR-Z!+%-]+$/.test(text);
+export const isFlat = (text: string): boolean => /^[\dA-PR-Z!+%€£¥-]+$/.test(text);
