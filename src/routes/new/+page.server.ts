@@ -8,7 +8,6 @@ import { createEventWithHostLink, findHostLink } from '#lib/server/db/host-links
 import { continueForm, rememberForm } from '#lib/server/draft-form.ts';
 import { readEvent, timeZones } from '#lib/server/event-form.ts';
 import { isToken, newToken } from '#lib/server/token.ts';
-import { THEMES } from '#lib/ui/themes.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -31,7 +30,7 @@ export const actions: Actions = {
     const stored = input
       ? await createEventWithHostLink(
           getDatabase(),
-          { ...input, theme: THEMES[0], status: 'draft' },
+          { ...input, status: 'draft' },
           token,
           readConfig().retentionDays
         )

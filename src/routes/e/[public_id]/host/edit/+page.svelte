@@ -23,7 +23,6 @@
       problems={form?.problems}
       timeZones={form?.timeZones ?? data.timeZones}
       locale={data.locale}
-      theme={data.eventTheme}
       retentionDays={data.retentionDays}
       submitLabel={data.of === 'draft' ? m.new_preview() : m.edit_save()}
       changes
