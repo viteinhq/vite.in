@@ -58,7 +58,7 @@
 - When the server rejects a form, the first field that needs a correction has the focus, with and without JavaScript. The page starts where this field and its message are visible. Some browsers, such as Safari, may need a little scrolling for that, above all without JavaScript. Numbers that are not valid come back as they were entered.
 - The form under `/new` stores a draft and leads to a preview, where the host publishes or edits it. It also asks for an address, a description and the language of the invitation. The home page explains the app in one sentence and shows an example.
 - With JavaScript, the form shows a live preview, beside it on wide screens and in turns with it on phones. It sends nothing to the server.
-- Only the host can open a draft. Every change keeps it for another 14 days, and the preview names the day of its deletion. Going back from the preview leads to the same draft.
+- Only the host can open a draft. Every change keeps it for another 14 days, and the preview names the day of its deletion. Going back from the preview leads to the same draft. This applies to the last five forms of a browser, older ones create a new draft.
 - Hosts edit a published event until it starts. A form that was opened for the draft no longer changes it then.
 - Invitations use the design of their template. They show the description as plain text and link an address to Google Maps and OpenStreetMap. Nothing connects to these services before a click.
 - Pages keep focus and position when somebody clicks beside a field before the scripts arrive, number fields keep their width, and the replies stay in one line with forced colours.
