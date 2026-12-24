@@ -139,6 +139,77 @@ describe('a new form', () => {
     expect((await get(form, value)).status).toBe(200);
   });
 
+  test('leads back to each of the last five drafts, in any order', async () => {
+    let cookie = '';
+    const drafts: { form: string; address: string; cookie: string }[] = [];
+    for (let index = 0; index < 6; index++) {
+      const form = `/new?form=${crypto.randomUUID()}`;
+      const token = newToken();
+      const answer = await post(form, { ...fields({ title: `Party ${index}` }), token }, cookie);
+      const address = (answer.headers.location ?? '').replace('/host/preview', '');
+      cookie = cookiesOf(answer).get('draft_form')?.[0] ?? '';
+      drafts.push({ form, address, cookie: hostCookie(answer) });
+    }
+    const [oldest, second, ...others] = drafts;
+    if (!oldest || !second) throw new Error('The drafts are missing');
+    expect((await get(oldest.form, cookie)).status).toBe(200);
+    for (const { form, address } of [second, ...others]) {
+      expect((await get(form, cookie)).headers.location).toBe(`${address}/host/edit`);
+    }
+    await publish(second);
+    expect((await get(second.form, cookie)).headers.location).toBe(`${second.address}/host`);
+    // The same draft again needs no more room, and pushes no other one out.
+    const size = cookie.length;
+    expect(size).toBeLessThan(450);
+    const last = others.at(-1);
+    const token = last?.cookie.split('=')[1]?.split('.')[0] ?? '';
+    const again = await post(last?.form ?? '', { ...fields(), token }, cookie);
+    cookie = cookiesOf(again).get('draft_form')?.[0] ?? '';
+    expect(cookie.length).toBe(size);
+    expect((await get(second.form, cookie)).headers.location).toBe(`${second.address}/host`);
+  });
+
+  test('ignores what is wrong in the cookie, and keeps it short', async () => {
+    const form = `/new?form=${crypto.randomUUID()}`;
+    const id = form.slice('/new?form='.length);
+    const { answer, address, token } = await create({}, form);
+    const good = cookiesOf(answer).get('draft_form')?.[0]?.slice('draft_form='.length) ?? '';
+    const other = `${crypto.randomUUID()}.${newToken()}`;
+    const visit = async (value: string) => {
+      const found = await get(form, `draft_form=${value}`);
+      return found.headers.location ?? found.status;
+    };
+    // Entries that belong to somebody else or to nothing do not hide the right one.
+    for (const value of [`x~${good}`, `~~${good}~`, `${other}~${good}`, `${id}.short~${good}`]) {
+      expect((await visit(value)) === `${address}/host/edit`).toBe(true);
+    }
+    for (const value of [
+      ...['', '~', '.', `${id}.`, `.${token}`, `${id}.${token}.more`, `${id}${token}`],
+      ...[`${id}.${newToken()}`, '%00', '%', `${other}~`.repeat(80) + good, 'x'.repeat(8_000)]
+    ]) {
+      expect(await visit(value)).toBe(200);
+      const sent = { ...fields(), token: newToken() };
+      const next = await post(form, sent, `draft_form=${value}`);
+      expect(next.status).toBe(303);
+      expect((cookiesOf(next).get('draft_form')?.[0] ?? '').length).toBeLessThan(450);
+      expect((await visit(value)) === 200).toBe(true);
+    }
+    expect(app.output()).not.toContain('Unexpected error');
+  });
+
+  test('that is open twice stores two drafts, and leads back to the last one', async () => {
+    const form = `/new?form=${crypto.randomUUID()}`;
+    const first = await create({ title: 'First' }, form);
+    const cookie = cookiesOf(first.answer).get('draft_form')?.[0] ?? '';
+    const second = await post(form, { ...fields({ title: 'Second' }), token: newToken() }, cookie);
+    const address = (second.headers.location ?? '').replace('/host/preview', '');
+    expect(address).not.toBe(first.address);
+    expect((await read(first.address)).title).toBe('First');
+    expect((await read(address)).title).toBe('Second');
+    const now = cookiesOf(second).get('draft_form')?.[0] ?? '';
+    expect((await get(form, now)).headers.location).toBe(`${address}/host/edit`);
+  });
+
   test('that arrives again changes the draft, and never an event that is published', async () => {
     const draft = await create();
     const again = await post('/new', { ...fields({ title: 'Garden party' }), token: draft.token });
