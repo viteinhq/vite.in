@@ -106,6 +106,11 @@ const pages = () => [
   `${invitation}/host/preview`,
   `${invitation}/host/delete`
 ];
+const eventFields = () => ({
+  ...{ title: 'Party', host_name: 'Lena', time_zone: 'Europe/Zurich', locale: 'de-CH' },
+  start_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  ...{ start_time: '18:00', max_companions: '2' }
+});
 const isHealthy = async () => {
   const start = performance.now();
   const { status } = await request(port, { path: '/healthz' });
@@ -298,6 +303,38 @@ describe('a form within the limit', () => {
       }
       const changed = await send(edit, encode({ ...event(1), of: 'draft' }), type, { cookie });
       expect(changed.status).toBe(303);
+    }
+  });
+
+  test('returns the texts of an event with at most twice their maximum', async () => {
+    const long = { title: 't', host_name: 'n', location: 'l', address: 'a', description: 'd' };
+    const maxima = { title: 120, host_name: 80, location: 80, address: 500, description: 4000 };
+    const far = Object.fromEntries(
+      Object.entries(long).map(([name, letter]) => [name, letter.toUpperCase().repeat(20_000)])
+    );
+    const created = await send('/new', urlencoded({ ...eventFields(), token: newToken() }));
+    const edit = (created.headers.location ?? '').replace('preview', 'edit');
+    const cookie = String(created.headers['set-cookie']?.[0]).split(';')[0] ?? '';
+    for (const [type, encode] of [
+      [URLENCODED, urlencoded],
+      [MULTIPART, multipart]
+    ] as const) {
+      const sent = { ...eventFields(), ...far, token: newToken(), of: 'draft' };
+      for (const path of ['/new', edit]) {
+        const { status, body } = await send(path, encode(sent), type, { cookie });
+        expect(status).toBe(400);
+        for (const [name, letter] of Object.entries(long)) {
+          const longest = Math.max(
+            ...[...body.matchAll(new RegExp(`${letter.toUpperCase()}{50,}`, 'g'))].map(
+              ([text]) => text.length
+            )
+          );
+          expect({ name, longest }).toEqual({
+            name,
+            longest: 2 * maxima[name as keyof typeof maxima]
+          });
+        }
+      }
     }
   });
 
