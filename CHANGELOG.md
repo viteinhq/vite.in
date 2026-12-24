@@ -66,3 +66,9 @@
 - Hosts choose one of three templates for an invitation, "Poster", "Paper garden" or "Letter card", each in three sets of colours. The choice stands at the top of the form, works without JavaScript and is possible until the event starts. It changes no other content. An unknown template in the database is shown as the first one.
 - An invitation can have a highlight of up to 6 characters, such as "40" or "YES!". Without one, the template shows the day, an illustration or the first letter of the host. A highlight is always shown whole and in its reading order, whatever characters it has, and invisible characters do not count.
 - On wide screens, the invitation and the form for the response stand beside each other.
+- Hosts choose whether "Maybe" is possible, until when guests should respond, and what no response means. The invitation says so in one sentence. These settings and the number of companions stand under "More settings".
+- Hosts ask up to five questions on a page of their own: text, a choice, yes or no, and a prepared one about allergies and dietary wishes, which is always optional. Until the first response, questions can be changed freely. After that they can be added, moved and, after a warning, deleted.
+- Guests choose yes, maybe or no first. With "No", only name and note remain, and companions and answers that were stored before are deleted. Guests can add the names of their companions.
+- Responses stay possible after the deadline until the event starts. Hosts see them marked as late. Hosts can close the responses and open them again. Guests can still decline then.
+- Guests delete their own response at any time, after a page that asks first.
+- Two migrations add questions, answers and the new settings. Existing events allow "Maybe", have no deadline and take responses.
