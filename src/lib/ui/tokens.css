@@ -577,7 +577,7 @@
   --invite-wide-details: 1 / 2;
   --invite-wide-form: 3 / 4;
   --invite-wide-form-rows: 1 / 3;
-  --invite-wide-form-align: center;
+  --invite-wide-form-align: start;
   --invite-wide-scene-areas: 'figure' 'title';
   --invite-wide-scene-columns: minmax(0, 1fr);
   --invite-wide-scene-top: 4.5rem;
@@ -585,7 +585,7 @@
   --invite-wide-side: var(--space-12);
   --invite-wide-details-side: var(--space-12);
   --invite-wide-head-margin: var(--space-12);
-  --invite-wide-form-margin: 0px;
+  --invite-wide-form-margin: var(--invite-wide-head-margin); /* as high as the card */
   --invite-wide-form-space: 4.5rem;
   --invite-wide-title: 5.5rem;
   --invite-wide-title-medium: 4rem;
