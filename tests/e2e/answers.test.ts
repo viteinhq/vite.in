@@ -569,9 +569,7 @@ test.describe('every new page', () => {
             document.documentElement.style.fontSize = '';
           });
           const small = await page
-            .locator(
-              'main :is(button, input:not([type=hidden], [type=checkbox]), textarea, select, summary)'
-            )
+            .locator('main :is(button, input:not([type=hidden]), textarea, select, summary)')
             .evaluateAll((controls) =>
               controls
                 .map((control) => control.getBoundingClientRect())
