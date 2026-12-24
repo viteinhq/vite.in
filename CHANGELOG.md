@@ -41,6 +41,7 @@
 - A design system: components, colours for light and dark mode, and three templates for invitations. The app delivers all fonts itself, an invitation loads only those of its template. The image contains the font licenses.
 - The pages for guests and hosts and all error pages use the design system.
 - Forms keep everything that a guest enters before the scripts have arrived.
+- The three replies stay in one line each from 320 pixels on, also in browsers that draw the letters a little wider.
 - A select whose value is not among its options starts empty, with and without JavaScript.
 - The dialog starts on the button that cancels. Invitations are printed with their background colours.
 - `pnpm check:quick` reports colours outside of `src/lib/ui/tokens.css`, and the tests calculate the contrast of all colours.
