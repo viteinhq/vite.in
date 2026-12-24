@@ -1,52 +1,62 @@
-import { MAX_LOCATION, MAX_TITLE, type EventProblems, type EventValues } from '#lib/event.ts';
-import { isTimeZone, toInstant } from '#lib/event-time.ts';
+import {
+  MAX_ADDRESS,
+  MAX_DESCRIPTION,
+  MAX_LOCATION,
+  MAX_TITLE,
+  readEventValues,
+  type EventProblems,
+  type EventValues
+} from '#lib/event.ts';
+import { isTimeZone, toInstant, toLocal } from '#lib/event-time.ts';
+import { characters, isReadable } from '#lib/form-text.ts';
+import { matchLocale } from '#lib/locale.ts';
+import { isLocale } from '#lib/paraglide/runtime.js';
 import { MAX_COMPANIONS, MAX_NAME, parseCount } from '#lib/response.ts';
-import type { NewEvent } from './db/events.ts';
-import { characters, cut, isReadable, readLine, readNumberText } from './form-text.ts';
+import type { Event } from './db/events.ts';
 
 const MAX_YEARS_AHEAD = 2;
 /** The database measures the same: 30 times 24 hours. */
 const MAX_DURATION = 30 * 24 * 60 * 60 * 1000;
-/** The longest value of the other fields. Names of time zones have 32 characters at most. */
-const MAX_SHORT = 64;
 
-type Input = Pick<
-  NewEvent,
-  'title' | 'hostName' | 'startsAt' | 'endsAt' | 'timezone' | 'locationName' | 'maxCompanions'
+/** Everything about an event that its host can enter and change. */
+export type EventInput = Pick<
+  Event,
+  | 'title'
+  | 'hostName'
+  | 'description'
+  | 'locale'
+  | 'startsAt'
+  | 'endsAt'
+  | 'timezone'
+  | 'locationName'
+  | 'address'
+  | 'maxCompanions'
 >;
+
 interface Result {
   /** Missing when there are problems. */
-  input?: Input;
+  input?: EventInput;
   values: EventValues;
   problems: EventProblems;
 }
 
 /**
- * Reads the fields of a new event. Never throws, whatever the form contains. `now` comes from the
- * clock of Postgres.
+ * Reads the fields of a new or changed event. Never throws, whatever the form contains. `now`
+ * comes from the clock of Postgres.
  */
 export function readEvent(form: FormData, now: Date): Result {
-  // Twice the maximum is enough to shorten a text that is a little too long.
-  const short = (name: string, length = MAX_SHORT) => cut(readLine(form, name), length);
-  const values: EventValues = {
-    title: short('title', 2 * MAX_TITLE),
-    hostName: short('host_name', 2 * MAX_NAME),
-    startDate: short('start_date'),
-    startTime: short('start_time'),
-    endDate: short('end_date'),
-    endTime: short('end_time'),
-    timeZone: short('time_zone'),
-    location: short('location', 2 * MAX_LOCATION),
-    maxCompanions: readNumberText(form, 'max_companions')
-  };
+  const values = readEventValues(form);
   const { title, hostName, startDate, startTime, endDate, endTime } = values;
-  const { timeZone, location } = values;
+  const { timeZone, location, address, description, locale } = values;
   const maxCompanions = parseCount(values.maxCompanions);
 
   const problems: EventProblems = {};
   if (!isReadable(title, MAX_TITLE)) problems.title = true;
   if (!isReadable(hostName, MAX_NAME)) problems.hostName = true;
   if (characters(location) > MAX_LOCATION) problems.location = true;
+  if (characters(address) > MAX_ADDRESS) problems.address = true;
+  if (characters(description) > MAX_DESCRIPTION) problems.description = true;
+  if (!isLocale(locale)) problems.locale = true;
   if (maxCompanions === null || maxCompanions > MAX_COMPANIONS) problems.maxCompanions = true;
 
   const knowsZone = isTimeZone(timeZone);
@@ -80,13 +90,38 @@ export function readEvent(form: FormData, now: Date): Result {
   const input = {
     title,
     hostName,
+    description: description || null,
+    locale,
     startsAt: start,
-    endsAt: end,
+    endsAt: end ?? null,
     timezone: timeZone,
     locationName: location || null,
+    address: address || null,
     maxCompanions
   };
   return { input, values, problems };
+}
+
+/** What the form shows for an event that exists. */
+export function eventValues(event: EventInput): EventValues {
+  const { title, hostName, timezone, startsAt, endsAt, maxCompanions } = event;
+  const start = toLocal(startsAt, timezone);
+  const end = endsAt && toLocal(endsAt, timezone);
+  return {
+    title,
+    hostName,
+    startDate: start.date,
+    startTime: start.time,
+    endDate: end?.date ?? '',
+    endTime: end?.time ?? '',
+    timeZone: timezone,
+    location: event.locationName ?? '',
+    address: event.address ?? '',
+    description: event.description ?? '',
+    // A language without translation is no choice, so the host has to make one.
+    locale: matchLocale(event.locale) ?? '',
+    maxCompanions: String(maxCompanions)
+  };
 }
 
 /** The time zones of the form. Includes `chosen`, because some have several names. */

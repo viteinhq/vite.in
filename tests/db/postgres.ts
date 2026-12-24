@@ -8,8 +8,11 @@ export const POSTGRES_VERSIONS = [15, 19];
 /** Leaves room for downloading the image, which a fresh CI runner has to do first. */
 const START_TIMEOUT_MS = 180_000;
 
-/** How long connections may take to close at the end. */
-const CLOSE_TIMEOUT_MS = 10_000;
+/**
+ * How long connections may take to close at the end. After ten seconds, `pg` closes idle connections
+ * by itself. So this is clearly shorter, or nobody would notice a pool that no test closes.
+ */
+const CLOSE_TIMEOUT_MS = 3_000;
 
 /** Selects everything that a database contains, as one text per table, in all schemas of the app. */
 export const DUMP = `

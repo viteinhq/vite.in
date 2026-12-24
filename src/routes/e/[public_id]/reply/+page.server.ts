@@ -1,9 +1,9 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { eventFacts } from '#lib/event-facts.ts';
 import { requireResponse } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { changeResponse } from '#lib/server/db/responses.ts';
-import { eventFacts } from '#lib/server/event-facts.ts';
 import { readResponse } from '#lib/server/response-form.ts';
 import type { ResponseValues } from '#lib/response.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -11,7 +11,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
   const publicId = event.params.public_id;
   const { token, response, event: invitation } = await requireResponse(event, publicId);
-  const { hostName, maxCompanions, open, full } = invitation;
+  const { maxCompanions, open, full } = invitation;
   const { id, ...own } = response;
   const { guestName, isChild, status, note, companionAdults, companionChildren } = own;
   const values: ResponseValues = {
@@ -24,7 +24,6 @@ export const load: PageServerLoad = async (event) => {
   };
   return {
     facts: eventFacts(invitation, event.locals.locale),
-    hostName,
     maxCompanions,
     open,
     full,

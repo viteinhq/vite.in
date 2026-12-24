@@ -105,7 +105,6 @@
       type="number"
       step="1"
       inputmode="numeric"
-      class={{ plain: hasScript }}
       aria-invalid={error ? true : undefined}
       aria-describedby={[hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') ||
         undefined}
@@ -175,15 +174,20 @@
     color: var(--color-field-text);
   }
 
-  /* The own buttons replace the small arrows of the browser. */
-  .plain {
-    inline-size: var(--counter);
-    appearance: textfield;
-  }
+  /*
+   * The own buttons replace the small arrows of the browser. This does not wait for the scripts: a
+   * field that changes its width while it has the focus makes some browsers scroll to it.
+   */
+  @media (scripting: enabled) {
+    input {
+      inline-size: var(--counter);
+      appearance: textfield;
+    }
 
-  .plain::-webkit-inner-spin-button {
-    appearance: none;
-    margin: 0;
+    input::-webkit-inner-spin-button {
+      appearance: none;
+      margin: 0;
+    }
   }
 
   button {

@@ -88,3 +88,79 @@ test('a body has to arrive in time, and a larger limit allows more time', async 
   expect(status).toBe(413);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+/** The same number of fields in both encodings, with a value that looks like more of them. */
+const forms = (fields: number): [string, string][] => {
+  const text = 'a&b=c&d Content-Disposition';
+  const names = Array.from({ length: fields }, (_, index) => `field${index}`);
+  const parts = names.map(
+    (name, index) =>
+      `--x\r\ncontent-DISPOSITION: form-data; name="${name}"\r\n\r\n${index ? '' : 'a&b=c&d'}\r\n`
+  );
+  return [
+    [
+      'application/x-www-form-urlencoded',
+      new URLSearchParams(names.map((name, index) => [name, index ? '' : text])).toString()
+    ],
+    ['Application/X-WWW-Form-Urlencoded; charset=utf-8', names.join('=&')],
+    ['multipart/form-data; boundary=x', `${parts.join('')}--x--\r\n`],
+    ['Multipart/Form-Data; boundary="x"', `${parts.join('')}--x--\r\n`]
+  ];
+};
+
+test('a form has at most 100 fields, in both encodings', async () => {
+  for (const [type, body] of forms(100)) {
+    const form = await readForm(await limitBody(post(body, { 'content-type': type }), 64 * 1024));
+    expect([...form], type).toHaveLength(100);
+  }
+  for (const [type, body] of forms(101)) {
+    const limited = limitBody(post(body, { 'content-type': type }), 64 * 1024);
+    expect(await statusOf(limited), type).toBe(413);
+  }
+  // Nothing else can read such a body either.
+  const [[type, body] = ['', '']] = forms(101);
+  const limited = limitBody(post(body, { 'content-type': type }), 64 * 1024);
+  expect(await statusOf(limited, ((request: Request) => request.text()) as never)).toBe(413);
+});
+
+test('a form has at most 100 fields, also when its type names both encodings', async () => {
+  const [[, fields] = ['', '']] = forms(101);
+  const [, , [, parts] = ['', '']] = forms(101);
+  for (const [type, body] of [
+    ['application/x-www-form-urlencoded; also=multipart/form-data', fields],
+    ['multipart/form-data; boundary=x; also=x-www-form-urlencoded', parts]
+  ] as const) {
+    const limited = limitBody(post(body, { 'content-type': type }), 64 * 1024);
+    expect(await statusOf(limited), type).toBe(413);
+  }
+});
+
+test('the time to read a form grows no faster than its size', async () => {
+  // Of all accepted forms that were measured, one part with many headers takes the longest time.
+  const start = '--x\r\ncontent-disposition: form-data; name="a"\r\n';
+  const end = '\r\nv\r\n--x--\r\n';
+  const headers = { 'content-type': 'multipart/form-data; boundary=x' };
+  const timeFor = async (size: number) => {
+    const lines = 'a:\r\n'.repeat((size - start.length - end.length) / 4);
+    const request = post(start + lines + end, headers);
+    const begin = performance.now();
+    const form = await readForm(await limitBody(request, size));
+    const time = performance.now() - begin;
+    expect(form.get('a')).toBe('v');
+    return time;
+  };
+  // Other programs only ever make a run slower, so the fastest of many runs is the one to compare.
+  let small = Infinity;
+  let large = Infinity;
+  for (let run = 0; run < 25; run++) {
+    small = Math.min(small, await timeFor(16 * 1024));
+    large = Math.min(large, await timeFor(128 * 1024));
+  }
+  // Eight times the size. If the time grew with the square of the size, it would be 64 times.
+  expect(large / small).toBeLessThan(24);
+});
+
+test('a body that is no form may contain any text', async () => {
+  const request = await limitBody(post('&'.repeat(500), { 'content-type': 'text/plain' }), 1_000);
+  expect(await request.text()).toHaveLength(500);
+});

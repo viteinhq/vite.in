@@ -47,6 +47,14 @@ function wallClock(instant: number, timeZone: string): number {
   );
 }
 
+/** What date and time fields show for an instant, the opposite of `toInstant`. */
+export function toLocal(instant: Date, timeZone: string): { date: string; time: string } {
+  const [date = '', time = ''] = new Date(wallClock(instant.getTime(), timeZone))
+    .toISOString()
+    .split('T');
+  return { date, time: time.slice(0, 5) };
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /**

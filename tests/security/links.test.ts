@@ -297,7 +297,7 @@ describe('opening a secret link', () => {
     const guest = await newResponse(publicId, 'Secret guest');
     const answer = await get(address, `${cookie}; ${guest.cookie}`);
     expect(answer.status).toBe(200);
-    expect(answer.body).toContain('Kim invites you');
+    expect(answer.body).toContain('Hosted by Kim');
     expect(answer.body).not.toContain('Secret guest');
   });
 });
@@ -376,20 +376,42 @@ describe('a link that gives no access', () => {
 
   test('a draft looks like an event that does not exist, also in its language', async () => {
     const { address } = await newEvent({ status: 'draft', locale: 'de' });
-    const english = { 'accept-language': 'en' };
-    for (const page of ['', '/host', '/reply']) {
-      const draft = await get(address + page, '', english);
-      const unknown = await get(`/e/unknown${page}`, '', english);
-      expect(draft.status).toBe(404);
-      expect(draft.body).toContain('<html lang="en-GB">');
-      expect(contentOf(draft, address)).toEqual(contentOf(unknown, '/e/unknown'));
+    const other = await newEvent({ status: 'draft' });
+    // Everything a visitor can see, except the time of the answer.
+    const seen = ({ status, headers, body }: Answer, own: string) =>
+      JSON.stringify({ status, body, headers: { ...headers, date: '' } })
+        .replaceAll(own.slice('/e/'.length), 'ID')
+        .replace(/nonce(=\\"|-)[^"'\\]+/g, 'nonce');
+    const pages = ['', '/host', '/host/preview', '/host/edit', '/host/delete', '/reply', '/more'];
+    for (const cookie of ['', other.cookie, `${GUEST}=${newToken()}`]) {
+      for (const page of [...pages, ...pages.map((page) => `${page}/__data.json`), '/']) {
+        for (const method of ['GET', 'HEAD', 'POST', 'PUT']) {
+          const visit = (own: string) =>
+            request(port, {
+              method,
+              path: own + page,
+              headers: {
+                ...{ origin: ORIGIN, accept: 'text/html', 'accept-language': 'en' },
+                ...(cookie && { cookie }),
+                ...(method === 'POST' && { 'content-type': 'application/x-www-form-urlencoded' })
+              },
+              ...(method === 'POST' && {
+                body: `token=${'A'.repeat(43)}&name=Ada&status=yes&of=draft`
+              })
+            });
+          // As long as the real one, because the address is part of the answer.
+          const unknown = `/e/${'A'.repeat(address.length - 3)}`;
+          const draft = await visit(address);
+          expect(seen(draft, address), `${method} ${page}`).toBe(
+            seen(await visit(unknown), unknown)
+          );
+          if (method === 'GET' && !page.endsWith('.json') && page !== '/') {
+            expect(draft.status).toBe(404);
+            expect(draft.body).toContain('<html lang="en-GB">');
+          }
+        }
+      }
     }
-    const sent = { token: newToken(), name: 'Ada', status: 'yes' };
-    const draft = await post(address, sent);
-    expect(contentOf(draft, address)).toEqual(
-      contentOf(await post('/e/unknown', sent), '/e/unknown')
-    );
-    expect(draft.status).toBe(404);
   });
 
   test('a revoked link stops working at the next request, whatever the cookie says', async () => {
@@ -491,6 +513,8 @@ describe('the right to one event or response', () => {
       ['/__data.json', undefined],
       ['/host', token],
       ['/host/__data.json', token],
+      ['/host/edit', undefined],
+      ['/host/edit/__data.json', undefined],
       ['/host/delete', undefined],
       ['/host/delete/__data.json', undefined],
       ['/reply', guest.token],
@@ -719,6 +743,7 @@ test.each(['GET', 'HEAD'])('%s changes no data', async (method) => {
     [`${address}?name=Eve&status=no&token=${newToken()}`, 200],
     [`${address}/host`, 200],
     [`${address}/host/delete?delete=yes`, 200],
+    [`${address}/host/edit?title=Eve&of=published`, 200],
     [`${address}/reply?name=Eve&status=no&id=${guest.id}`, 200]
   ] as const) {
     const answer = await request(port, {
@@ -733,9 +758,10 @@ test.each(['GET', 'HEAD'])('%s changes no data', async (method) => {
 
 test('code in a title, a name or a note appears as text', async () => {
   const code = '<script>alert(1)</script>';
-  const { address, publicId, cookie } = await newEvent({ title: code, hostName: code });
+  const values = { title: code, hostName: code, locationName: code, address: code };
+  const { address, publicId, cookie } = await newEvent({ ...values, description: code });
   const guest = await newResponse(publicId, code, code);
-  for (const page of ['', '/host', '/host/delete', '/reply']) {
+  for (const page of ['', '/host', '/host/edit', '/host/delete', '/reply']) {
     const { status, body } = await get(address + page, `${cookie}; ${guest.cookie}`);
     expect(status).toBe(200);
     expect(body).toContain('&lt;script>alert(1)&lt;/script>');

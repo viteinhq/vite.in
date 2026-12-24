@@ -460,6 +460,98 @@ test('the three replies stand side by side on a small phone, each in one line', 
   }
 });
 
+test('a choice changes no line, also with forced colours', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  for (const theme of THEMES) {
+    await page.goto(invitation(theme));
+    await page.evaluate(() => document.fonts.ready);
+    for (let width = 320; width <= 400; width += 2) {
+      await page.setViewportSize({ width, height: 800 });
+      const words = page.locator('.face');
+      const heights = () =>
+        words.evaluateAll((faces) => faces.map((face) => face.getBoundingClientRect().height));
+      for (const index of [0, 1, 2]) {
+        await page.locator('input[type=radio]').nth(index).check();
+        // The thicker border shows the choice, because the colour of the surface is not certain.
+        await expect(words.nth(index)).toHaveCSS('border-top-width', '4px');
+        expect(await heights(), `${theme}, ${width} pixels, reply ${index}`).toEqual([52, 52, 52]);
+      }
+    }
+  }
+});
+
+test('every reply has a reserve, also where letters are a little wider', async ({ page }) => {
+  // Some systems give every letter a width of whole pixels. So the reserve counts from the width
+  // that a word has when each of its letters is rounded up, about 5 pixels for the longest one.
+  for (const forcedColors of ['none', 'active'] as const) {
+    await page.emulateMedia({ forcedColors });
+    for (const theme of THEMES) {
+      await page.goto(invitation(theme));
+      await page.evaluate(() => document.fonts.ready);
+      // The longest word, with the thicker border of a choice in forced colours.
+      await page.locator('input[type=radio]').nth(1).check();
+      for (const invalid of [false, true]) {
+        await page
+          .locator('fieldset:has(.face)')
+          .evaluate((group, on) => group.classList.toggle('invalid', on), invalid);
+        await expect(page.locator('.face').first()).toHaveCSS(
+          'border-top-width',
+          invalid ? '4px' : '2px'
+        );
+        for (let width = 320; width <= 400; width += 2) {
+          await page.setViewportSize({ width, height: 800 });
+          const faces = await page.locator('.face').evaluateAll((elements) =>
+            elements.map((face) => {
+              const text = [...face.childNodes].find((node) => node instanceof Text);
+              if (!text) throw new Error('The word is missing');
+              const range = document.createRange();
+              let word = 0;
+              for (let index = 0; index < text.length; index++) {
+                range.setStart(text, index);
+                range.setEnd(text, index + 1);
+                word += Math.ceil(range.getBoundingClientRect().width - 0.01);
+              }
+              const style = getComputedStyle(face);
+              const { width, height } = face.getBoundingClientRect();
+              const sides = [
+                ...[style.paddingLeft, style.paddingRight],
+                ...[style.borderLeftWidth, style.borderRightWidth]
+              ].map(parseFloat);
+              return { height, reserve: sides.reduce((room, side) => room - side, width) - word };
+            })
+          );
+          const place = `${theme}, ${width} pixels, ${forcedColors}, invalid: ${invalid}`;
+          expect(
+            faces.map(({ height }) => height),
+            place
+          ).toEqual([52, 52, 52]);
+          expect(Math.min(...faces.map(({ reserve }) => reserve)), place).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  }
+});
+
+test('a number field keeps its width when the scripts arrive', async ({
+  page,
+  javaScriptEnabled
+}) => {
+  let release = () => {};
+  const measured = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\.js$/, async (route) => {
+    await measured;
+    await route.continue();
+  });
+  await page.goto(invitation('plakat'), { waitUntil: 'commit' });
+  const field = page.locator('input[type=number]').first();
+  const width = () => field.evaluate((input) => input.getBoundingClientRect().width);
+  await expect.poll(width).toBe(javaScriptEnabled ? 52 : 72);
+  release();
+  if (!javaScriptEnabled) return;
+  await page.getByRole('button', { name: 'Mehr: Erwachsene' }).waitFor();
+  expect(await width()).toBe(52);
+});
+
 for (const locale of ['de-CH', 'en-GB']) {
   test.describe(`the reply choice in ${locale}`, () => {
     test.use({ locale });

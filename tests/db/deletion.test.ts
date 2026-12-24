@@ -4,7 +4,7 @@ import { Pool } from 'pg';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { updateEvent, type NewEvent } from '#lib/server/db/events.ts';
 import { deleteExpiredEvents } from '#lib/server/db/expired-events.ts';
-import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
+import { changeHostedEvent, createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { createResponse } from '#lib/server/db/responses.ts';
 import { event } from '#lib/server/db/schema.ts';
@@ -80,8 +80,7 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
     return rows[0]?.count;
   };
 
-  // Hundreds of statements take a while on a busy computer.
-  describe('one run', { timeout: 60_000 }, () => {
+  describe('one run', () => {
     let log: string[];
 
     beforeEach(() => {
@@ -109,6 +108,42 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
         expect(rowCount, table).toBe(count);
       }
       expect(log).toEqual(['Expired events deleted: 2']);
+    });
+
+    test('deletes a draft that nobody has changed for 14 days, but not one changed yesterday', async () => {
+      const draft = async () => {
+        const token = newToken();
+        const input = {
+          ...{ title: 'Secret title', hostName: 'Secret host', description: null, locale: 'de' },
+          ...{ startsAt: new Date(Date.now() + 90 * DAY), endsAt: null, timezone: 'Europe/Zurich' },
+          ...{ locationName: null, address: null, maxCompanions: 0 }
+        };
+        const values = { ...input, theme: 'plakat', status: 'draft' as const };
+        const created = await createEventWithHostLink(db, values, token, 30);
+        if (!created) throw new Error('The draft was not created');
+        return { ...created, token, input };
+      };
+      const letPass = (days: number) =>
+        pool.query('update event set delete_after = delete_after - make_interval(days => $1)', [
+          days
+        ]);
+      const [unchanged, edited, sentAgain] = [await draft(), await draft(), await draft()];
+      await letPass(13);
+      const { publicId, token, input } = edited;
+      await changeHostedEvent(db, publicId, token, input, 'draft', 30);
+      await createEventWithHostLink(
+        ...([db, { ...sentAgain.input, theme: 'plakat', status: 'draft' }] as const),
+        ...([sentAgain.token, 30] as const)
+      );
+      await deleteExpiredEvents(db);
+      expect(await idsOf()).toHaveLength(3);
+      await letPass(1);
+      await deleteExpiredEvents(db);
+      expect((await idsOf()).sort()).toEqual([edited.id, sentAgain.id].sort());
+      expect(await idsOf()).not.toContain(unchanged.id);
+      await letPass(13);
+      await deleteExpiredEvents(db);
+      expect(await idsOf()).toEqual([]);
     });
 
     test('keeps an event that its host moves at the same moment', async () => {

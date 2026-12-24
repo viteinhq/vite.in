@@ -6,25 +6,33 @@
     variant?: 'primary' | 'secondary' | 'danger';
     /** Shows that something is running. The button keeps the focus, but does nothing. */
     busy?: boolean;
+    /** Leads to another page. It is a link then, and only looks like a button. */
+    href?: string;
   }
-  let { variant = 'primary', busy = false, onclick, children, ...rest }: Props = $props();
+  let { variant = 'primary', busy = false, href, onclick, children, ...rest }: Props = $props();
 </script>
 
-<button
-  {...rest}
-  class={['button', variant]}
-  aria-disabled={busy || undefined}
-  onclick={(event) => {
-    if (busy) event.preventDefault();
-    else onclick?.(event);
-  }}
->
-  {#if busy}
-    <span class="spinner" aria-hidden="true"></span>
-    <span class="visually-hidden">{m.ui_busy()}</span>
-  {/if}
-  {@render children?.()}
-</button>
+{#if href !== undefined}
+  <!-- A full load, for forms that have to know how the visitor came. The caller resolves it. -->
+  <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+  <a {href} class={['button', variant]} data-sveltekit-reload>{@render children?.()}</a>
+{:else}
+  <button
+    {...rest}
+    class={['button', variant]}
+    aria-disabled={busy || undefined}
+    onclick={(event) => {
+      if (busy) event.preventDefault();
+      else onclick?.(event);
+    }}
+  >
+    {#if busy}
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="visually-hidden">{m.ui_busy()}</span>
+    {/if}
+    {@render children?.()}
+  </button>
+{/if}
 
 <style>
   .button {
@@ -42,6 +50,8 @@
     color: var(--on-fill);
     font-weight: var(--weight-strong);
     line-height: var(--leading-heading);
+    text-align: center;
+    text-decoration: none;
     cursor: pointer;
     transition:
       background-color var(--duration) var(--ease),

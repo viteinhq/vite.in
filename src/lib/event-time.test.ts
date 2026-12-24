@@ -1,5 +1,11 @@
 import { expect, test } from 'vitest';
-import { formatEventDate, formatEventTime, isTimeZone, toInstant } from '#lib/event-time.ts';
+import {
+  formatEventDate,
+  formatEventTime,
+  isTimeZone,
+  toInstant,
+  toLocal
+} from '#lib/event-time.ts';
 
 test.each([
   ['before the clocks go forward', '2027-03-27T17:00:00Z'],
@@ -85,4 +91,14 @@ test.each([
   ['2027-06-12\n', '18:00']
 ])('%j %j is no date and time', (date, time) => {
   expect(toInstant(date, time, 'Europe/Zurich')).toBeUndefined();
+});
+
+test.each([
+  ['2027-06-12T16:00:00Z', 'Europe/Zurich', '2027-06-12', '18:00'],
+  ['2027-06-12T22:30:00Z', 'Europe/Zurich', '2027-06-13', '00:30'],
+  ['2027-01-01T03:15:00Z', 'America/New_York', '2026-12-31', '22:15'],
+  ['2027-01-01T00:00:00Z', 'Asia/Kolkata', '2027-01-01', '05:30']
+])('%s in %s fills the fields with %s and %s, and leads back', (instant, zone, date, time) => {
+  expect(toLocal(new Date(instant), zone)).toEqual({ date, time });
+  expect(toInstant(date, time, zone)).toEqual(new Date(instant));
 });

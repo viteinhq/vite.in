@@ -11,16 +11,34 @@
     title: string;
     /** Date and time as finished text, one line each. */
     when: string[];
+    /** The time zone, for guests who live in another one. */
+    zone?: string;
     place?: string;
+    /** Keeps its lines. */
+    address?: string;
+    /** Who invites. */
+    host?: string;
     description?: string;
     /** 1, except where several invitations stand on one page. */
     level?: 1 | 2 | 3;
     /** Links below the place, such as the one to a map. */
     links?: Snippet;
-    /** The form for the reply. */
-    children: Snippet;
+    /** The form for the reply. An example has none. */
+    children?: Snippet;
   }
-  let { theme, title, when, place, description, level = 1, links, children }: Props = $props();
+  let {
+    theme,
+    title,
+    when,
+    zone,
+    place,
+    address,
+    host,
+    description,
+    level = 1,
+    links,
+    children
+  }: Props = $props();
 </script>
 
 <article data-theme={theme}>
@@ -31,22 +49,29 @@
           {title}
         </svelte:element>
         <div class="facts">
-          <p class="when">
-            {#each when as line, index (index)}<span>{line}</span>{/each}
-          </p>
-          {#if place || links}
+          <div class="time">
+            <p class="when">
+              {#each when as line, index (index)}<span>{line}</span>{/each}
+            </p>
+            {#if zone}<p class="zone">{zone}</p>{/if}
+          </div>
+          {#if place || address || links}
             <div class="place">
               {#if place}<p>{place}</p>{/if}
+              {#if address}<p class="address">{address}</p>{/if}
               {@render links?.()}
             </div>
           {/if}
         </div>
+        {#if host}<p class="host">{host}</p>{/if}
         {#if description}<p class="description">{description}</p>{/if}
       </div>
     </header>
-    <div class="form" data-surface="invite-form">
-      <div class="column">{@render children()}</div>
-    </div>
+    {#if children}
+      <div class="form" data-surface="invite-form">
+        <div class="column">{@render children()}</div>
+      </div>
+    {/if}
   </div>
 </article>
 
@@ -113,6 +138,12 @@
     display: block;
   }
 
+  .time {
+    display: grid;
+    align-content: start;
+    gap: var(--space-1);
+  }
+
   .place {
     display: grid;
     gap: var(--space-2);
@@ -120,6 +151,15 @@
     hyphens: auto;
   }
 
+  .zone {
+    font-size: var(--text-sm);
+  }
+
+  .host {
+    font-weight: var(--weight-strong);
+  }
+
+  .address,
   .description {
     white-space: pre-line;
   }

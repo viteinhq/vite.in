@@ -2,29 +2,47 @@
   import { resolve } from '$app/paths';
   import { BRAND_NAME } from '#lib/brand.ts';
   import { m } from '#lib/paraglide/messages.js';
+  import Button from '#lib/ui/Button.svelte';
+  import Invitation from '#lib/ui/Invitation.svelte';
+  import Page from '#lib/ui/Page.svelte';
+  import { THEMES } from '#lib/ui/themes.ts';
+  import type { PageProps } from './$types';
+
+  let { data }: PageProps = $props();
+  const { example } = $derived(data);
 </script>
 
 <svelte:head>
   <title>{BRAND_NAME}</title>
 </svelte:head>
 
-<main>
+<Page>
   <h1>{BRAND_NAME}</h1>
-  <!-- A full load, so that the form knows whether the visitor comes back to it. -->
-  <a class="standalone" href={resolve('/new')} data-sveltekit-reload>{m.home_create()}</a>
-</main>
+  <p class="benefit">{m.home_benefit()}</p>
+  <p><Button href={resolve('/new')}>{m.home_create()}</Button></p>
+  <section>
+    <h2>{m.home_example()}</h2>
+    <Invitation
+      theme={THEMES[0]}
+      title={example.title}
+      when={example.when}
+      place={example.location ?? undefined}
+      host={m.invitation_from({ host: example.hostName })}
+      description={example.description ?? undefined}
+      level={3}
+    />
+  </section>
+</Page>
 
 <style>
-  main {
-    max-inline-size: calc(var(--measure) + 2 * var(--gutter));
-    margin-inline: auto;
-    padding: var(--space-8) var(--gutter);
+  .benefit {
+    font-size: var(--text-lg);
   }
 
-  h1 {
-    font-size: var(--text-2xl);
-    font-stretch: var(--width-display);
-    font-weight: var(--weight-display);
-    letter-spacing: var(--tracking-display);
+  section {
+    display: grid;
+    gap: var(--space-3);
+    min-inline-size: 0;
+    margin-block-start: var(--space-8);
   }
 </style>

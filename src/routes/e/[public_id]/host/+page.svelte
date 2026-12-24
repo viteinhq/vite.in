@@ -4,6 +4,7 @@
   import { m } from '#lib/paraglide/messages.js';
   import { peopleText } from '#lib/response.ts';
   import KeyFigure from '#lib/ui/KeyFigure.svelte';
+  import Page from '#lib/ui/Page.svelte';
   import Facts from '../Facts.svelte';
   import LinkToKeep from '../LinkToKeep.svelte';
   import ResponseRow from '../ResponseRow.svelte';
@@ -18,37 +19,51 @@
   <title>{m.host_title()}</title>
 </svelte:head>
 
-<h1>{data.facts.title}</h1>
-<Facts facts={data.facts} />
-<LinkToKeep
-  title={m.host_invitation_link()}
-  text={m.host_invitation_link_text()}
-  address={data.invitation}
-/>
-<LinkToKeep title={m.host_link()} text={m.host_link_text()} address={data.link} />
-<h2>{m.host_responses()}</h2>
-{#if data.responses.length > 0}
-  <KeyFigure
-    figure={yes.adults + yes.children}
-    label={m.host_coming()}
-    detail={peopleText(yes)}
-    others={[
-      { figure: maybe.adults + maybe.children, label: m.host_maybe({ people: peopleText(maybe) }) },
-      { figure: no, label: m.host_declined() }
-    ]}
+<Page>
+  <h1>{data.facts.title}</h1>
+  <Facts facts={data.facts} />
+  {#if data.editable}
+    <a
+      class="standalone"
+      href={resolve('/e/[public_id]/host/edit', { public_id: page.params.public_id ?? '' })}
+      data-sveltekit-reload
+    >
+      {m.edit_title()}
+    </a>
+  {/if}
+  <LinkToKeep
+    title={m.host_invitation_link()}
+    text={m.host_invitation_link_text()}
+    address={data.invitation}
   />
-  <ul role="list">
-    {#each data.responses as response, index (index)}
-      <ResponseRow {response} />
-    {/each}
-  </ul>
-{:else}
-  <p>{m.host_no_responses()}</p>
-{/if}
-<p>{m.event_deletion({ date: data.facts.keptUntil })}</p>
-<a
-  class="standalone"
-  href={resolve('/e/[public_id]/host/delete', { public_id: page.params.public_id ?? '' })}
->
-  {m.host_delete()}
-</a>
+  <LinkToKeep title={m.host_link()} text={m.host_link_text()} address={data.link} />
+  <h2>{m.host_responses()}</h2>
+  {#if data.responses.length > 0}
+    <KeyFigure
+      figure={yes.adults + yes.children}
+      label={m.host_coming()}
+      detail={peopleText(yes)}
+      others={[
+        {
+          figure: maybe.adults + maybe.children,
+          label: m.host_maybe({ people: peopleText(maybe) })
+        },
+        { figure: no, label: m.host_declined() }
+      ]}
+    />
+    <ul role="list">
+      {#each data.responses as response, index (index)}
+        <ResponseRow {response} />
+      {/each}
+    </ul>
+  {:else}
+    <p>{m.host_no_responses()}</p>
+  {/if}
+  <p>{m.event_deletion({ date: data.facts.keptUntil ?? '' })}</p>
+  <a
+    class="standalone"
+    href={resolve('/e/[public_id]/host/delete', { public_id: page.params.public_id ?? '' })}
+  >
+    {m.host_delete()}
+  </a>
+</Page>

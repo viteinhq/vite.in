@@ -91,7 +91,8 @@
     display: grid;
     place-items: center;
     min-block-size: var(--control);
-    padding: var(--space-2) var(--space-1);
+    /* No space at the sides: the word is centred, and needs the room where letters are wider. */
+    padding: var(--space-2) 0;
     border: var(--border-strong) solid var(--color-selected);
     border-radius: var(--radius);
     font-weight: var(--weight-strong);
@@ -148,7 +149,10 @@
 
   @media (forced-colors: active) {
     input:checked + .face {
+      --thicker: calc(var(--rule) - var(--border-strong));
       border-width: var(--rule);
+      /* The surface keeps its height. */
+      padding-block: calc(var(--space-2) - var(--thicker));
     }
   }
 </style>

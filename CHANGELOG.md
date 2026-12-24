@@ -32,7 +32,7 @@
 - Each query waits at most 0.5 seconds for a lock and takes at most 2.5 seconds, so that all other events stay reachable. If the database does not answer at all, the app gives up each query after 2.75 seconds and opens a new connection. A request with several queries can wait several times.
 - `docs/betrieb.md` explains why the app needs a direct connection to Postgres, without PgBouncer.
 - `compose.yaml` keeps names and notes of guests out of the log of Postgres. Operators with their own database find the setting in `docs/betrieb.md`.
-- The app processes no body of more than 64 KB, independent of `BODY_SIZE_LIMIT`. A larger form is answered with status 413 and an explanation in German or English. A body has to arrive within 30 seconds.
+- The app processes no body of more than 64 KB, or 128 KB for the forms that create and edit an event, independent of `BODY_SIZE_LIMIT`. A larger form is answered with status 413 and an explanation in German or English. A body has to arrive within 30 seconds, or 60 seconds for these two forms. A form with more than 100 fields is answered in the same way as one that is too large.
 - When a form that has already been used to respond arrives with other content, nothing is stored. The guest sees an explanation and can send it again as a new response.
 - Visits renew the cookies of a secret link at most once in 24 hours, except in the last two days before they end and once after an event was postponed.
 - A form always belongs to the response it was opened for, also when several guests share one device.
@@ -41,6 +41,7 @@
 - A design system: components, colours for light and dark mode, and three templates for invitations. The app delivers all fonts itself, an invitation loads only those of its template. The image contains the font licenses.
 - The pages for guests and hosts and all error pages use the design system.
 - Forms keep everything that a guest enters before the scripts have arrived.
+- The three replies stay in one line each from 320 pixels on, also in browsers that draw the letters a little wider.
 - A select whose value is not among its options starts empty, with and without JavaScript.
 - The dialog starts on the button that cancels. Invitations are printed with their background colours.
 - `pnpm check:quick` reports colours outside of `src/lib/ui/tokens.css`, and the tests calculate the contrast of all colours.
@@ -56,3 +57,9 @@
 - Fields for date and time keep a date that is half corrected when the scripts of a page arrive late.
 - The app also ends in time after SIGTERM when the database does not answer any more.
 - When the server rejects a form, the first field that needs a correction has the focus, with and without JavaScript. The page starts where this field and its message are visible. Some browsers, such as Safari, may need a little scrolling for that, above all without JavaScript. Numbers that are not valid come back as they were entered.
+- The form under `/new` stores a draft and leads to a preview, where the host publishes or edits it. It also asks for an address, a description and the language of the invitation. The home page explains the app in one sentence and shows an example.
+- With JavaScript, the form shows a live preview, beside it on wide screens and in turns with it on phones. It sends nothing to the server.
+- Only the host can open a draft. Every change keeps it for another 14 days, and the preview names the day of its deletion. Going back from the preview leads to the same draft. This applies to the last five forms of a browser, older ones create a new draft.
+- Hosts edit a published event until it starts. A form that was opened for the draft no longer changes it then.
+- Invitations use the design of their template. They show the description as plain text and link an address to Google Maps and OpenStreetMap. Nothing connects to these services before a click.
+- Pages keep focus and position when somebody clicks beside a field before the scripts arrive, number fields keep their width, and the replies stay in one line with forced colours.

@@ -1,24 +1,31 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { rememberToken, renewAccess } from '#lib/server/access.ts';
+import { eventFacts } from '#lib/event-facts.ts';
+import { hostToken, rememberToken, renewAccess } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { findInvitation } from '#lib/server/db/events.ts';
+import { findHostedEvent } from '#lib/server/db/host-links.ts';
 import { createResponse } from '#lib/server/db/responses.ts';
-import { eventFacts } from '#lib/server/event-facts.ts';
 import { readResponse } from '#lib/server/response-form.ts';
 import { isToken, newToken } from '#lib/server/token.ts';
+import { themeOf } from '#lib/ui/themes.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Shows the view of the guests, also to the host. */
 export const load: PageServerLoad = async (event) => {
   const publicId = event.params.public_id;
   const found = await findInvitation(getDatabase(), publicId);
-  if (!found) error(404);
-  const { hostName, maxCompanions, open, full, deleteAfter } = found;
+  if (!found) {
+    const token = hostToken(event);
+    const hosted = token && (await findHostedEvent(getDatabase(), publicId, token));
+    if (hosted && hosted.status === 'draft') redirect(303, `/e/${publicId}/host/preview`);
+    error(404);
+  }
+  const { maxCompanions, open, full, deleteAfter } = found;
   await renewAccess(event, { publicId, deleteAfter });
   return {
     facts: eventFacts(found, event.locals.locale),
-    hostName,
+    theme: themeOf(found.theme),
     maxCompanions,
     open,
     full,

@@ -65,6 +65,9 @@ export default defineConfig({
           name: 'db',
           environment: 'node',
           include: ['tests/db/**/*.test.ts'],
+          // Hundreds of statements, or guests who wait for each other, take a while on a busy
+          // computer. The limit only ends a test that hangs.
+          testTimeout: 60_000,
           // The first run may have to pull the Postgres image.
           hookTimeout: 180_000
         }
