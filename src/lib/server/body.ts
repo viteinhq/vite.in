@@ -92,7 +92,8 @@ function hasTooManyFields(body: Uint8Array<ArrayBuffer>, contentType: string): b
 
 /**
  * Returns the same request with its body in memory. If the body is larger than the limit, or a form
- * with too many fields, reading it fails with status 413. So nothing ever processes such a body, whatever the route does.
+ * with too many fields, reading it fails with status 413. So nothing ever processes such a body,
+ * whatever the route does.
  */
 export async function limitBody(request: Request, limit: number): Promise<Request> {
   if (!request.body) return request;

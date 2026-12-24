@@ -123,6 +123,43 @@ test('a form has at most 100 fields, in both encodings', async () => {
   expect(await statusOf(limited, ((request: Request) => request.text()) as never)).toBe(413);
 });
 
+test('a form has at most 100 fields, also when its type names both encodings', async () => {
+  const [[, fields] = ['', '']] = forms(101);
+  const [, , [, parts] = ['', '']] = forms(101);
+  for (const [type, body] of [
+    ['application/x-www-form-urlencoded; also=multipart/form-data', fields],
+    ['multipart/form-data; boundary=x; also=x-www-form-urlencoded', parts]
+  ] as const) {
+    const limited = limitBody(post(body, { 'content-type': type }), 64 * 1024);
+    expect(await statusOf(limited), type).toBe(413);
+  }
+});
+
+test('the time to read a form grows no faster than its size', async () => {
+  // Of all accepted forms that were measured, one part with many headers takes the longest time.
+  const start = '--x\r\ncontent-disposition: form-data; name="a"\r\n';
+  const end = '\r\nv\r\n--x--\r\n';
+  const headers = { 'content-type': 'multipart/form-data; boundary=x' };
+  const timeFor = async (size: number) => {
+    const lines = 'a:\r\n'.repeat((size - start.length - end.length) / 4);
+    const request = post(start + lines + end, headers);
+    const begin = performance.now();
+    const form = await readForm(await limitBody(request, size));
+    const time = performance.now() - begin;
+    expect(form.get('a')).toBe('v');
+    return time;
+  };
+  // Other programs only ever make a run slower, so the fastest of many runs is the one to compare.
+  let small = Infinity;
+  let large = Infinity;
+  for (let run = 0; run < 25; run++) {
+    small = Math.min(small, await timeFor(16 * 1024));
+    large = Math.min(large, await timeFor(128 * 1024));
+  }
+  // Eight times the size. If the time grew with the square of the size, it would be 64 times.
+  expect(large / small).toBeLessThan(24);
+});
+
 test('a body that is no form may contain any text', async () => {
   const request = await limitBody(post('&'.repeat(500), { 'content-type': 'text/plain' }), 1_000);
   expect(await request.text()).toHaveLength(500);
