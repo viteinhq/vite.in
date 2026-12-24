@@ -10,6 +10,9 @@ import { listResponses, pauseResponses } from '#lib/server/db/host-links.ts';
 import { listQuestions } from '#lib/server/db/questions.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
+/** Nothing here needs scripts, and without them the page does not contain all responses twice. */
+export const csr = false;
+
 export const load: PageServerLoad = async (event) => {
   const publicId = event.params.public_id;
   const { token, hosted } = await requireHost(event, publicId);
