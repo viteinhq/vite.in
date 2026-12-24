@@ -64,5 +64,5 @@
 - Invitations use the design of their template. They show the description as plain text and link an address to Google Maps and OpenStreetMap. Nothing connects to these services before a click.
 - Pages keep focus and position when somebody clicks beside a field before the scripts arrive, number fields keep their width, and the replies stay in one line with forced colours.
 - Hosts choose one of three templates for an invitation, "Poster", "Paper garden" or "Letter card", each in three sets of colours. The choice stands at the top of the form, works without JavaScript and is possible until the event starts. It changes no other content. An unknown template in the database is shown as the first one.
-- An invitation can have a highlight of up to 6 characters, such as "40" or "YES!". Without one, the template shows the day, an illustration or the first letter of the host. A highlight is always shown whole, whatever characters it has, and invisible characters do not count.
+- An invitation can have a highlight of up to 6 characters, such as "40" or "YES!". Without one, the template shows the day, an illustration or the first letter of the host. A highlight is always shown whole and in its reading order, whatever characters it has, and invisible characters do not count.
 - On wide screens, the invitation and the form for the response stand beside each other.
