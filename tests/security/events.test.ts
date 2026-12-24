@@ -265,6 +265,9 @@ describe('the design', () => {
     const hidden = '\u200b'.repeat(5);
     const { address, cookie, ...stored } = await create({ highlight: `4${hidden}0\u2060` });
     expect(stored.highlight).toBe('40');
+    const many = `40${'\u200b'.repeat(250)}`;
+    expect((await edit(address, { highlight: many }, cookie)).status).toBe(303);
+    expect((await read(address)).highlight).toBe('40');
     // What an emoji consists of stays.
     expect((await edit(address, { highlight: `👨‍👩‍👧${hidden}4️⃣` }, cookie)).status).toBe(303);
     expect((await read(address)).highlight).toBe('👨‍👩‍👧4️⃣');
@@ -286,13 +289,14 @@ describe('the design', () => {
   });
 
   test('keeps a highlight as plain text on every page', async () => {
-    for (const highlight of ['<b>x', '"\'&<>', '<!--', '{x}']) {
+    for (const highlight of ['<b>x', '"\'&<>', '<!--', '{x}', '௵</te>']) {
       const { address, cookie, ...stored } = await create({ highlight });
       expect(stored.highlight).toBe(highlight);
       const escaped = highlight.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
       const invitation = (await get(address)).body;
       expect(invitation).toContain(escaped);
       if (highlight !== escaped) expect(invitation).not.toContain(`>${highlight}<`);
+      expect(invitation).not.toContain('௵<');
       const form = (await get(`${address}/host/edit`, cookie)).body;
       expect(form).toContain(`value="${escaped.replaceAll('"', '&quot;')}"`);
     }

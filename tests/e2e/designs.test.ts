@@ -204,7 +204,10 @@ test.describe('the highlight', () => {
       'm²',
       '¥99',
       '₺₹',
-      'عيد 40'
+      'عيد 40',
+      // Letters that only some fonts have, and characters with a variant.
+      'ḦḦḦḦḦḦ',
+      '葛\u{e0100}'.repeat(6)
     ]
   ];
   for (const theme of THEMES) {
@@ -260,8 +263,8 @@ test.describe('the highlight', () => {
           const { used, room, disc, size } = await text.evaluate((element) => {
             const range = document.createRange();
             range.selectNodeContents(element);
-            // Drawn letters have a length of their own, and the text is only for screen readers.
-            const drawn = element.querySelector('svg') ?? range;
+            // Drawn letters have a length of their own, with empty room at both ends of the picture.
+            const drawn = element.querySelector('svg text') ?? range;
             const stage = element.closest('.stage');
             if (!stage) throw new Error('The figure is missing');
             return {
@@ -405,7 +408,19 @@ test.describe('the highlight', () => {
     const empty = await context.newPage();
     const { invitation } = await createEvent({ ...FULL, theme: 'plakat', themeVariant: 1 });
     await page.setViewportSize({ width: 360, height: 800 });
-    for (const highlight of ['40', 'JA!', '14', 'Ü40', 'JA 40', '€50', 'm²', 'עיד 40', '½ 40']) {
+    for (const highlight of [
+      '40',
+      'JA!',
+      '14',
+      'Ü40',
+      'JA 40',
+      '€50',
+      'm²',
+      'עיד 40',
+      '½ 40',
+      '₺50',
+      'عيد 40'
+    ]) {
       await query('update event set highlight = $1 where public_id = $2', [
         ...[highlight, idOf(invitation)]
       ]);
@@ -437,9 +452,35 @@ test.describe('the highlight', () => {
     }
   });
 
-  test('keeps the shape of common symbols', async ({ page }) => {
+  test('keeps the shape of common symbols and words', async ({ page }) => {
+    const WORDS = [
+      'أهلا',
+      'سلام',
+      'حفلة',
+      'مبروك',
+      'नमः',
+      'पार्टी',
+      'นำ',
+      'สวัสดี',
+      'שָׁלוֹם',
+      'Tiệc',
+      '⁴⁰'
+    ];
     const { invitation } = await createEvent({ ...FULL, theme: 'plakat' });
-    for (const highlight of ['²', 'm²', '¥99', '€50', '£5', '₹', '₺', '½', '20 °', '±1', '™']) {
+    for (const highlight of [
+      '²',
+      'm²',
+      '¥99',
+      '€50',
+      '£5',
+      '₹',
+      '₺',
+      '½',
+      '20 °',
+      '±1',
+      '™',
+      ...WORDS
+    ]) {
       await query('update event set highlight = $1 where public_id = $2', [
         ...[highlight, idOf(invitation)]
       ]);
