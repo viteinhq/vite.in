@@ -14,8 +14,8 @@
 - Für genau vier Schriftpakete ist die Lizenz OFL-1.1 erlaubt: Archivo, Bricolage Grotesque, Bodoni Moda und Instrument Sans, alle von `@fontsource-variable`. Jede weitere Schrift braucht einen neuen Entscheid.
 - Die neuen Farbwerte der drei Vorlagen gelten: überfahrener Knopf (`--invite-action-hover`), Platzhalter (`--invite-field-muted`) und Fehler (`--invite-danger` mit `--invite-on-danger`).
 
-**Ergänzt am 24.12.2026, von Kim noch nicht freigegeben**
-- Jede Vorlage hat drei feste Farbvarianten. Die erste ist die bisherige. Die sechs neuen sind ein Vorschlag aus Paket 1.2, mit diesen Hauptfarben:
+**Ergänzt am 24.12.2026, am selben Tag von Kim auf einem echten Handy freigegeben**
+- Jede Vorlage hat drei feste Farbvarianten. Die erste ist die bisherige. Die sechs neuen stammen aus Paket 1.2, mit diesen Hauptfarben:
 
 | Variante | Fläche | Schrift | Formular | Akzent | Knopf | Szene |
 | --- | --- | --- | --- | --- | --- | --- |
