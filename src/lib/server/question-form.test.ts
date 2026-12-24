@@ -70,3 +70,16 @@ test('a question comes back to the form', () => {
   });
   expect(questionValues({ ...question, type: 'diet', options: null }).label).toBe('');
 });
+
+test('reads the checkbox as the page sends it', () => {
+  const required = (...sent: string[]) => {
+    const form = new FormData();
+    form.set('type', 'text');
+    form.set('label', 'How?');
+    for (const value of sent) form.append('required', value);
+    return readQuestion(form, 'de-CH').input?.required;
+  };
+  expect(required('no', 'yes')).toBe(true);
+  expect(required('no')).toBe(false);
+  expect(required()).toBe(false);
+});

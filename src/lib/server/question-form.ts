@@ -1,4 +1,12 @@
-import { characters, cut, isReadable, isVisible, readLine, readLines } from '#lib/form-text.ts';
+import {
+  characters,
+  cut,
+  isReadable,
+  isVisible,
+  readCheckbox,
+  readLine,
+  readLines
+} from '#lib/form-text.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
   isQuestionType,
@@ -37,7 +45,7 @@ export function readQuestion(form: FormData, locale: Locale): Result {
   const label = readLine(form, 'label');
   const lines = readLines(form, 'options');
   // A question about diets is never required, whatever the form says.
-  const required = type !== 'diet' && form.get('required') === 'yes';
+  const required = type !== 'diet' && readCheckbox(form, 'required') === true;
   const values: QuestionValues = {
     type: isQuestionType(type) ? type : '',
     label: cut(label, 2 * MAX_LABEL),

@@ -2,11 +2,11 @@
   import type { Snippet } from 'svelte';
   import { firstProblem, showProblem } from '#lib/first-problem.ts';
   import { m } from '#lib/paraglide/messages.js';
+  import { QUESTION_LABELS } from '#lib/question-text.ts';
   import {
     MAX_LABEL,
-    QUESTION_TYPES,
     type QuestionProblems,
-    type QuestionType,
+    QUESTION_TYPE,
     type QuestionValues
   } from '#lib/question.ts';
   import Button from '#lib/ui/Button.svelte';
@@ -35,9 +35,10 @@
     double: m.question_options_double
   };
   const types = $derived(
-    (Object.keys(QUESTION_TYPES) as QuestionType[])
-      .filter((type) => type !== 'diet' || !hasOtherDiet)
-      .map((type) => ({ value: type, label: QUESTION_TYPES[type]() }))
+    QUESTION_TYPE.filter((type) => type !== 'diet' || !hasOtherDiet).map((type) => ({
+      value: type,
+      label: QUESTION_LABELS[type]()
+    }))
   );
 </script>
 

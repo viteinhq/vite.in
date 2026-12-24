@@ -2,19 +2,14 @@
   import type { Snippet } from 'svelte';
   import { firstProblem, showProblem } from '#lib/first-problem.ts';
   import { m } from '#lib/paraglide/messages.js';
-  import {
-    answerField,
-    answerOptions,
-    MAX_ANSWER,
-    questionLabel,
-    type Question
-  } from '#lib/question.ts';
+  import { answerOptions, questionLabel } from '#lib/question-text.ts';
+  import { answerField, MAX_ANSWER, type Question } from '#lib/question.ts';
+  import { type ResponseStatus } from '#lib/response-rules.ts';
   import {
     MAX_NAME,
     MAX_NOTE,
     parseCount,
     type ResponseProblems,
-    type ResponseStatus,
     type ResponseValues
   } from '#lib/response.ts';
   import Button from '#lib/ui/Button.svelte';

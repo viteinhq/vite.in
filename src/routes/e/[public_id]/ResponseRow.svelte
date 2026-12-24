@@ -1,7 +1,9 @@
 <script lang="ts">
   import { m } from '#lib/paraglide/messages.js';
-  import { answerText, questionLabel, type Answers, type Question } from '#lib/question.ts';
-  import { peopleOf, peopleText, RESPONSE_LABELS, type ResponseStatus } from '#lib/response.ts';
+  import { answerText, questionLabel } from '#lib/question-text.ts';
+  import { type Answers, type Question } from '#lib/question.ts';
+  import { type ResponseStatus } from '#lib/response-rules.ts';
+  import { peopleOf, peopleText, RESPONSE_LABELS } from '#lib/response.ts';
   import ListRow from '#lib/ui/ListRow.svelte';
 
   /** One response in a list. */

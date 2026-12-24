@@ -1,9 +1,9 @@
+import { RESPONSE_STATUS } from '#lib/response-rules.ts';
 import {
   MAX_COMPANIONS,
   MAX_NAME,
   MAX_NOTE,
   parseCount,
-  RESPONSE_STATUS,
   type ResponseProblems,
   type ResponseValues
 } from '#lib/response.ts';

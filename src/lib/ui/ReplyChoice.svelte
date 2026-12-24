@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { RESPONSE_LABELS, RESPONSE_STATUS, type ResponseStatus } from '#lib/response.ts';
+  import { RESPONSE_STATUS, type ResponseStatus } from '#lib/response-rules.ts';
+  import { RESPONSE_LABELS } from '#lib/response.ts';
   import Choice from './Choice.svelte';
 
   /** Whether a guest comes. */

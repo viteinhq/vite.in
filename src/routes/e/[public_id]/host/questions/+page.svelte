@@ -2,7 +2,8 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { m } from '#lib/paraglide/messages.js';
-  import { QUESTION_TYPES, questionLabel, type Question } from '#lib/question.ts';
+  import { QUESTION_LABELS, questionLabel } from '#lib/question-text.ts';
+  import { type Question } from '#lib/question.ts';
   import ListRow from '#lib/ui/ListRow.svelte';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
@@ -32,7 +33,7 @@
   const describe = ({ type, options, required }: Question) =>
     [
       [
-        ...(type === 'diet' ? [] : [QUESTION_TYPES[type]()]),
+        ...(type === 'diet' ? [] : [QUESTION_LABELS[type]()]),
         required ? m.question_required_short() : m.question_optional_short()
       ].join(', '),
       ...(options ?? []).map((option) => `– ${option}`)

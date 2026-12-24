@@ -1,10 +1,9 @@
 import { expect, test } from 'vitest';
+import { answerText, questionLabel } from './question-text.ts';
 import {
   answerField,
-  answerText,
   checkAnswers,
   isQuestionType,
-  questionLabel,
   questionOfField,
   type Question
 } from './question.ts';
@@ -80,9 +79,9 @@ test('only four types exist', () => {
 });
 
 test('texts are in the language of the reader', () => {
-  expect(answerText({ type: 'yes_no', options: null }, 'yes')).toBe('Yes');
-  expect(answerText({ type: 'choice', options: ['yes'] }, 'yes')).toBe('yes');
-  expect(answerText({ type: 'text', options: null }, 'no')).toBe('no');
+  expect(answerText({ type: 'yes_no' }, 'yes')).toBe('Yes');
+  expect(answerText({ type: 'choice' }, 'yes')).toBe('yes');
+  expect(answerText({ type: 'text' }, 'no')).toBe('no');
   expect(questionLabel({ type: 'diet', label: 'Stored' })).toBe('Allergies and dietary wishes');
   expect(questionLabel({ type: 'text', label: 'Stored' })).toBe('Stored');
 });

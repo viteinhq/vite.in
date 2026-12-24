@@ -1,8 +1,8 @@
 import { characters, isVisible } from './form-text.ts';
-import { m } from './paraglide/messages.js';
 import { isUuid } from './uuid.ts';
 
-// What a host asks and what a guest answers. The database has the same limits.
+// What a host asks and what a guest answers. The database has the same limits. The texts for it are
+// in `question-text.ts`, because the code for the database works without a language.
 
 export const MAX_QUESTIONS = 5;
 export const MAX_LABEL = 200;
@@ -11,17 +11,12 @@ export const MAX_OPTIONS = 8;
 export const MAX_OPTION = 80;
 export const MAX_ANSWER = 500;
 
-/** The types in the order of the form, with their names for the host. */
-export const QUESTION_TYPES = {
-  text: m.question_type_text,
-  choice: m.question_type_choice,
-  yes_no: m.question_type_yes_no,
-  diet: m.question_type_diet
-};
-export type QuestionType = keyof typeof QUESTION_TYPES;
+/** In the order of the form. */
+export const QUESTION_TYPE = ['text', 'choice', 'yes_no', 'diet'] as const;
+export type QuestionType = (typeof QUESTION_TYPE)[number];
 
 export const isQuestionType = (value: unknown): value is QuestionType =>
-  typeof value === 'string' && Object.hasOwn(QUESTION_TYPES, value);
+  QUESTION_TYPE.some((type) => type === value);
 
 export interface QuestionInput {
   label: string;
@@ -34,10 +29,6 @@ export interface QuestionInput {
 export interface Question extends QuestionInput {
   id: string;
 }
-
-/** The prepared question has a fixed text, in the language of the reader. */
-export const questionLabel = ({ type, label }: Pick<Question, 'type' | 'label'>) =>
-  type === 'diet' ? m.question_diet() : label;
 
 /** What the form of a question contains, also when it cannot be accepted. */
 export interface QuestionValues {
@@ -66,20 +57,9 @@ export const questionOfField = (name: string) => {
 export type Answers = Record<string, string>;
 export type AnswerProblems = Record<string, 'missing' | 'long' | 'unknown'>;
 
-/** The possible answers, with the text for the reader. Undefined when a guest writes the answer. */
-export function answerOptions({ type, options }: Pick<Question, 'type' | 'options'>) {
-  if (type === 'yes_no') {
-    return [
-      { value: 'yes', label: m.response_yes() },
-      { value: 'no', label: m.response_no() }
-    ];
-  }
-  return type === 'choice' ? options?.map((value) => ({ value, label: value })) : undefined;
-}
-
-/** An answer as text for a reader. */
-export const answerText = (question: Pick<Question, 'type' | 'options'>, value: string) =>
-  answerOptions(question)?.find((option) => option.value === value)?.label ?? value;
+/** The values that a form can send. Undefined when a guest writes the answer. */
+export const answerValues = ({ type, options }: Pick<Question, 'type' | 'options'>) =>
+  type === 'yes_no' ? ['yes', 'no'] : (options ?? undefined);
 
 /**
  * Compares what a guest has sent with the questions that exist now. Leaves out what is empty, and
@@ -102,8 +82,8 @@ export function checkAnswers(
       continue;
     }
     answers[id] = value;
-    const options = answerOptions(question);
-    if (options && !options.some((option) => option.value === value)) problems[id] = 'unknown';
+    const possible = answerValues(question);
+    if (possible && !possible.includes(value)) problems[id] = 'unknown';
     else if (characters(value) > MAX_ANSWER) problems[id] = 'long';
   }
   return { answers, problems };

@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { checkAnswers, type Answers } from '#lib/question.ts';
-import { companionLimit, statusChoices, type ResponseRules } from '#lib/response.ts';
+import { companionLimit, statusChoices, type ResponseRules } from '#lib/response-rules.ts';
 import { hashToken } from '../token.ts';
 import {
   invitationFields,

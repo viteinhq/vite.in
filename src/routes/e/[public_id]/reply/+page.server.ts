@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eventFacts } from '#lib/event-facts.ts';
-import { companionLimit, statusChoices } from '#lib/response.ts';
+import { companionLimit, statusChoices } from '#lib/response-rules.ts';
 import { requireResponse } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
