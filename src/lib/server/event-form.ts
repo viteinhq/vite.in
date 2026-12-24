@@ -4,10 +4,11 @@ import {
   MAX_LOCATION,
   MAX_TITLE,
   readEventValues,
+  SILENCE_MEANS,
   type EventProblems,
   type EventValues
 } from '#lib/event.ts';
-import { isTimeZone, toInstant, toLocal } from '#lib/event-time.ts';
+import { isDate, isTimeZone, toInstant, toLocal } from '#lib/event-time.ts';
 import { characters, isReadable, isVisible } from '#lib/form-text.ts';
 import { highlightProblem } from '#lib/highlight.ts';
 import { matchLocale } from '#lib/locale.ts';
@@ -35,7 +36,9 @@ export type EventInput = Pick<
   | 'maxCompanions'
 > &
   /** Undefined when the form does not have the field. What is stored stays as it is then. */
-  Partial<Pick<Event, 'theme' | 'themeVariant' | 'highlight'>>;
+  Partial<
+    Pick<Event, 'theme' | 'themeVariant' | 'highlight' | 'rsvpDate' | 'silenceMeans' | 'allowMaybe'>
+  >;
 
 interface Result {
   /** Missing when there are problems. */
@@ -46,9 +49,10 @@ interface Result {
 
 /**
  * Reads the fields of a new or changed event. Never throws, whatever the form contains. `now`
- * comes from the clock of Postgres.
+ * comes from the clock of Postgres. `storedDate` is the deadline that the event already has. It may
+ * have passed, because the host can still change everything else.
  */
-export function readEvent(form: FormData, now: Date): Result {
+export function readEvent(form: FormData, now: Date, storedDate?: string | null): Result {
   const values = readEventValues(form);
   const { title, hostName, startDate, startTime, endDate, endTime } = values;
   const { timeZone, location, address, description, locale } = values;
@@ -89,6 +93,20 @@ export function readEvent(form: FormData, now: Date): Result {
     else if (end.getTime() - start.getTime() > MAX_DURATION) problems.end = 'late';
   }
 
+  // Both stay as they are when the form does not have them.
+  const { rsvpDate } = values;
+  if (rsvpDate) {
+    if (!isDate(rsvpDate)) problems.rsvpDate = 'invalid';
+    else if (knowsZone && rsvpDate !== storedDate && rsvpDate < toLocal(now, zone).date) {
+      problems.rsvpDate = 'past';
+    } else if (knowsZone && start instanceof Date && rsvpDate > toLocal(start, zone).date) {
+      problems.rsvpDate = 'late';
+    }
+  }
+  const silenceMeans = SILENCE_MEANS.find((meaning) => meaning === values.silenceMeans);
+  if (values.silenceMeans !== undefined && !silenceMeans) problems.silenceMeans = 'unknown';
+  else if (silenceMeans === 'no' && rsvpDate === '') problems.silenceMeans = 'alone';
+
   if (
     maxCompanions === null ||
     !(start instanceof Date) ||
@@ -110,7 +128,10 @@ export function readEvent(form: FormData, now: Date): Result {
     maxCompanions,
     theme,
     themeVariant,
-    highlight: values.highlight === undefined ? undefined : isVisible(highlight) ? highlight : null
+    highlight: values.highlight === undefined ? undefined : isVisible(highlight) ? highlight : null,
+    rsvpDate: rsvpDate === '' ? null : rsvpDate,
+    silenceMeans,
+    allowMaybe: values.allowMaybe
   };
   return { input, values, problems };
 }
@@ -137,7 +158,10 @@ export function eventValues(event: EventInput): EventValues {
     maxCompanions: String(maxCompanions),
     theme: design.theme,
     themeVariant: String(design.variant),
-    highlight: event.highlight ?? ''
+    highlight: event.highlight ?? '',
+    rsvpDate: event.rsvpDate ?? '',
+    silenceMeans: event.silenceMeans ?? 'open',
+    allowMaybe: event.allowMaybe ?? true
   };
 }
 

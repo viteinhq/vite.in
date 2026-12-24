@@ -1,17 +1,21 @@
+import { formatDay } from './deadline.ts';
 import { DEFAULT_TIME_ZONE, publicUntil, type EventValues } from './event.ts';
 import {
   eventDateParts,
   formatEventDate,
   formatEventDay,
   formatEventTime,
+  isDate,
   isTimeZone,
   toInstant,
+  toLocal,
   type DatePart
 } from './event-time.ts';
 import { initialOf, shownHighlight } from './highlight.ts';
 import { matchLocale } from './locale.ts';
 import { m } from './paraglide/messages.js';
 import type { Locale } from './paraglide/runtime.js';
+import { parseCount } from './response.ts';
 
 /** What a page about an event tells its readers, as finished text. */
 export interface EventFacts {
@@ -31,6 +35,8 @@ export interface EventFacts {
   day?: string;
   /** The first letter of the host, which can stand out instead. */
   initial: string;
+  /** What a guest has to know before responding, one sentence each. */
+  reply: string[];
   /** The day until which the data is kept. Missing while the date of the event is not known. */
   keptUntil?: string;
 }
@@ -45,7 +51,34 @@ interface Details {
   address: string | null;
   description: string | null;
   highlight: string | null;
+  rsvpDate: string | null;
+  silenceMeans: string;
+  /** The deadline has passed. */
+  late: boolean;
+  maxCompanions: number;
   deleteAfter: Date;
+}
+
+/** Such as `Bitte antworte bis 5. Juni.` and `Ohne Antwort rechnen wir nicht mit dir.` */
+function replyNotes(
+  {
+    rsvpDate,
+    silenceMeans,
+    late,
+    maxCompanions
+  }: Pick<Details, 'rsvpDate' | 'silenceMeans' | 'late' | 'maxCompanions'>,
+  yearOfEvent: string | undefined,
+  locale: Locale
+): string[] {
+  const date = rsvpDate && formatDay(rsvpDate, locale, yearOfEvent);
+  const notes: string[] = [];
+  if (date && late) notes.push(m.invitation_deadline_passed({ date }, { locale }));
+  else if (date) {
+    notes.push(m.invitation_deadline({ date }, { locale }));
+    if (silenceMeans === 'no') notes.push(m.invitation_silence({}, { locale }));
+  }
+  if (maxCompanions === 0) notes.push(m.invitation_alone({}, { locale }));
+  return notes;
 }
 
 /** Such as `Samstag, 12. Juni 2027` and `18:00 bis 23:00 Uhr`. */
@@ -87,6 +120,7 @@ export function eventFacts(event: Details, locale: Locale): EventFacts {
     description,
     highlight: shownHighlight(event.highlight),
     initial: initialOf(hostName, locale),
+    reply: replyNotes(event, toLocal(startsAt, timezone).date.slice(0, 4), locale),
     keptUntil: formatEventDate(event.deleteAfter, timezone, locale)
   };
 }
@@ -110,6 +144,16 @@ export function liveFacts(
   const end = at(values.endDate, values.endTime);
   const endsAt = startsAt && end && end >= startsAt ? end : null;
   const hostName = values.hostName || m.live_host({}, { locale });
+  // What the server will not accept is not part of the invitation either.
+  const { rsvpDate = '', silenceMeans = 'open' } = values;
+  const start = startsAt && toLocal(startsAt, timeZone).date;
+  const isValid = isDate(rsvpDate) && (start === null || rsvpDate <= start);
+  const deadline = {
+    rsvpDate: isValid ? rsvpDate : null,
+    silenceMeans,
+    late: false,
+    maxCompanions: parseCount(values.maxCompanions) ?? 1
+  };
   const facts: EventFacts = {
     title: values.title || m.live_title({}, { locale }),
     hostName,
@@ -122,6 +166,7 @@ export function liveFacts(
     description: values.description || null,
     highlight: shownHighlight(values.highlight),
     initial: initialOf(hostName, locale),
+    reply: replyNotes(deadline, start?.slice(0, 4), locale),
     keptUntil:
       startsAt === null
         ? undefined

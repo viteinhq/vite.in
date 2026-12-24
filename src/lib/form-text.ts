@@ -30,6 +30,13 @@ export function readLine(form: FormData, name: string): string {
   return typeof value === 'string' ? value.replace(/\p{Cc}/gu, '').trim() : '';
 }
 
+/**
+ * Reads what `Checkbox.svelte` sends: always `no`, and `yes` as well when it is checked. Undefined
+ * when the form does not have the field.
+ */
+export const readCheckbox = (form: FormData, name: string): boolean | undefined =>
+  form.has(name) ? form.getAll(name).includes('yes') : undefined;
+
 /** The longest text that a number field gives back. */
 const MAX_NUMBER = 20;
 

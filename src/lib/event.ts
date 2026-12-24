@@ -1,4 +1,4 @@
-import { cut, readLine, readLines, readNumberText } from './form-text.ts';
+import { cut, readCheckbox, readLine, readLines, readNumberText } from './form-text.ts';
 import { cleanHighlight, MAX_HIGHLIGHT_LENGTH } from './highlight.ts';
 import { MAX_NAME } from './response.ts';
 
@@ -34,7 +34,15 @@ export interface EventValues {
   theme?: string;
   themeVariant?: string;
   highlight?: string;
+  /** Such as `2027-06-05`. Empty without a deadline, missing as above. */
+  rsvpDate?: string;
+  /** What no response means after the deadline. */
+  silenceMeans?: string;
+  allowMaybe?: boolean;
 }
+
+/** The meanings of silence. The database knows the same. */
+export const SILENCE_MEANS = ['open', 'no'] as const;
 
 /** The fields that need a correction, for dates with the reason. */
 export interface EventProblems {
@@ -51,6 +59,9 @@ export interface EventProblems {
   theme?: true;
   themeVariant?: true;
   highlight?: 'long' | 'complex';
+  rsvpDate?: 'invalid' | 'past' | 'late';
+  /** `alone` without a deadline, which gives it its meaning. */
+  silenceMeans?: 'unknown' | 'alone';
 }
 
 /**
@@ -80,7 +91,10 @@ export function readEventValues(form: FormData): EventValues {
     // Also turns the rare characters for a new line into a space.
     highlight: form.has('highlight')
       ? cut(cleanHighlight(readLine(form, 'highlight')), 2 * MAX_HIGHLIGHT_LENGTH)
-      : undefined
+      : undefined,
+    rsvpDate: given('rsvp_date'),
+    silenceMeans: given('silence_means'),
+    allowMaybe: readCheckbox(form, 'allow_maybe')
   };
 }
 

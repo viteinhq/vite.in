@@ -17,7 +17,10 @@ const VALID = {
   max_companions: '3',
   theme: 'papiergarten',
   theme_variant: '2',
-  highlight: ' JA! '
+  highlight: ' JA! ',
+  rsvp_date: '2027-06-05',
+  silence_means: 'no',
+  allow_maybe: 'no'
 };
 const read = (fields: Record<string, string | Blob> = {}, now = NOW) => {
   const form = new FormData();
@@ -40,7 +43,10 @@ test('reads an event', () => {
       maxCompanions: 3,
       theme: 'papiergarten',
       themeVariant: 2,
-      highlight: 'JA!'
+      highlight: 'JA!',
+      rsvpDate: '2027-06-05',
+      silenceMeans: 'no',
+      allowMaybe: false
     },
     problems: {}
   });
@@ -49,11 +55,11 @@ test('reads an event', () => {
 test('everything that is optional may be left out', () => {
   const nothing = {
     ...{ end_date: '', end_time: '', location: ' ', address: '\n', description: ' ' },
-    highlight: ' '
+    ...{ highlight: ' ', rsvp_date: ' ', silence_means: 'open' }
   };
   expect(read({ ...nothing, max_companions: '' }).input).toMatchObject({
     ...{ endsAt: null, locationName: null, address: null, description: null, maxCompanions: 0 },
-    highlight: null
+    ...{ highlight: null, rsvpDate: null, silenceMeans: 'open' }
   });
 });
 
@@ -80,16 +86,23 @@ test('an event that is read from the form comes back to it with the same values'
   }
 });
 
-test('a form without the fields for the design says nothing about it', () => {
+test('a form from before an update says nothing about the fields that are new', () => {
   const form = new FormData();
-  const design = ['theme', 'theme_variant', 'highlight'];
+  const added = [
+    ...['theme', 'theme_variant', 'highlight'],
+    ...['rsvp_date', 'silence_means', 'allow_maybe']
+  ];
   for (const [name, value] of Object.entries(VALID)) {
-    if (!design.includes(name)) form.set(name, value);
+    if (!added.includes(name)) form.set(name, value);
   }
   const { input, values, problems } = readEvent(form, NOW);
   expect(problems).toEqual({});
-  // Undefined leaves a stored event as it is, and gives a new one the first design.
-  for (const name of ['theme', 'themeVariant', 'highlight'] as const) {
+  // Undefined leaves a stored event as it is, and gives a new one the defaults.
+  const names = [
+    ...(['theme', 'themeVariant', 'highlight'] as const),
+    ...(['rsvpDate', 'silenceMeans', 'allowMaybe'] as const)
+  ];
+  for (const name of names) {
     expect(input).toHaveProperty(name, undefined);
     expect(values).toHaveProperty(name, undefined);
   }
@@ -159,7 +172,9 @@ test.each<[string, Record<string, string>, object]>([
 });
 
 test('the start is in the future, two years ahead at most', () => {
-  const at = (now: string) => read({ end_date: '', end_time: '' }, new Date(now)).problems;
+  const at = (now: string) =>
+    read({ end_date: '', end_time: '', rsvp_date: '', silence_means: 'open' }, new Date(now))
+      .problems;
   expect(at('2027-06-12T15:59:59Z')).toEqual({});
   expect(at('2027-06-12T16:00:00Z')).toEqual({ start: 'past' });
   expect(at('2025-06-12T16:00:00Z')).toEqual({});
@@ -204,4 +219,67 @@ test('the list of time zones contains every name that was chosen', () => {
   expect(timeZones('Europe/Kyiv')).toContain('Europe/Kyiv');
   expect(timeZones('Mars/Phobos')).toEqual(timeZones());
   for (const zone of timeZones()) expect(read({ time_zone: zone }).problems).toEqual({});
+});
+
+test('a checkbox that is off differs from one that is missing', () => {
+  const allowMaybe = (...sent: string[]) => {
+    const form = new FormData();
+    for (const value of sent) form.append('allow_maybe', value);
+    return readEvent(form, NOW).values.allowMaybe;
+  };
+  expect(allowMaybe('no', 'yes')).toBe(true);
+  expect(allowMaybe('no')).toBe(false);
+  expect(allowMaybe('')).toBe(false);
+  expect(allowMaybe()).toBeUndefined();
+});
+
+test.each([
+  // The start is on 12 June in Zurich, and today is 10 January.
+  ['2027-06-12', undefined],
+  ['2027-06-13', 'late'],
+  ['2027-01-10', undefined],
+  ['2027-01-09', 'past'],
+  ['2027-02-30', 'invalid'],
+  ['05.06.2027', 'invalid'],
+  ['2027-06-05T10:00', 'invalid']
+])('the deadline %s has the problem %s', (rsvp_date, problem) => {
+  expect(read({ rsvp_date }).problems.rsvpDate).toBe(problem);
+});
+
+test('today and the day of the start are those at the place of the event', () => {
+  const problem = (rsvp_date: string, time_zone: string, start_time = '18:00') =>
+    read({ rsvp_date, time_zone, start_time }, new Date('2027-01-10T10:30:00Z')).problems.rsvpDate;
+  // Already 11 January there, or still 9 January.
+  expect(problem('2027-01-10', 'Pacific/Kiritimati')).toBe('past');
+  expect(problem('2027-01-11', 'Pacific/Kiritimati')).toBeUndefined();
+  expect(problem('2027-01-09', 'Pacific/Pago_Pago')).toBeUndefined();
+  for (const zone of ['Pacific/Kiritimati', 'America/St_Johns', 'Pacific/Pago_Pago']) {
+    for (const time of ['00:00', '23:59']) {
+      expect(problem('2027-06-12', zone, time)).toBeUndefined();
+      expect(problem('2027-06-13', zone, time)).toBe('late');
+    }
+  }
+});
+
+test('a deadline that has passed may stay, but not become another one that has', () => {
+  const problem = (rsvp_date: string) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ ...VALID, rsvp_date })) form.set(name, value);
+    return readEvent(form, NOW, '2027-01-05').problems.rsvpDate;
+  };
+  expect(problem('2027-01-05')).toBeUndefined();
+  expect(problem('2027-01-06')).toBe('past');
+});
+
+test('silence means something only together with a deadline', () => {
+  const problem = (silence_means: string, rsvp_date: string) =>
+    read({ silence_means, rsvp_date }).problems.silenceMeans;
+  expect(problem('no', '')).toBe('alone');
+  expect(problem('no', '2027-06-05')).toBeUndefined();
+  expect(problem('open', '')).toBeUndefined();
+  // One message is enough.
+  expect(problem('no', '2027-07-05')).toBeUndefined();
+  for (const unknown of ['', 'yes', 'No', 'constructor']) {
+    expect(problem(unknown, '2027-06-05')).toBe('unknown');
+  }
 });
