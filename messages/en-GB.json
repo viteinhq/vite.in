@@ -177,6 +177,8 @@
   "response_companion_adults": "Adults",
   "response_companion_children": "Children",
   "response_companions_problem": "Enter whole numbers, {max} in total at most.",
+  "response_companions_none": "You can no longer bring anybody. Your companions are not stored. Send your response again if you come alone. Otherwise choose “No” or ask the host.",
+  "response_not_stored": "Your response is not stored yet. Send it again.",
   "response_full": "This event takes no more responses, because it has reached the maximum. If you have already responded, you can change your response with your response link.",
   "response_link": "Your response link",
   "response_link_text": "Use this link to change your response, also on another device. Keep it and do not share it: whoever has it can see, change and delete your response.",

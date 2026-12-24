@@ -35,6 +35,7 @@
     <ResponseForm
       values={form?.values ?? data.values}
       problems={form?.problems}
+      rejected={form !== null}
       choices={data.choices}
       maxCompanions={data.maxCompanions}
       questions={data.questions}

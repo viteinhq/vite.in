@@ -15,6 +15,7 @@
   import Button from '#lib/ui/Button.svelte';
   import Choice from '#lib/ui/Choice.svelte';
   import More from '#lib/ui/More.svelte';
+  import Notice from '#lib/ui/Notice.svelte';
   import ReplyChoice from '#lib/ui/ReplyChoice.svelte';
   import Select from '#lib/ui/Select.svelte';
   import Stepper from '#lib/ui/Stepper.svelte';
@@ -24,6 +25,8 @@
   interface Props {
     values?: ResponseValues;
     problems?: ResponseProblems;
+    /** The page is here because the form was not accepted. The form always says why. */
+    rejected?: boolean;
     /** What the guest can answer. */
     choices: ResponseStatus[];
     /** How many people the guest may bring. */
@@ -42,6 +45,7 @@
   let {
     values,
     problems,
+    rejected = false,
     choices,
     maxCompanions,
     questions,
@@ -66,16 +70,38 @@
   const companionsProblem = $derived(
     problems?.companions && m.response_companions_problem({ max: maxCompanions })
   );
+  /**
+   * The guest has entered companions, and the form no longer has fields for them. So it says that
+   * they are left out, whatever else needs a correction.
+   */
+  const leftOut = $derived(
+    maxCompanions === 0 &&
+      values !== undefined &&
+      values.status !== 'no' &&
+      (parseCount(values.companionAdults) !== 0 ||
+        parseCount(values.companionChildren) !== 0 ||
+        Boolean(values.adultNames.trim() || values.childNames.trim()))
+  );
+  const firstQuestion = $derived(questions.find((question) => problems?.answers?.[question.id]));
+  /** Only what the page can show now. The host may have changed the event since the form was opened. */
+  const shown = $derived({
+    ...problems,
+    leftOut,
+    ...(maxCompanions === 0 && {
+      ...{ companions: undefined, adultNames: undefined, childNames: undefined }
+    }),
+    answers: firstQuestion && problems?.answers
+  });
+  const isUnexplained = $derived(rejected && !Object.values(shown).some(Boolean));
   const isFirst = $derived(
     firstProblem(
       [
-        ...(['status', 'name', 'age', 'companions', 'adultNames', 'childNames'] as const),
-        ...(['answers', 'note'] as const)
+        ...(['status', 'name', 'leftOut', 'age', 'companions', 'adultNames'] as const),
+        ...(['childNames', 'answers', 'note'] as const)
       ],
-      problems
+      shown
     )
   );
-  const firstQuestion = $derived(questions.find((question) => problems?.answers?.[question.id]));
   // The guest counts as an adult unless they say otherwise.
   const age = $derived(values ? (values.age ?? '') : 'adult');
   // The message stands at the field that needs the correction. If only the sum is too large, that
@@ -116,6 +142,9 @@
   {@attach showProblem}
 >
   {@render children()}
+  {#if isUnexplained}
+    <div data-field><Notice variant="error" focused>{m.response_not_stored()}</Notice></div>
+  {/if}
   <div class="status">
     <ReplyChoice
       legend={m.response_status()}
@@ -140,6 +169,13 @@
     maxlength={MAX_NAME}
     autocomplete={changes ? 'off' : 'name'}
   />
+  {#if leftOut}
+    <div data-field>
+      <Notice variant="error" focused={rejected && !shown.status && !shown.name}>
+        {m.response_companions_none()}
+      </Notice>
+    </div>
+  {/if}
   <div class="coming">
     <Select
       label={m.response_age()}

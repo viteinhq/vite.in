@@ -177,6 +177,8 @@
   "response_companion_adults": "Erwachsene",
   "response_companion_children": "Kinder",
   "response_companions_problem": "Gib ganze Zahlen an, zusammen höchstens {max}.",
+  "response_companions_none": "Du kannst niemanden mehr mitbringen. Deine Begleitung ist nicht gespeichert. Sende deine Antwort nochmals, wenn du allein kommst. Sonst wähle «Nein» oder frag den Gastgeber.",
+  "response_not_stored": "Deine Antwort ist noch nicht gespeichert. Sende sie nochmals.",
   "response_full": "Dieses Event nimmt keine weiteren Antworten an, die Höchstzahl ist erreicht. Wer schon geantwortet hat, kann die eigene Antwort mit dem Antwortlink ändern.",
   "response_link": "Dein Antwortlink",
   "response_link_text": "Mit diesem Link änderst du deine Antwort, auch auf einem anderen Gerät. Bewahre ihn auf und teile ihn nicht: Wer ihn hat, kann deine Antwort sehen, ändern und löschen.",
