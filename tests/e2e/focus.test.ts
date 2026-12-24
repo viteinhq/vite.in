@@ -325,15 +325,21 @@ test.describe('in a browser that does not know where a page starts', () => {
           scripts.release();
         }
       };
-      const wheel = async (page: Page, distance: number, isThere: (y: number) => boolean) => {
+      /** The browser may have scrolled for the focus already, so the way counts from there. */
+      const wheel = async (
+        page: Page,
+        distance: number,
+        isThere: (y: number, start: number) => boolean
+      ) => {
+        const start = (await state(page)).position;
         await page.mouse.move(180, 300);
         await page.mouse.wheel(0, distance);
-        await expect.poll(async () => isThere((await state(page)).position)).toBe(true);
+        await expect.poll(async () => isThere((await state(page)).position, start)).toBe(true);
       };
 
       test('a page that was scrolled beyond the field stays there', async ({ page }) => {
         const { focus } = await staysAfter(page, first, fieldsOfFirst, () =>
-          wheel(page, 450, (y) => y >= 450)
+          wheel(page, 450, (y, start) => y >= start + 450)
         );
         expect(focus).toBe(first);
         // The field is above the window.
@@ -341,7 +347,9 @@ test.describe('in a browser that does not know where a page starts', () => {
       });
 
       test('a page that was scrolled a little stays there', async ({ page }) => {
-        await staysAfter(page, first, fieldsOfFirst, () => wheel(page, 300, (y) => y >= 300));
+        await staysAfter(page, first, fieldsOfFirst, () =>
+          wheel(page, 300, (y, start) => y >= start + 300)
+        );
       });
 
       test('a page that was scrolled back to the top stays there', async ({ page }) => {
@@ -371,7 +379,7 @@ test.describe('in a browser that does not know where a page starts', () => {
 
       test('a page whose empty place was clicked stays there', async ({ page }) => {
         const before = await staysAfter(page, first, fieldsOfFirst, async () => {
-          await wheel(page, 450, (y) => y >= 450);
+          await wheel(page, 450, (y, start) => y >= start + 450);
           // A click beside everything takes the focus from the field.
           await page.mouse.click(2, 300);
           await expect(page.locator('*:focus')).toHaveCount(0);

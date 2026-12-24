@@ -208,6 +208,109 @@ describe('creating an event', () => {
   });
 });
 
+describe('the design', () => {
+  const designOf = ({ theme, themeVariant, highlight }: typeof event.$inferSelect) => ({
+    ...{ theme, themeVariant, highlight }
+  });
+  const read = async (address: string) => {
+    const [found] = await db
+      .select()
+      .from(event)
+      .where(eq(event.publicId, address.slice('/e/'.length)));
+    if (!found) throw new Error('The event is missing');
+    return found;
+  };
+  const edit = (address: string, values: Record<string, string>, cookie: string) =>
+    post(`${address}/host/edit`, { ...fields(), of: 'published', ...values }, cookie);
+
+  const WRONG: Record<string, string>[] = [
+    ...[
+      '',
+      'plain',
+      'Plakat',
+      'pla kat',
+      'constructor',
+      '__proto__',
+      '"><script>',
+      'x'.repeat(5000)
+    ].map((theme) => ({ theme })),
+    ...['', '0', '4', '-1', '1.0', '01', '1e0', '1 2', 'NaN', '9'.repeat(5000)].map((variant) => ({
+      theme_variant: variant
+    })),
+    ...['1234567', 'x'.repeat(5000), `A${'\u0301'.repeat(100)}`, '👩🏽‍🎤'.repeat(6).repeat(3)].map(
+      (highlight) => ({ highlight })
+    )
+  ];
+
+  test('only takes known templates and colours, and a short highlight', async () => {
+    const before = (await events()).length;
+    const published = await create({ theme: 'briefkarte', theme_variant: '2', highlight: '40' });
+    expect(designOf(published)).toEqual({ theme: 'briefkarte', themeVariant: 2, highlight: '40' });
+    const stored = await read(published.address);
+    for (const [index, values] of WRONG.entries()) {
+      const name = `${index}: ${Object.keys(values).join()}`;
+      const created = await post('/new', fields(values));
+      expect({ name, status: created.status }).toEqual({ name, status: 400 });
+      expect(created.body.includes('"><script>')).toBe(false);
+      // Whatever was sent, the page shows a design that exists.
+      expect(created.body).toContain('aria-invalid="true"');
+      const edited = await edit(published.address, values, published.cookie);
+      expect({ name, status: edited.status }).toEqual({ name, status: 400 });
+    }
+    expect((await events()).length).toBe(before + 1);
+    expect(await read(published.address)).toEqual(stored);
+  });
+
+  test('keeps a highlight as plain text on every page', async () => {
+    for (const highlight of ['<b>x', '"\'&<>', '<!--', '{x}']) {
+      const { address, cookie, ...stored } = await create({ highlight });
+      expect(stored.highlight).toBe(highlight);
+      const escaped = highlight.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+      const invitation = (await get(address)).body;
+      expect(invitation).toContain(escaped);
+      if (highlight !== escaped) expect(invitation).not.toContain(`>${highlight}<`);
+      const form = (await get(`${address}/host/edit`, cookie)).body;
+      expect(form).toContain(`value="${escaped.replaceAll('"', '&quot;')}"`);
+    }
+  });
+
+  test('is optional: a new event gets the first one, an existing event keeps its own', async () => {
+    expect(designOf(await create())).toEqual({
+      ...{ theme: 'plakat', themeVariant: 1, highlight: null }
+    });
+    const chosen = { theme: 'papiergarten', theme_variant: '3', highlight: 'JA!' };
+    const { address, cookie } = await create(chosen);
+    expect((await edit(address, { title: 'Other' }, cookie)).status).toBe(303);
+    const kept = await read(address);
+    expect(kept.title).toBe('Other');
+    expect(designOf(kept)).toEqual({ theme: 'papiergarten', themeVariant: 3, highlight: 'JA!' });
+    // An empty field removes the highlight, unlike one that is missing.
+    expect((await edit(address, { highlight: '  ' }, cookie)).status).toBe(303);
+    expect((await read(address)).highlight).toBeNull();
+  });
+
+  test('is only changed by the host of this event', async () => {
+    const own = await create({ theme: 'briefkarte', theme_variant: '2', highlight: '40' });
+    const other = await create();
+    const before = await read(own.address);
+    const values = { theme: 'papiergarten', theme_variant: '3', highlight: 'X' };
+    const foreign = [
+      ...['', other.cookie, (await respond(own.address)).cookie],
+      other.cookie.replace('host_token', 'guest_token')
+    ];
+    for (const [index, cookie] of foreign.entries()) {
+      const answer = await edit(own.address, values, cookie);
+      expect({ index, status: answer.status }).toEqual({ index, status: 404 });
+    }
+    const elsewhere = await post(
+      ...([`${own.address}/host/edit`, { ...fields(values), of: 'published' }] as const),
+      ...([own.cookie, 'https://other.example'] as const)
+    );
+    expect(elsewhere.status).toBe(403);
+    expect(await read(own.address)).toEqual(before);
+  });
+});
+
 describe('who comes', () => {
   test('is checked on the server, for new and changed responses', async () => {
     const { id, address } = await create({ max_companions: '2' });

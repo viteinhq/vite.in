@@ -461,9 +461,11 @@ test.describe('the live preview', () => {
     await fill(page, { ...EVENT, address: '', description: '' });
     const title = page.locator('[name=title]');
     const heading = live(page).getByRole('heading', { name: EVENT.title });
+    // Filling in the form has scrolled to its end. The preview is higher than this window.
+    await page.evaluate(() => scrollTo(0, 0));
     await expect(heading).toBeInViewport({ ratio: 1 });
     await page.mouse.move(300, 300);
-    await page.mouse.wheel(0, 300);
+    await page.mouse.wheel(0, 650);
     await expect(title).not.toBeInViewport();
     await expect(heading).toBeInViewport({ ratio: 1 });
     await expect.poll(async () => (await live(page).boundingBox())?.y).toBe(0);

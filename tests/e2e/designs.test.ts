@@ -1,0 +1,493 @@
+import { expect, test, type Page } from '@playwright/test';
+import { Pool } from 'pg';
+import { MAX_HIGHLIGHT } from '../../src/lib/highlight.ts';
+import { THEMES, VARIANTS, type Theme } from '../../src/lib/ui/themes.ts';
+import { createEvent, databaseUrl } from './event.ts';
+import { findOverflow } from './overflow.ts';
+
+const DAY = 24 * 60 * 60 * 1000;
+const DESIGNS = THEMES.flatMap((theme) =>
+  VARIANTS.map((themeVariant) => ({ theme, themeVariant }))
+);
+const LONG_WORD = 'Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichen';
+const FULL = {
+  title: 'Lena wird 40',
+  locationName: 'Gemeinschaftsgarten am Fluss',
+  address: 'Musterweg 1\n8000 Zürich',
+  description: 'Es gibt Kuchen.\n\nBring eine Jacke mit.',
+  endsAt: new Date(Date.now() + 7 * DAY + 60 * 60 * 1000)
+};
+
+const query = async (text: string, values: unknown[]) => {
+  const pool = new Pool({ connectionString: databaseUrl() });
+  try {
+    return (await pool.query<Record<string, unknown>>(text, values)).rows;
+  } finally {
+    await pool.end();
+  }
+};
+const idOf = (address: string) => /\/e\/([^/]+)/.exec(address)?.[1] ?? '';
+const read = async (address: string) => {
+  const [row] = await query('select * from event where public_id = $1', [idOf(address)]);
+  if (!row) throw new Error('The event is missing');
+  return row;
+};
+const hasScripts = () => test.info().project.use.javaScriptEnabled !== false;
+const settle = async (page: Page) => {
+  if (hasScripts()) await expect(page.locator('#svelte-announcer')).toHaveCount(1);
+};
+const show = async (page: Page, address: string) => {
+  await page.goto(address);
+  await settle(page);
+  await page.evaluate(() => document.fonts.ready);
+};
+const article = (page: Page) => page.locator('article');
+const expectDesign = async (page: Page, theme: string, variant: number) => {
+  await expect(article(page)).toHaveAttribute('data-theme', theme);
+  await expect(article(page)).toHaveAttribute('data-variant', String(variant));
+};
+
+test.describe('difficult contents', () => {
+  test.use({ locale: 'de-CH', viewport: { width: 360, height: 800 }, reducedMotion: 'reduce' });
+
+  const CONTENTS = {
+    'a title with 1 character': { title: 'X' },
+    'a title with 40 characters': { title: 'Sommerfest im Garten mit Musik und Feuer' },
+    'a title with 120 characters': { title: `${LONG_WORD} und `.repeat(2).slice(0, 120) },
+    'a title of one very long word': { title: LONG_WORD },
+    'a title of wide letters': { title: 'WWWWWWWW WWWWWWWWWWWWWWWW' },
+    'neither place nor end': { locationName: null, address: null, endsAt: null },
+    'an end on another day': { endsAt: new Date(Date.now() + 10 * DAY) },
+    'emojis everywhere': {
+      title: '🎉🎂 Lena wird 40 🥳',
+      hostName: '👩🏽‍🎤 Lena',
+      locationName: '🌳 Garten',
+      description: '🎶🔥🍰'.repeat(60)
+    },
+    '4000 characters of description': {
+      description: `${LONG_WORD} und Kuchen. `.repeat(60).slice(0, 4000)
+    },
+    'a long name of the host': { hostName: `${LONG_WORD}${LONG_WORD}`.slice(0, 80) }
+  };
+  for (const theme of THEMES) {
+    for (const [what, values] of Object.entries(CONTENTS)) {
+      test(`${theme} has room for ${what}`, async ({ page }) => {
+        const { invitation } = await createEvent({ ...FULL, locale: 'de-CH', theme, ...values });
+        await show(page, invitation);
+        for (const width of [320, 360]) {
+          await page.setViewportSize({ width, height: 800 });
+          expect(await findOverflow(page), `${width} pixels`).toEqual([]);
+        }
+        // The whole text is there, and nothing stands on something else.
+        const title = 'title' in values ? values.title : FULL.title;
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+        const boxes = await article(page)
+          .locator('.title, .stage, .facts, .host, .description, .form')
+          .evaluateAll((parts) =>
+            parts.map((part) => {
+              const { top, bottom } = part.getBoundingClientRect();
+              return { name: part.classList.item(0), top, bottom };
+            })
+          );
+        expect(boxes.length).toBeGreaterThan(3);
+        const sorted = boxes.toSorted((a, b) => a.top - b.top);
+        for (const [index, box] of sorted.entries()) {
+          const next = sorted[index + 1];
+          if (next)
+            expect(next.top, `${box.name}, ${next.name}`).toBeGreaterThanOrEqual(box.bottom - 1);
+        }
+      });
+    }
+  }
+});
+
+test.describe('the highlight', () => {
+  test.use({ locale: 'de-CH', reducedMotion: 'reduce' });
+
+  const HIGHLIGHTS = [
+    ...Array.from({ length: MAX_HIGHLIGHT }, (_, index) => 'W'.repeat(index + 1)),
+    ...[
+      '1',
+      '40',
+      '100',
+      '14.',
+      'JA!',
+      'Hygge',
+      'ÄÖÜ',
+      'j',
+      'Qg',
+      '🎉',
+      '👩🏽‍🎤🎂',
+      '🎉🎂🥳🎈🎁🍰',
+      '100000',
+      '½',
+      '花見'
+    ]
+  ];
+  for (const theme of THEMES) {
+    test(`of ${theme} is shown whole, with a reserve for wider letters`, async ({
+      page,
+      context
+    }) => {
+      test.skip(!hasScripts(), 'The style is the same without scripts');
+      test.slow();
+      // The policy of the app allows no pictures inside a script, so an empty page compares them.
+      const empty = await context.newPage();
+      /** The largest difference between two pictures, from 0 to 255 for each colour of a point. */
+      const difference = (pictures: Buffer[]) =>
+        empty.evaluate(
+          async (sources) => {
+            const [a, b] = await Promise.all(
+              sources.map(async (source) => {
+                const image = new Image();
+                image.src = `data:image/png;base64,${source}`;
+                await image.decode();
+                const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+                canvas?.drawImage(image, 0, 0);
+                return canvas?.getImageData(0, 0, image.width, image.height).data;
+              })
+            );
+            if (!a || !b || a.length !== b.length) return 255;
+            let most = 0;
+            for (const [index, value] of a.entries()) {
+              most = Math.max(most, Math.abs(value - (b[index] ?? 0)));
+            }
+            return most;
+          },
+          pictures.map((picture) => picture.toString('base64'))
+        );
+      const { invitation } = await createEvent({ ...FULL, theme });
+      for (const highlight of HIGHLIGHTS) {
+        await query('update event set highlight = $1 where public_id = $2', [
+          ...[highlight, idOf(invitation)]
+        ]);
+        await show(page, invitation);
+        for (const width of [320, 360, 768, 1280]) {
+          const place = `${highlight}, ${width} pixels`;
+          await page.setViewportSize({ width, height: 800 });
+          expect(await findOverflow(page), place).toEqual([]);
+          const text = page.locator('.highlight .text');
+          await expect(text).toHaveText(highlight);
+          const { used, room, size } = await text.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const stage = element.closest('.stage');
+            if (!stage) throw new Error('The figure is missing');
+            return {
+              used: range.getBoundingClientRect().width,
+              room: stage.getBoundingClientRect().width,
+              size: parseFloat(getComputedStyle(element).fontSize)
+            };
+          });
+          expect(used / room, place).toBeLessThan(0.97);
+          expect(size, place).toBeGreaterThanOrEqual(theme === 'briefkarte' ? 24 : 16);
+          if (width === 320 || width === 768) continue;
+          // Without the box that keeps marks inside, the picture is the same: it cuts nothing off.
+          const pictures = [await page.locator('.stage').screenshot()];
+          await text.evaluate((element) => (element.style.overflow = 'visible'));
+          pictures.push(await page.locator('.stage').screenshot());
+          await text.evaluate((element) => (element.style.overflow = ''));
+          expect(await difference(pictures), place).toBeLessThan(25);
+        }
+      }
+    });
+
+    test(`of ${theme} stays within its box with many marks`, async ({ page }) => {
+      const highlight = `A${'\u0301'.repeat(80)}`;
+      const { invitation } = await createEvent({ ...FULL, theme, highlight });
+      await page.setViewportSize({ width: 360, height: 800 });
+      await show(page, invitation);
+      const tooWide = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(tooWide).toBe(0);
+      const text = page.locator('.highlight .text');
+      await expect(text).toHaveCSS('overflow', 'clip');
+      const inside = await text.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const around = element.closest('.figure')?.getBoundingClientRect();
+        return around && box.top >= around.top - 1 && box.bottom <= around.bottom + 1;
+      });
+      expect(inside).toBe(true);
+    });
+  }
+
+  test('fills most of the width of a poster', async ({ page }) => {
+    const { invitation } = await createEvent({ ...FULL, theme: 'plakat', highlight: '40' });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await show(page, invitation);
+    const share = await page
+      .locator('.highlight .text')
+      .evaluate((text) => text.getBoundingClientRect().width / innerWidth);
+    expect(share).toBeGreaterThan(0.7);
+  });
+
+  test('is replaced by what the template has', async ({ page }) => {
+    const startsAt = new Date(Date.now() + 9 * DAY);
+    // The day in the time zone of the event, which can be another one than here.
+    const timezone = 'Pacific/Kiritimati';
+    const day = new Intl.DateTimeFormat('en', { day: 'numeric', timeZone: timezone });
+    const expected = {
+      plakat: day.format(startsAt),
+      papiergarten: '',
+      briefkarte: 'É'
+    };
+    for (const theme of THEMES) {
+      const { invitation } = await createEvent({
+        ...{ title: 'Party', theme, startsAt, timezone, hostName: 'élodie' }
+      });
+      await show(page, invitation);
+      const shown = await page.locator('.figure').innerText();
+      expect(shown.trim().replace('.', ''), theme).toBe(expected[theme]);
+      // It repeats what the invitation says anyway, so nobody has to hear it.
+      for (const part of await page.locator('.figure > *').all()) {
+        await expect(part).toHaveAttribute('aria-hidden', 'true');
+      }
+    }
+  });
+});
+
+for (const locale of ['de-CH', 'en-GB']) {
+  test.describe(`what can be read in ${locale}`, () => {
+    test.use({ locale });
+
+    for (const highlight of ['JA!', null]) {
+      test(`is the same in every design ${highlight ? 'with' : 'without'} a highlight`, async ({
+        page
+      }) => {
+        const { invitation } = await createEvent({ ...FULL, locale, highlight });
+        const texts = new Set<string>();
+        for (const { theme, themeVariant } of DESIGNS) {
+          await query('update event set theme = $1, theme_variant = $2 where public_id = $3', [
+            ...[theme, themeVariant, idOf(invitation)]
+          ]);
+          await show(page, invitation);
+          await expectDesign(page, theme, themeVariant);
+          texts.add(await page.locator('body').ariaSnapshot());
+        }
+        expect(texts.size).toBe(1);
+        const [text = ''] = texts;
+        expect(text).toContain('Lena wird 40');
+        expect(text.split('JA!')).toHaveLength(highlight ? 2 : 1);
+      });
+    }
+  });
+}
+
+test.describe('the first visit', () => {
+  const FONTS: Record<Theme, string[]> = {
+    plakat: ['archivo'],
+    papiergarten: ['bricolage-grotesque'],
+    briefkarte: ['bodoni-moda', 'instrument-sans']
+  };
+  for (const theme of THEMES) {
+    test(`of ${theme} loads its own fonts only, and at most 300 KB`, async ({ page }) => {
+      const { invitation } = await createEvent({
+        ...{ ...FULL, theme, highlight: 'JA!', hostName: 'Zoë Łukasz' }
+      });
+      const finished: Promise<{ path: string; bytes: number }>[] = [];
+      page.on('requestfinished', (request) => {
+        finished.push(
+          request.sizes().then(({ responseBodySize, responseHeadersSize }) => ({
+            path: new URL(request.url()).pathname,
+            bytes: responseBodySize + responseHeadersSize
+          }))
+        );
+      });
+      await page.goto(invitation, { waitUntil: 'networkidle' });
+      const files = await Promise.all(finished);
+      const fonts = files.filter(({ path }) => path.endsWith('.woff2'));
+      expect(fonts.length).toBeGreaterThan(0);
+      const foreign = fonts.filter(
+        ({ path }) => !FONTS[theme].some((name) => path.split('/').at(-1)?.startsWith(name))
+      );
+      expect(foreign).toEqual([]);
+      const total = files.reduce((sum, { bytes }) => sum + bytes, 0);
+      test.info().annotations.push({ type: 'bytes', description: `${theme}: ${total}` });
+      expect(total).toBeGreaterThan(10_000);
+      expect(total).toBeLessThanOrEqual(300_000);
+    });
+  }
+});
+
+const TEXTS = {
+  'de-CH': {
+    template: 'Vorlage',
+    colours: 'Farben',
+    names: { plakat: 'Plakat', papiergarten: 'Papiergarten', briefkarte: 'Briefkarte' },
+    variants: {
+      plakat: ['Gelb', 'Kobalt', 'Rosa'],
+      papiergarten: ['Nacht', 'Tag', 'Abendrot'],
+      briefkarte: ['Taubenblau', 'Salbei', 'Mitternacht']
+    },
+    highlight: 'Blickfang (freiwillig)',
+    long: 'Der Blickfang darf höchstens 6 Zeichen haben.',
+    preview: 'Vorschau ansehen',
+    publish: 'Veröffentlichen',
+    save: 'Änderungen speichern'
+  },
+  'en-GB': {
+    template: 'Template',
+    colours: 'Colours',
+    names: { plakat: 'Poster', papiergarten: 'Paper garden', briefkarte: 'Letter card' },
+    variants: {
+      plakat: ['Yellow', 'Cobalt', 'Pink'],
+      papiergarten: ['Night', 'Day', 'Sunset'],
+      briefkarte: ['Dove blue', 'Sage', 'Midnight']
+    },
+    highlight: 'Highlight (optional)',
+    long: 'The highlight can have 6 characters at most.',
+    preview: 'Show preview',
+    publish: 'Publish',
+    save: 'Save changes'
+  }
+};
+for (const locale of ['de-CH', 'en-GB'] as const) {
+  test.describe(`the choice of a design in ${locale}`, () => {
+    test.use({ locale, timezoneId: 'Europe/Zurich' });
+    const t = TEXTS[locale];
+    const template = (page: Page, theme: Theme) =>
+      page
+        .getByRole('radiogroup', { name: t.template })
+        .getByRole('radio', { name: t.names[theme], exact: true });
+    const colours = (page: Page) =>
+      page.getByRole('radiogroup', { name: t.colours }).getByRole('radio');
+
+    test('offers the colours of the chosen template', async ({ page }) => {
+      await page.goto('/new');
+      await settle(page);
+      await expect(template(page, 'plakat')).toBeChecked();
+      await expect(colours(page).first()).toBeChecked();
+      for (const theme of [...THEMES].reverse()) {
+        await template(page, theme).check();
+        await expect(colours(page)).toHaveCount(3);
+        for (const [index, name] of t.variants[theme].entries()) {
+          await expect(colours(page).nth(index)).toHaveAccessibleName(name);
+        }
+      }
+    });
+
+    test('works for a new event, a draft and a published event, and changes nothing else', async ({
+      page
+    }) => {
+      const title = `Design ${locale} ${String(hasScripts())}`;
+      await page.goto('/new');
+      await settle(page);
+      await template(page, 'papiergarten').check();
+      await colours(page).nth(2).check();
+      await page.locator('[name=title]').fill(title);
+      await page.getByLabel(t.highlight).fill('1234567');
+      await page.locator('[name=host_name]').fill('Lena');
+      await page
+        .locator('[name=start_date]')
+        .fill(new Date(Date.now() + 20 * DAY).toISOString().slice(0, 10));
+      await page.locator('[name=start_time]').fill('18:00');
+      await page.getByRole('button', { name: t.preview }).click();
+
+      // A text that is too long comes back whole, and so does the design.
+      const highlight = page.getByLabel(t.highlight);
+      await expect(highlight).toHaveAccessibleDescription(new RegExp(t.long));
+      await expect(highlight).toHaveValue('1234567');
+      await expect(template(page, 'papiergarten')).toBeChecked();
+      await expect(colours(page).nth(2)).toBeChecked();
+      await highlight.fill(' 👩🏽‍🎤JA! ');
+      await page.getByRole('button', { name: t.preview }).click();
+      await expect(page).toHaveURL(/\/host\/preview$/);
+      await expectDesign(page, 'papiergarten', 3);
+      await expect(page.locator('.highlight')).toHaveText('👩🏽‍🎤JA!');
+      const preview = page.url();
+      const created = await read(preview);
+      expect(created).toMatchObject({ theme: 'papiergarten', theme_variant: 3 });
+      expect(created).toMatchObject({ title, highlight: '👩🏽‍🎤JA!' });
+
+      const edit = preview.replace('/preview', '/edit');
+      const change = async (next: Theme, index: number, button: string) => {
+        await page.goto(edit);
+        await settle(page);
+        await template(page, next).check();
+        await colours(page).nth(index).check();
+        await page.getByRole('button', { name: button }).click();
+        await expect(page).not.toHaveURL(edit);
+        const stored = await read(preview);
+        expect(stored).toMatchObject({ theme: next, theme_variant: index + 1 });
+        return stored;
+      };
+      // Every change of a draft keeps it for longer.
+      const same = { theme: '', theme_variant: 0, updated_at: '', delete_after: '' };
+      expect({ ...(await change('briefkarte', 1, t.preview)), ...same }).toEqual({
+        ...{ ...created, ...same }
+      });
+      await expectDesign(page, 'briefkarte', 2);
+      await page.getByRole('button', { name: t.publish }).click();
+      await expect(page).toHaveURL(/\/host$/);
+      const published = await read(preview);
+      const changed = await change('plakat', 1, t.save);
+      const kept = { ...same, delete_after: published.delete_after };
+      expect({ ...changed, ...same, delete_after: changed.delete_after }).toEqual({
+        ...{ ...published, ...kept }
+      });
+      await page.goto(preview.replace('/host/preview', ''));
+      await expectDesign(page, 'plakat', 2);
+    });
+  });
+}
+
+test('the live preview follows the choice at once', async ({ page }) => {
+  test.skip(!hasScripts(), 'Needs scripts');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/new');
+  await settle(page);
+  await expectDesign(page, 'plakat', 1);
+  const themes = page.locator('[name=theme]');
+  await themes.nth(0).focus();
+  for (const [index, theme] of THEMES.entries()) {
+    if (index > 0) await page.keyboard.press('ArrowRight');
+    await expect(themes.nth(index)).toBeChecked();
+    for (const variant of VARIANTS) {
+      await page
+        .locator('[name=theme_variant]')
+        .nth(variant - 1)
+        .check();
+      await expectDesign(page, theme, variant);
+    }
+    await themes.nth(index).focus();
+  }
+  await page.locator('[name=highlight]').fill('40');
+  await expect(article(page).locator('.highlight')).toHaveText('40');
+});
+
+test('the choice needs none of the fonts of the templates', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const fonts: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'font') fonts.push(request.url().split('/').at(-1) ?? '');
+  });
+  await page.goto('/new', { waitUntil: 'networkidle' });
+  expect(fonts.length).toBeGreaterThan(0);
+  expect(fonts.filter((name) => !name.startsWith('archivo'))).toEqual([]);
+});
+
+test('an unknown design becomes the first one on every page', async ({ page }) => {
+  for (const [theme, themeVariant] of [
+    ['plain', 1],
+    ['briefkarte', 4],
+    ['briefkarte', -1],
+    ['constructor', 2]
+  ] as const) {
+    for (const status of ['draft', 'published'] as const) {
+      const { invitation, hostLink } = await createEvent({ theme, themeVariant, status });
+      await page.goto(hostLink);
+      await expect(page).toHaveURL(status === 'draft' ? /\/host\/preview$/ : /\/host$/);
+      if (status === 'draft') await expectDesign(page, 'plakat', 1);
+      await page.goto(`${invitation}/host/edit`);
+      await settle(page);
+      await expect(page.locator('[name=theme][value=plakat]')).toBeChecked();
+      await expect(page.locator('[name=theme_variant][value="1"]')).toBeChecked();
+      if (status === 'published') {
+        const answer = await page.goto(invitation);
+        expect(answer?.status()).toBe(200);
+        await expectDesign(page, 'plakat', 1);
+      }
+    }
+  }
+});
