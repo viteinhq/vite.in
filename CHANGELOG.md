@@ -72,3 +72,6 @@
 - Responses stay possible after the deadline until the event starts. Hosts see them marked as late. Hosts can close the responses and open them again. Guests can still decline then.
 - Guests delete their own response at any time, after a page that asks first.
 - Two migrations add questions, answers and the new settings. Existing events allow "Maybe", have no deadline and take responses.
+- When the host has changed what is possible since a guest opened the form, the form always says why it came back. It names companions that are left out before anything is stored.
+- The page of an invitation is compressed, so that the first visit stays below 300 KB with questions and a long description, too. All other pages stay uncompressed, because they can contain secret links. `docs/betrieb.md` advises against compression in the proxy.
+- The page with all responses works without scripts and is smaller.

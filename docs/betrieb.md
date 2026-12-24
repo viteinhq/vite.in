@@ -49,6 +49,8 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 
 `ORIGIN` genügt, und zwar mit der Adresse, die Gäste im Browser sehen. Host-Angaben aus der Anfrage, auch weitergeleitete wie `X-Forwarded-Host`, ignoriert die App. Anfragen, deren Adresse nicht zu `ORIGIN` passt, beantwortet sie mit 400. Der Proxy muss darum den Pfad weiterreichen, nicht die vollständige Adresse.
 
+**Den Proxy keine Seiten komprimieren lassen.** Die App komprimiert ihre Dateien und die Seite der Einladung selbst. Alle anderen Seiten lässt sie absichtlich unkomprimiert, weil sie geheime Links enthalten können.
+
 **Adressen mit geheimen Links gehören nicht ins Log.** Wer eine Adresse unter `/h/` oder `/r/` liest, kann das Event verwalten oder die Antwort ändern. Die App schreibt diese Adressen nie ins Log. Der Proxy davor darf es auch nicht tun, weder im Zugriffslog noch bei Fehlern. Das betrifft die aufgerufene Adresse, das Ziel einer Weiterleitung in der Kopfzeile `Location`, etwa von `http://` auf `https://`, und die vorherige Adresse in der Kopfzeile `Referer`. Ein vollständiges Beispiel für [Caddy](https://caddyserver.com), das sich auch um das Zertifikat für HTTPS kümmert:
 
 ```caddyfile
