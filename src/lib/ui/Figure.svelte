@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isFlat, roomFor } from '#lib/highlight.ts';
+  import { DRAWN_MARGIN, isFlat, roomFor } from '#lib/highlight.ts';
 
   /**
    * What stands out most in an invitation. The template decides how large it is and what surrounds
@@ -16,33 +16,35 @@
 </script>
 
 {#snippet text(value: string)}
-  {@const { tenths, wide, fitted, parts } = roomFor(value)}
+  {@const { tenths, wide, isDrawn } = roomFor(value)}
+  {@const flat = !isDrawn && isFlat(value)}
   <!-- Attributes instead of a style, which the Content-Security-Policy would not allow. -->
   <span
-    class={['text', { flat: isFlat(value), round: value.endsWith('0') }]}
+    dir="auto"
+    class={['text', { flat, round: flat && value.endsWith('0'), drawn: isDrawn }]}
     data-whole={Math.floor(tenths / 10)}
     data-tenth={tenths % 10}
     data-wide={wide}
-    data-fitted={fitted}
   >
-    {#if fitted}
+    {#if isDrawn}
       <!-- A picture of letters always has the length that it should have, whatever the font does. -->
-      <span class="visually-hidden">{value}</span><span aria-hidden="true">
-        {#each parts as { text, length }, index (index)}{#if length}<svg
-              width="{length}em"
-              viewBox="0 0 {length * 100} 190"
-              focusable="false"
-            >
-              <text
-                y="138"
-                font-size="100"
-                textLength={length * 100}
-                lengthAdjust="spacingAndGlyphs"
-              >
-                {text}
-              </text>
-            </svg>{:else}{text}{/if}{/each}
-      </span>
+      <span class="visually-hidden">{value}</span><svg
+        width="{tenths / 10}em"
+        viewBox="0 0 {tenths * 10} 190"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <text
+          x={tenths * 5}
+          y="138"
+          font-size="100"
+          text-anchor="middle"
+          textLength={tenths * 10 - 2 * DRAWN_MARGIN}
+          lengthAdjust="spacingAndGlyphs"
+        >
+          {value}
+        </text>
+      </svg>
     {:else}
       {value}
     {/if}
@@ -118,10 +120,9 @@
     --whole: 0;
     --tenth: 0;
     --wide: 0;
-    --fitted: 0;
     --need: calc(
       (var(--whole) + var(--tenth) / 10) * var(--invite-figure-scale) + var(--wide) *
-        var(--wide-character) + var(--fitted) + var(--invite-figure-extra)
+        var(--wide-character) + var(--invite-figure-extra)
     );
     position: relative;
     display: block;
@@ -147,6 +148,12 @@
     line-height: var(--invite-figure-leading);
   }
 
+  /* Its length is the same in every font. It has room for marks, so a single letter is lower. */
+  .drawn {
+    --invite-figure-scale: 1;
+    --invite-figure-max: var(--invite-figure-max-drawn);
+  }
+
   svg {
     display: inline-block;
     block-size: var(--drawn-height);
@@ -166,7 +173,7 @@
     background: var(--invite-accent);
   }
 
-  /* A nought at the end already has a place for it. */
+  /* A nought at the end already has a place for it, if nothing stands above or below the text. */
   .round {
     --invite-figure-extra: 0.05;
   }
@@ -193,6 +200,14 @@
 
   [data-whole='4'] {
     --whole: 4;
+  }
+
+  [data-whole='5'] {
+    --whole: 5;
+  }
+
+  [data-whole='6'] {
+    --whole: 6;
   }
 
   [data-tenth='1'] {
@@ -229,30 +244,6 @@
 
   [data-tenth='9'] {
     --tenth: 9;
-  }
-
-  [data-fitted='1'] {
-    --fitted: 1;
-  }
-
-  [data-fitted='2'] {
-    --fitted: 2;
-  }
-
-  [data-fitted='3'] {
-    --fitted: 3;
-  }
-
-  [data-fitted='4'] {
-    --fitted: 4;
-  }
-
-  [data-fitted='5'] {
-    --fitted: 5;
-  }
-
-  [data-fitted='6'] {
-    --fitted: 6;
   }
 
   [data-wide='1'] {

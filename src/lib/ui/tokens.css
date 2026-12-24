@@ -221,6 +221,7 @@
   --invite-figure-room: 100cqi;
   --invite-figure-min: 0px;
   --invite-figure-max: min(32rem, 120cqi);
+  --invite-figure-max-drawn: 38cqi;
   /* Date */
   --invite-when-size: 1.375rem;
   --invite-when-weight: 800;
@@ -385,6 +386,7 @@
   --invite-figure-room: min(8.5rem, 58cqi);
   --invite-figure-min: 0px;
   --invite-figure-max: 6rem;
+  --invite-figure-max-drawn: min(5.5rem, 37cqi);
   /* Date */
   --invite-when-size: var(--text-xl);
   --invite-when-weight: 700;
@@ -550,6 +552,7 @@
   --invite-figure-room: 72cqi;
   --invite-figure-min: 24px; /* below, the hairlines of the font disappear */
   --invite-figure-max: 2.75rem;
+  --invite-figure-max-drawn: 1.95rem;
   /* Date: the day in the middle, between the weekday and the time */
   --invite-when-size: var(--text-md);
   --invite-when-weight: 500;

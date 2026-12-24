@@ -8,8 +8,7 @@ import {
   toInstant,
   type DatePart
 } from './event-time.ts';
-import { isVisible } from './form-text.ts';
-import { highlightProblem, initialOf } from './highlight.ts';
+import { initialOf, shownHighlight } from './highlight.ts';
 import { matchLocale } from './locale.ts';
 import { m } from './paraglide/messages.js';
 import type { Locale } from './paraglide/runtime.js';
@@ -86,7 +85,7 @@ export function eventFacts(event: Details, locale: Locale): EventFacts {
     location: event.locationName,
     address,
     description,
-    highlight: event.highlight,
+    highlight: shownHighlight(event.highlight),
     initial: initialOf(hostName, locale),
     keptUntil: formatEventDate(event.deleteAfter, timezone, locale)
   };
@@ -111,7 +110,6 @@ export function liveFacts(
   const end = at(values.endDate, values.endTime);
   const endsAt = startsAt && end && end >= startsAt ? end : null;
   const hostName = values.hostName || m.live_host({}, { locale });
-  const { highlight = '' } = values;
   const facts: EventFacts = {
     title: values.title || m.live_title({}, { locale }),
     hostName,
@@ -122,7 +120,7 @@ export function liveFacts(
     location: values.location || null,
     address: values.address || null,
     description: values.description || null,
-    highlight: isVisible(highlight) && !highlightProblem(highlight) ? highlight : null,
+    highlight: shownHighlight(values.highlight),
     initial: initialOf(hostName, locale),
     keptUntil:
       startsAt === null

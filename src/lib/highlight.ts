@@ -33,14 +33,20 @@ const USELESS =
  * as long as they belong to a character: emojis and several scripts need them.
  */
 export function cleanHighlight(text: string): string {
-  const rest = text.replace(USELESS, '');
+  const join = (part: string) => part.replace(/\s+/g, ' ').trim();
+  const rest = join(text.replace(USELESS, ''));
   // Too long in any case, and without the segmenter, a joiner would look like a character.
-  const isSplit = rest.length <= 2 * MAX_HIGHLIGHT_LENGTH && 'Segmenter' in Intl;
-  const seen = isSplit
-    ? split(rest).filter((character) => isVisible(character) || /^\s/.test(character))
-    : [rest];
-  return seen.join('').replace(/\s+/g, ' ').trim();
+  if (rest.length > 2 * MAX_HIGHLIGHT_LENGTH || !('Segmenter' in Intl)) return rest;
+  const seen = split(rest).map((character) => {
+    if (character.startsWith(' ')) return ' ';
+    return isVisible(character) ? character : '';
+  });
+  return join(seen.join(''));
 }
+
+/** A stored highlight, if a form would accept it. Any other one counts as missing. */
+export const shownHighlight = (text: string | null | undefined): string | null =>
+  text && isVisible(text) && !highlightProblem(text) ? text : null;
 
 /** Knows every emoji that systems have to draw as one picture. Older browsers do not. */
 const EMOJI = (() => {
@@ -65,15 +71,15 @@ export function initialOf(name: string, locale: string): string {
 }
 
 /** What the fonts of the app have beside the letters of ASCII with an accent. */
-const OTHER_KNOWN = /^[ßØøÆæŒœÐðĐđŁłıÞþ¡¿«»‹›‘’‚“”„–—…•·€£©®×÷°§]$/;
+const OTHER_KNOWN = /^[ßØøÆæŒœÐðĐđŁłıÞþ¡¿«»‹›‘’‚“”„–—…•·€£¥¢₹©®™×÷±−¬°§¶µªº¹²³¼½¾]$/;
 
 /** How wide characters are in the font of `plakat`, in hundredths of their size. */
 const WIDTHS: [RegExp, number][] = [
   [/^[\s.,:;'’‘‚|·Iijlıł!¡]/, 28],
-  [/^[1frt]/, 37],
+  [/^[1frt²³ª]/, 37],
   [/^[\d-]/, 45],
   [/^[mwœæ&…—©®]/, 68],
-  [/^[MW%@ŒÆ]/, 78],
+  [/^[MW%@ŒÆ™¼½¾]/, 78],
   [/^[a-z]/, 47],
   [/^/, 57]
 ];
@@ -103,48 +109,44 @@ const isWide = (character: string) =>
     character.normalize('NFC')
   );
 
-/** The usual width of a letter whose real width is not known, and of a symbol. */
-const LETTER = 0.6;
-const SYMBOL = 1;
-
-export interface FigurePart {
-  text: string;
-  /** Has to be drawn exactly this long, in font sizes, because its own width is not known. */
-  length?: number;
+/**
+ * The length of a character in a picture, in hundredths of the font size. All templates have the
+ * same, so it lies between their fonts for known characters. For others it is a usual width.
+ */
+function drawnWidth(character: string): number {
+  const known = knownWidth(character);
+  if (known !== undefined) return 1.2 * known;
+  if (EMOJI?.test(character) || /^\p{Script=Han}/u.test(character)) return 110;
+  return /^[\p{L}\p{Sc}]/u.test(character) ? 60 : 75;
 }
 
+/** Room at both ends of a picture for letters that lean out of it, in hundredths. */
+export const DRAWN_MARGIN = 20;
+
 export interface FigureRoom {
-  /** For characters that the fonts of the app have, in tenths of the font size. */
+  /** In tenths of the font size, without the characters in `wide`. */
   tenths: number;
   /** The number of characters from other fonts whose width has a limit, such as emojis. */
   wide: number;
-  /** For everything else, in font sizes. */
-  fitted: number;
-  parts: FigurePart[];
+  /** Has to be a picture with a length of `tenths`, because its own width is not known. */
+  isDrawn: boolean;
 }
 
 /**
  * How much room a short text needs, because a style sheet cannot measure it. Rather a little too
  * much. Some characters are ten times as wide as others, and each system has its own fonts for them.
- * So nobody measures or lists those: they get a fixed length instead.
+ * So nobody measures or lists those: a text with one of them becomes a picture with a fixed length.
+ * It is always the whole text, so that its letters keep their order and their connections.
  */
 export function roomFor(text: string): FigureRoom {
-  let [width, wide] = [0, 0];
-  const parts: FigurePart[] = [];
-  for (const character of split(text)) {
-    const known = knownWidth(character);
-    const isKnown = known !== undefined || isWide(character);
-    if (known !== undefined) width += known;
-    else if (isKnown) wide++;
-    const length = isKnown ? undefined : /^\p{L}/u.test(character) ? LETTER : SYMBOL;
-    const last = parts.at(-1);
-    if (last && (last.length === undefined) === isKnown) {
-      last.text += character;
-      if (last.length !== undefined && length) last.length += length;
-    } else parts.push({ text: character, ...(length && { length }) });
-  }
-  const fitted = Math.ceil(parts.reduce((sum, { length = 0 }) => sum + length, 0));
-  return { tenths: Math.ceil(width / 10), wide, fitted, parts };
+  const characters = split(text);
+  const wide = characters.filter((character) => knownWidth(character) === undefined);
+  const isDrawn = !wide.every(isWide);
+  const width = characters.reduce(
+    (sum, character) => sum + (isDrawn ? drawnWidth(character) : (knownWidth(character) ?? 0)),
+    isDrawn ? 2 * DRAWN_MARGIN : 0
+  );
+  return { tenths: Math.ceil(width / 10), wide: isDrawn ? 0 : wide.length, isDrawn };
 }
 
 /** True when nothing sticks out above the capital letters or below the line. */

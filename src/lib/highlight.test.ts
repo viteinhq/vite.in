@@ -5,7 +5,8 @@ import {
   initialOf,
   isFlat,
   MAX_HIGHLIGHT_LENGTH,
-  roomFor
+  roomFor,
+  shownHighlight
 } from './highlight.ts';
 
 const FAMILY = '👨‍👩‍👧‍👦';
@@ -75,7 +76,10 @@ describe('characters that nobody sees', () => {
     ['\u200b \u200bJA!\u3164', 'JA!'],
     ['J\u200bA', 'JA'],
     ['A \u200b B', 'A B'],
-    ['\ufe0f', '']
+    ['\ufe0f', ''],
+    [`x${' '.repeat(250)}\u2800`, 'x'],
+    [`${' '.repeat(250)}4${' '.repeat(250)}0\u2800`, '4 0'],
+    ['A \u0301B', 'A B']
   ])('do not stay in %j', (text, expected) => {
     expect(cleanHighlight(text)).toBe(expected);
     expect(cleanHighlight(expected)).toBe(expected);
@@ -104,8 +108,6 @@ describe('characters that nobody sees', () => {
 
 describe('the room a figure needs', () => {
   const tenths = (text: string) => roomFor(text).tenths;
-  const fitted = (text: string) =>
-    roomFor(text).parts.flatMap((part) => (part.length === undefined ? [] : [part.text]));
 
   test('grows with its characters, by how wide they are', () => {
     expect(tenths('1')).toBeLessThan(tenths('44'));
@@ -113,47 +115,55 @@ describe('the room a figure needs', () => {
     expect(tenths('40')).toBeLessThan(tenths('400'));
     expect(tenths('OOOOOO')).toBeLessThan(tenths('ŒŒŒŒŒŒ'));
     expect(tenths('e\u0301')).toBe(tenths('é'));
-    expect(roomFor('')).toEqual({ tenths: 0, wide: 0, fitted: 0, parts: [] });
+    expect(roomFor('')).toEqual({ tenths: 0, wide: 0, isDrawn: false });
   });
 
   test('counts emojis and letters of other fonts, however many parts they have', () => {
-    expect(roomFor(LONGEST_EMOJI.repeat(6))).toMatchObject({ tenths: 0, wide: 6, fitted: 0 });
-    expect(roomFor(`4${FAMILY}`)).toMatchObject({ tenths: 5, wide: 1, fitted: 0 });
-    expect(roomFor('祝ж')).toMatchObject({ tenths: 0, wide: 2, fitted: 0 });
-    expect(roomFor('4️⃣0️⃣')).toMatchObject({ tenths: 0, wide: 2, fitted: 0 });
-    expect(roomFor('🇨🇭❤️')).toMatchObject({ tenths: 0, wide: 2, fitted: 0 });
+    expect(roomFor(LONGEST_EMOJI.repeat(6))).toMatchObject({ tenths: 0, wide: 6, isDrawn: false });
+    expect(roomFor(`4${FAMILY}`)).toMatchObject({ tenths: 5, wide: 1, isDrawn: false });
+    expect(roomFor('祝ж')).toMatchObject({ tenths: 0, wide: 2, isDrawn: false });
+    expect(roomFor('4️⃣0️⃣')).toMatchObject({ tenths: 0, wide: 2, isDrawn: false });
+    expect(roomFor('🇨🇭❤️')).toMatchObject({ tenths: 0, wide: 2, isDrawn: false });
   });
 
-  test('is fixed for everything whose width nobody knows', () => {
-    for (const text of [
-      '﷽',
-      '௵௵',
-      '\u{1242b}',
-      'नमः',
-      'سلام',
-      '⸻',
-      'Ǆ',
-      `A${'\u0301'.repeat(80)}`
-    ]) {
-      expect(fitted(text), text).toEqual([text]);
-      expect(roomFor(text).fitted, text).toBeGreaterThan(0);
+  test('is fixed for a text with characters whose width nobody knows', () => {
+    const marks = `A${'\u0301'.repeat(80)}`;
+    for (const text of ['﷽', '௵௵', '\u{1242b}', 'नमः', 'سلام', '⸻', 'Ǆ', marks, 'שָׁלוֹם']) {
+      expect(roomFor(text), text).toMatchObject({ wide: 0, isDrawn: true });
+      // The whole text is one picture, so the browser decides the order of its letters.
+      const both = roomFor(`4🎉${text}`);
+      expect(both, text).toMatchObject({ wide: 0, isDrawn: true });
+      expect(both.tenths, text).toBeGreaterThan(tenths(text));
     }
-    // One of them does not change the others. Neighbours stay together, some scripts connect them.
-    expect(roomFor('JA﷽௵!').parts.map(({ text }) => text)).toEqual(['JA', '﷽௵', '!']);
-    expect(fitted('40 JA')).toEqual([]);
+  });
+
+  test('is the natural one for common symbols', () => {
+    for (const text of ['m²', '¥99', '€50', '₹', '½', '20 °', '±1', '™', 'שלום', '40 JA']) {
+      expect(roomFor(text).isDrawn, text).toBe(false);
+    }
   });
 
   test('always has a step in the style sheet', () => {
     const all = Array.from({ length: 0x3000 }, (_, code) => String.fromCharCode(code + 32));
     for (const character of all) {
-      const room = roomFor(character.repeat(6));
-      if (room.tenths >= 50 || room.wide > 6 || room.fitted > 6) expect(character).toBe('');
+      for (const text of [character.repeat(6), `${character.repeat(5)}௵`]) {
+        const { tenths, wide } = roomFor(text);
+        if (tenths >= 70 || wide > 6) expect(text).toBe('');
+      }
     }
     expect(all).toHaveLength(0x3000);
   });
 
   test('is lower for digits and capital letters without marks', () => {
     for (const text of ['40', 'JA!', '14']) expect(isFlat(text)).toBe(true);
-    for (const text of ['ja', 'ÄH', '🎉', 'Q', '1,5', '']) expect(isFlat(text)).toBe(false);
+    for (const text of ['ja', 'ÄH', '🎉', 'Q', '1,5', 'Ü40', '']) expect(isFlat(text)).toBe(false);
   });
+});
+
+test('a stored highlight that the form would not accept counts as missing', () => {
+  for (const text of ['40', 'سلام', '🎉🎉🎉🎉🎉🎉']) expect(shownHighlight(text)).toBe(text);
+  const marks = `A${'\u0301'.repeat(MAX_HIGHLIGHT_LENGTH)}`;
+  for (const text of [null, undefined, '', ' ', '\u2800', 'W'.repeat(7), 'W'.repeat(100), marks]) {
+    expect(shownHighlight(text)).toBeNull();
+  }
 });

@@ -61,6 +61,10 @@ test('without a highlight, the day at the place of the event and the first lette
   const facts = { ...EVENT, hostName: '\u200b élodie', timezone: 'Asia/Tokyo' };
   expect(eventFacts(facts, 'de-CH')).toMatchObject({ highlight: null, day: '13', initial: 'É' });
   expect(eventFacts({ ...EVENT, highlight: '40' }, 'de-CH').highlight).toBe('40');
+  // The same where the database has one that no form would accept.
+  for (const highlight of ['W'.repeat(100), '\u2800']) {
+    expect(eventFacts({ ...EVENT, highlight }, 'de-CH').highlight).toBeNull();
+  }
 });
 
 test('the live preview shows the same as the page that follows', () => {

@@ -273,6 +273,18 @@ describe('the design', () => {
     expect((await read(address)).highlight).toBeNull();
   });
 
+  test('shows a stored highlight only when a form would accept it', async () => {
+    const { address } = await create({ highlight: '40' });
+    const long = 'W'.repeat(100);
+    await db
+      .update(event)
+      .set({ highlight: long })
+      .where(eq(event.publicId, address.slice('/e/'.length)));
+    const { status, body } = await get(address);
+    expect(status).toBe(200);
+    expect(body).not.toContain('WWWWWWW');
+  });
+
   test('keeps a highlight as plain text on every page', async () => {
     for (const highlight of ['<b>x', '"\'&<>', '<!--', '{x}']) {
       const { address, cookie, ...stored } = await create({ highlight });
