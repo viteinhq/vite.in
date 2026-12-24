@@ -50,6 +50,7 @@
   --rule: 4px;
   --target: 2.75rem; /* 44, smallest touch target */
   --control: 3.25rem; /* 52, buttons and fields */
+  --target-least: 44px; /* when text is enlarged and there is no room */
   --counter: 3.25rem; /* between the buttons for less and more */
   --counter-native: 4.5rem; /* with the arrows of the browser */
   --underline-offset: 0.2em;
@@ -77,8 +78,8 @@
   --swatch: 1.125rem;
 
   /* The steps of a highlight, see Figure.svelte */
-  --leading-marks: 1.3; /* room for accents, for letters below the line and for emojis */
-  --wide-character: 1.25; /* of the font size */
+  --leading-marks: 1.44; /* room for accents, for letters below the line and for emojis */
+  --wide-character: 1.4; /* of the font size. The emojis of Windows need the most, 1.37 */
   --dot: 0.17em;
   --dot-gap: 0.03em;
   --dot-inside: 0.1em; /* in a nought: its size and place */
@@ -213,7 +214,7 @@
   --invite-figure-stretch: 62%;
   --invite-figure-scale: 1;
   --invite-figure-overhang: 0.04em;
-  --invite-figure-leading: 0.78; /* digits and capital letters only */
+  --invite-figure-leading: 0.8; /* digits and capital letters only */
   --invite-figure-extra: 0.2;
   --invite-figure-room: 100cqi;
   --invite-figure-min: 0px;
@@ -370,7 +371,7 @@
   --invite-dot: none;
   --invite-figure-justify: end;
   --invite-figure-size: 4.75rem;
-  --invite-figure-size-given: 10.5rem;
+  --invite-figure-size-given: min(10.5rem, 72cqi);
   --invite-figure-space: 0px;
   --invite-figure-ring: 0px;
   --invite-figure-radius: 50%;
@@ -379,7 +380,7 @@
   --invite-figure-overhang: 0.04em;
   --invite-figure-leading: 1.1;
   --invite-figure-extra: 0;
-  --invite-figure-room: 8.5rem;
+  --invite-figure-room: min(8.5rem, 58cqi);
   --invite-figure-min: 0px;
   --invite-figure-max: 6rem;
   /* Date */
@@ -412,7 +413,7 @@
   --invite-wide-scene-top: 9.5rem;
   --invite-wide-scene-end: 14.5rem;
   --invite-wide-side: max(var(--gutter), (100% - 70rem) / 2);
-  --invite-wide-details-side: 0px;
+  --invite-wide-details-side: 0px var(--space-12); /* the form begins there */
   --invite-wide-head-margin: 0px;
   --invite-wide-form-margin: -7rem;
   --invite-wide-form-space: var(--space-8);
@@ -536,7 +537,7 @@
   --invite-figure-justify: center;
   --invite-figure-size: 5.25rem;
   --invite-figure-size-given: 6.25rem;
-  --invite-figure-space: var(--space-5);
+  --invite-figure-space: min(var(--space-5), 5cqi);
   --invite-figure-ring: var(--border);
   --invite-figure-radius: 50%;
   --invite-figure-stretch: 100%;

@@ -16,15 +16,36 @@
 </script>
 
 {#snippet text(value: string)}
-  {@const { tenths, wide } = roomFor(value)}
+  {@const { tenths, wide, fitted, parts } = roomFor(value)}
   <!-- Attributes instead of a style, which the Content-Security-Policy would not allow. -->
   <span
     class={['text', { flat: isFlat(value), round: value.endsWith('0') }]}
     data-whole={Math.floor(tenths / 10)}
     data-tenth={tenths % 10}
     data-wide={wide}
+    data-fitted={fitted}
   >
-    {value}
+    {#if fitted}
+      <!-- A picture of letters always has the length that it should have, whatever the font does. -->
+      <span class="visually-hidden">{value}</span><span aria-hidden="true">
+        {#each parts as { text, length }, index (index)}{#if length}<svg
+              width="{length}em"
+              viewBox="0 0 {length * 100} 190"
+              focusable="false"
+            >
+              <text
+                y="138"
+                font-size="100"
+                textLength={length * 100}
+                lengthAdjust="spacingAndGlyphs"
+              >
+                {text}
+              </text>
+            </svg>{:else}{text}{/if}{/each}
+      </span>
+    {:else}
+      {value}
+    {/if}
   </span>
 {/snippet}
 
@@ -97,9 +118,10 @@
     --whole: 0;
     --tenth: 0;
     --wide: 0;
+    --fitted: 0;
     --need: calc(
       (var(--whole) + var(--tenth) / 10) * var(--invite-figure-scale) + var(--wide) *
-        var(--wide-character) + var(--invite-figure-extra)
+        var(--wide-character) + var(--fitted) + var(--invite-figure-extra)
     );
     position: relative;
     display: block;
@@ -125,6 +147,15 @@
     line-height: var(--invite-figure-leading);
   }
 
+  svg {
+    display: inline-block;
+    block-size: 1.9em;
+    vertical-align: -0.52em;
+    /* Slanted letters lean out of their length. The box around the text cuts what goes too far. */
+    overflow: visible;
+    fill: currentColor;
+  }
+
   .text::after {
     content: '';
     display: var(--invite-dot);
@@ -137,7 +168,7 @@
 
   /* A nought at the end already has a place for it. */
   .round {
-    --invite-figure-extra: 0.02;
+    --invite-figure-extra: 0.05;
   }
 
   .round::after {
@@ -198,6 +229,30 @@
 
   [data-tenth='9'] {
     --tenth: 9;
+  }
+
+  [data-fitted='1'] {
+    --fitted: 1;
+  }
+
+  [data-fitted='2'] {
+    --fitted: 2;
+  }
+
+  [data-fitted='3'] {
+    --fitted: 3;
+  }
+
+  [data-fitted='4'] {
+    --fitted: 4;
+  }
+
+  [data-fitted='5'] {
+    --fitted: 5;
+  }
+
+  [data-fitted='6'] {
+    --fitted: 6;
   }
 
   [data-wide='1'] {

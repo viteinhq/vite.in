@@ -261,6 +261,18 @@ describe('the design', () => {
     expect(await read(published.address)).toEqual(stored);
   });
 
+  test('counts and stores only the visible part of a highlight', async () => {
+    const hidden = '\u200b'.repeat(5);
+    const { address, cookie, ...stored } = await create({ highlight: `4${hidden}0\u2060` });
+    expect(stored.highlight).toBe('40');
+    // What an emoji consists of stays.
+    expect((await edit(address, { highlight: `👨‍👩‍👧${hidden}4️⃣` }, cookie)).status).toBe(303);
+    expect((await read(address)).highlight).toBe('👨‍👩‍👧4️⃣');
+    // Nothing but invisible characters is an empty field.
+    expect((await edit(address, { highlight: hidden }, cookie)).status).toBe(303);
+    expect((await read(address)).highlight).toBeNull();
+  });
+
   test('keeps a highlight as plain text on every page', async () => {
     for (const highlight of ['<b>x', '"\'&<>', '<!--', '{x}']) {
       const { address, cookie, ...stored } = await create({ highlight });

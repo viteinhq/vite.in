@@ -143,6 +143,7 @@
 
   .controls {
     display: flex;
+    max-inline-size: 100%;
     min-inline-size: 0;
     gap: var(--space-2);
     margin-inline-start: auto;
@@ -191,8 +192,8 @@
   }
 
   button {
-    flex: none;
-    inline-size: var(--target);
+    flex: 0 1 var(--target);
+    min-inline-size: var(--target-least);
     padding: 0;
     background: transparent;
     font-size: var(--text-lg);

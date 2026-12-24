@@ -1,5 +1,5 @@
 import { cut, readLine, readLines, readNumberText } from './form-text.ts';
-import { MAX_HIGHLIGHT_LENGTH } from './highlight.ts';
+import { cleanHighlight, MAX_HIGHLIGHT_LENGTH } from './highlight.ts';
 import { MAX_NAME } from './response.ts';
 
 /** The same limits as in the database. */
@@ -79,7 +79,7 @@ export function readEventValues(form: FormData): EventValues {
     themeVariant: given('theme_variant'),
     // Also turns the rare characters for a new line into a space.
     highlight: form.has('highlight')
-      ? cut(readLine(form, 'highlight').replace(/\s+/g, ' '), 2 * MAX_HIGHLIGHT_LENGTH)
+      ? cut(cleanHighlight(readLine(form, 'highlight')), 2 * MAX_HIGHLIGHT_LENGTH)
       : undefined
   };
 }
