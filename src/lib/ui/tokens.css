@@ -78,6 +78,8 @@
   --swatch: 1.125rem;
 
   /* The steps of a highlight, see Figure.svelte */
+  --drawn-height: 1.9em; /* of letters with a fixed length, as in the picture in Figure.svelte */
+  --drawn-line: -0.52em; /* where they stand */
   --leading-marks: 1.44; /* room for accents, for letters below the line and for emojis */
   --wide-character: 1.4; /* of the font size. The emojis of Windows need the most, 1.37 */
   --dot: 0.17em;

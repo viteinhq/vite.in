@@ -149,8 +149,8 @@
 
   svg {
     display: inline-block;
-    block-size: 1.9em;
-    vertical-align: -0.52em;
+    block-size: var(--drawn-height);
+    vertical-align: var(--drawn-line);
     /* Slanted letters lean out of their length. The box around the text cuts what goes too far. */
     overflow: visible;
     fill: currentColor;
