@@ -19,7 +19,7 @@
   <h1>{m.question_delete_title()}</h1>
   <p><strong>{questionLabel(data.question)}</strong></p>
   {#if data.answers > 0}
-    <Notice variant="error" focused={form !== null}>
+    <Notice focused={form !== null}>
       {m.question_answers({ count: data.answers })}
     </Notice>
   {/if}

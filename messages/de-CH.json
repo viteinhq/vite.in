@@ -240,7 +240,7 @@
   "response_show": "Antwort ansehen",
   "response_delete": "Antwort löschen",
   "response_delete_title": "Antwort löschen?",
-  "response_delete_text": "Deine Antwort wird sofort und endgültig gelöscht, mit Begleitung und Notiz. Dein Antwortlink funktioniert danach nicht mehr. Der Gastgeber wird nicht benachrichtigt.",
+  "response_delete_text": "Deine Antwort wird sofort und endgültig gelöscht, mit allen Angaben. Dein Antwortlink funktioniert danach nicht mehr. Der Gastgeber wird nicht benachrichtigt.",
   "response_deleted_title": "Antwort gelöscht",
   "response_deleted_text": "Deine Antwort ist gelöscht, und dein Antwortlink funktioniert nicht mehr.",
   "response_deleted_back": "Zur Einladung",

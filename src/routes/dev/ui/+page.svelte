@@ -2,6 +2,9 @@
   import { resolve } from '$app/paths';
   import { m } from '#lib/paraglide/messages.js';
   import Button from '#lib/ui/Button.svelte';
+  import Checkbox from '#lib/ui/Checkbox.svelte';
+  import Choice from '#lib/ui/Choice.svelte';
+  import DateField from '#lib/ui/DateField.svelte';
   import DateTimeField from '#lib/ui/DateTimeField.svelte';
   import DesignChoice from '#lib/ui/DesignChoice.svelte';
   import Dialog from '#lib/ui/Dialog.svelte';
@@ -105,6 +108,22 @@
         value={EVENT.reply}
         disabled
       />
+    </div>
+  </section>
+
+  <section>
+    <h2>{m.sample_choice()}</h2>
+    <div class="columns">
+      <Choice legend={m.sample_silence()} name="choice" options={silence} />
+      <Choice
+        legend={m.sample_silence()}
+        name="choice-error"
+        options={silence}
+        error={m.sample_choice_error()}
+      />
+      <DateField label={m.sample_date()} name="day" hint={m.sample_message_hint()} />
+      <Checkbox label={m.sample_checkbox()} name="checkbox" checked />
+      <Checkbox label={m.sample_checkbox()} name="checkbox-off" disabled />
     </div>
   </section>
 

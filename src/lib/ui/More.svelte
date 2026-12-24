@@ -104,10 +104,6 @@
       details::details-content {
         content-visibility: visible;
       }
-
-      .inside {
-        padding-block-start: 0;
-      }
     }
   }
 </style>

@@ -240,7 +240,7 @@
   "response_show": "View response",
   "response_delete": "Delete response",
   "response_delete_title": "Delete your response?",
-  "response_delete_text": "Your response is deleted at once and for good, with companions and note. Your response link no longer works after that. The host is not notified.",
+  "response_delete_text": "Your response is deleted at once and for good, with all its details. Your response link no longer works after that. The host is not notified.",
   "response_deleted_title": "Response deleted",
   "response_deleted_text": "Your response is deleted, and your response link no longer works.",
   "response_deleted_back": "To the invitation",

@@ -158,6 +158,13 @@
     gap: var(--space-2) var(--space-4);
   }
 
+  /* On a phone, they stand at the same place in every row. */
+  @media (width < 40rem) {
+    .actions {
+      flex-basis: 100%;
+    }
+  }
+
   button {
     min-inline-size: var(--target);
     min-block-size: var(--target);
