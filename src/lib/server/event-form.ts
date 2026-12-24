@@ -8,10 +8,12 @@ import {
   type EventValues
 } from '#lib/event.ts';
 import { isTimeZone, toInstant, toLocal } from '#lib/event-time.ts';
-import { characters, isReadable } from '#lib/form-text.ts';
+import { characters, isReadable, isVisible } from '#lib/form-text.ts';
+import { highlightProblem } from '#lib/highlight.ts';
 import { matchLocale } from '#lib/locale.ts';
 import { isLocale } from '#lib/paraglide/runtime.js';
 import { MAX_COMPANIONS, MAX_NAME, parseCount } from '#lib/response.ts';
+import { designOf, isTheme, parseVariant } from '#lib/ui/themes.ts';
 import type { Event } from './db/events.ts';
 
 const MAX_YEARS_AHEAD = 2;
@@ -31,7 +33,9 @@ export type EventInput = Pick<
   | 'locationName'
   | 'address'
   | 'maxCompanions'
->;
+> &
+  /** Undefined when the form does not have the field. What is stored stays as it is then. */
+  Partial<Pick<Event, 'theme' | 'themeVariant' | 'highlight'>>;
 
 interface Result {
   /** Missing when there are problems. */
@@ -49,6 +53,8 @@ export function readEvent(form: FormData, now: Date): Result {
   const { title, hostName, startDate, startTime, endDate, endTime } = values;
   const { timeZone, location, address, description, locale } = values;
   const maxCompanions = parseCount(values.maxCompanions);
+  const { theme, highlight = '' } = values;
+  const themeVariant = parseVariant(values.themeVariant ?? '');
 
   const problems: EventProblems = {};
   if (!isReadable(title, MAX_TITLE)) problems.title = true;
@@ -58,6 +64,10 @@ export function readEvent(form: FormData, now: Date): Result {
   if (characters(description) > MAX_DESCRIPTION) problems.description = true;
   if (!isLocale(locale)) problems.locale = true;
   if (maxCompanions === null || maxCompanions > MAX_COMPANIONS) problems.maxCompanions = true;
+  if (theme !== undefined && !isTheme(theme)) problems.theme = true;
+  if (values.themeVariant !== undefined && !themeVariant) problems.themeVariant = true;
+  const tooMuch = highlightProblem(highlight);
+  if (tooMuch) problems.highlight = tooMuch;
 
   const knowsZone = isTimeZone(timeZone);
   if (!knowsZone) problems.timeZone = true;
@@ -97,7 +107,10 @@ export function readEvent(form: FormData, now: Date): Result {
     timezone: timeZone,
     locationName: location || null,
     address: address || null,
-    maxCompanions
+    maxCompanions,
+    theme,
+    themeVariant,
+    highlight: values.highlight === undefined ? undefined : isVisible(highlight) ? highlight : null
   };
   return { input, values, problems };
 }
@@ -105,6 +118,7 @@ export function readEvent(form: FormData, now: Date): Result {
 /** What the form shows for an event that exists. */
 export function eventValues(event: EventInput): EventValues {
   const { title, hostName, timezone, startsAt, endsAt, maxCompanions } = event;
+  const design = designOf(event.theme ?? '', event.themeVariant ?? 1);
   const start = toLocal(startsAt, timezone);
   const end = endsAt && toLocal(endsAt, timezone);
   return {
@@ -120,7 +134,10 @@ export function eventValues(event: EventInput): EventValues {
     description: event.description ?? '',
     // A language without translation is no choice, so the host has to make one.
     locale: matchLocale(event.locale) ?? '',
-    maxCompanions: String(maxCompanions)
+    maxCompanions: String(maxCompanions),
+    theme: design.theme,
+    themeVariant: String(design.variant),
+    highlight: event.highlight ?? ''
   };
 }
 

@@ -1,4 +1,5 @@
 import { cut, readLine, readLines, readNumberText } from './form-text.ts';
+import { MAX_HIGHLIGHT_LENGTH } from './highlight.ts';
 import { MAX_NAME } from './response.ts';
 
 /** The same limits as in the database. */
@@ -29,6 +30,10 @@ export interface EventValues {
   locale: string;
   /** As entered, also when it is not a whole number. */
   maxCompanions: string;
+  /** Missing when the form does not have the field, such as one that was opened before an update. */
+  theme?: string;
+  themeVariant?: string;
+  highlight?: string;
 }
 
 /** The fields that need a correction, for dates with the reason. */
@@ -43,6 +48,9 @@ export interface EventProblems {
   description?: true;
   locale?: true;
   maxCompanions?: true;
+  theme?: true;
+  themeVariant?: true;
+  highlight?: 'long' | 'complex';
 }
 
 /**
@@ -53,6 +61,7 @@ export function readEventValues(form: FormData): EventValues {
   // Twice the maximum is enough to shorten a text that is a little too long.
   const line = (name: string, length = MAX_SHORT) => cut(readLine(form, name), length);
   const lines = (name: string, length: number) => cut(readLines(form, name), length);
+  const given = (name: string) => (form.has(name) ? line(name) : undefined);
   return {
     title: line('title', 2 * MAX_TITLE),
     hostName: line('host_name', 2 * MAX_NAME),
@@ -65,7 +74,13 @@ export function readEventValues(form: FormData): EventValues {
     address: lines('address', 2 * MAX_ADDRESS),
     description: lines('description', 2 * MAX_DESCRIPTION),
     locale: line('locale'),
-    maxCompanions: readNumberText(form, 'max_companions')
+    maxCompanions: readNumberText(form, 'max_companions'),
+    theme: given('theme'),
+    themeVariant: given('theme_variant'),
+    // Also turns the rare characters for a new line into a space.
+    highlight: form.has('highlight')
+      ? cut(readLine(form, 'highlight').replace(/\s+/g, ' '), 2 * MAX_HIGHLIGHT_LENGTH)
+      : undefined
   };
 }
 

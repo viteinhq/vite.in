@@ -14,7 +14,10 @@ const VALID = {
   address: 'Musterweg 1\r\n8000 Zürich',
   description: 'Cake\r\n\r\nand <b>tea</b>, see https://party.example',
   locale: 'de-CH',
-  max_companions: '3'
+  max_companions: '3',
+  theme: 'papiergarten',
+  theme_variant: '2',
+  highlight: ' JA! '
 };
 const read = (fields: Record<string, string | Blob> = {}, now = NOW) => {
   const form = new FormData();
@@ -34,16 +37,23 @@ test('reads an event', () => {
       address: 'Musterweg 1\n8000 Zürich',
       description: 'Cake\n\nand <b>tea</b>, see https://party.example',
       locale: 'de-CH',
-      maxCompanions: 3
+      maxCompanions: 3,
+      theme: 'papiergarten',
+      themeVariant: 2,
+      highlight: 'JA!'
     },
     problems: {}
   });
 });
 
 test('everything that is optional may be left out', () => {
-  const nothing = { end_date: '', end_time: '', location: ' ', address: '\n', description: ' ' };
+  const nothing = {
+    ...{ end_date: '', end_time: '', location: ' ', address: '\n', description: ' ' },
+    highlight: ' '
+  };
   expect(read({ ...nothing, max_companions: '' }).input).toMatchObject({
-    ...{ endsAt: null, locationName: null, address: null, description: null, maxCompanions: 0 }
+    ...{ endsAt: null, locationName: null, address: null, description: null, maxCompanions: 0 },
+    highlight: null
   });
 });
 
@@ -61,6 +71,38 @@ test('an event that is read from the form comes back to it with the same values'
   const { input } = read();
   // A language without a translation has to be chosen again.
   expect(input && eventValues({ ...input, locale: 'fr' }).locale).toBe('');
+  // A design that no longer exists is the first one, as on every other page.
+  for (const old of [{ theme: 'plain' }, { theme: 'briefkarte', themeVariant: 7 }]) {
+    expect(input && eventValues({ ...input, ...old })).toMatchObject({
+      theme: 'plakat',
+      themeVariant: '1'
+    });
+  }
+});
+
+test('a form without the fields for the design says nothing about it', () => {
+  const form = new FormData();
+  const design = ['theme', 'theme_variant', 'highlight'];
+  for (const [name, value] of Object.entries(VALID)) {
+    if (!design.includes(name)) form.set(name, value);
+  }
+  const { input, values, problems } = readEvent(form, NOW);
+  expect(problems).toEqual({});
+  // Undefined leaves a stored event as it is, and gives a new one the first design.
+  for (const name of ['theme', 'themeVariant', 'highlight'] as const) {
+    expect(input).toHaveProperty(name, undefined);
+    expect(values).toHaveProperty(name, undefined);
+  }
+});
+
+test('a highlight has one line and something to see', () => {
+  const highlight = (text: string) => read({ highlight: text }).input?.highlight;
+  expect(highlight('4\r\n0')).toBe('40');
+  expect(highlight('A\u2028\u00a0 B')).toBe('A B');
+  expect(highlight(`A${' '.repeat(300)}B`)).toBe('A B');
+  for (const nothing of ['', ' ', '\u200b', '\u2060\u200d']) expect(highlight(nothing)).toBeNull();
+  expect(highlight('🎉'.repeat(6))).toBe('🎉'.repeat(6));
+  expect(highlight('<b>1</')).toBe('<b>1</');
 });
 
 test('an empty form names every field that is needed', () => {
@@ -74,6 +116,7 @@ test('an empty form names every field that is needed', () => {
   const file = new Blob(['x']);
   const files = Object.fromEntries(Object.keys(VALID).map((name) => [name, file]));
   expect(read(files).input).toBeUndefined();
+  expect(read(files).problems).toMatchObject({ theme: true, themeVariant: true });
 });
 
 test.each<[string, Record<string, string>, object]>([
@@ -87,6 +130,17 @@ test.each<[string, Record<string, string>, object]>([
   ['too many companions', { max_companions: '11' }, { maxCompanions: true }],
   ['fewer than none', { max_companions: '-1' }, { maxCompanions: true }],
   ['half a companion', { max_companions: '1.5' }, { maxCompanions: true }],
+  ['an unknown template', { theme: 'plain' }, { theme: true }],
+  ['no template', { theme: '' }, { theme: true }],
+  ['unknown colours', { theme_variant: '4' }, { themeVariant: true }],
+  ['colours in another way', { theme_variant: '1.0' }, { themeVariant: true }],
+  ['a highlight that is too long', { highlight: '1234567' }, { highlight: 'long' }],
+  [
+    'a highlight with too many parts',
+    { highlight: `a${'\u0301'.repeat(100)}` },
+    { highlight: 'complex' }
+  ],
+  ['an endless highlight', { highlight: `a${'\u0301'.repeat(50_000)}` }, { highlight: 'complex' }],
   ['an unknown time zone', { time_zone: 'Mars/Phobos' }, { timeZone: true }],
   ['an offset as time zone', { time_zone: '+01:00' }, { timeZone: true }],
   ['no time', { start_time: '' }, { start: 'missing' }],
@@ -133,6 +187,8 @@ test('gives back at most twice the maximum', () => {
   expect(values.title).toBe('🎉'.repeat(240));
   expect(values.hostName).toBe('🎉'.repeat(160));
   expect([...values.startDate]).toHaveLength(64);
+  expect([...(values.highlight ?? '')]).toHaveLength(200);
+  expect([...(values.theme ?? '')]).toHaveLength(64);
   expect([...values.maxCompanions]).toHaveLength(20);
 });
 

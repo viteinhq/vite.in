@@ -8,11 +8,11 @@ import type { RouteId } from '$app/types';
  */
 export const BODY_LIMIT = 64 * 1024;
 
-/** The most fields of a form, on every page. The largest form of the app has 13. */
+/** The most fields of a form, on every page. The largest form of the app has 16. */
 export const MAX_FIELDS = 100;
 
 /**
- * The texts of an event need about 58,000 bytes, again with every character as an emoji. The double
+ * The texts of an event need about 59,000 bytes, again with every character as an emoji. The double
  * also leaves room for a text that is up to twice as long as allowed, so that it can come back with
  * its problem instead of getting lost.
  */
