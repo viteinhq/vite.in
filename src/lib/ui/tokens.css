@@ -14,6 +14,7 @@
   --text-xl: 1.625rem; /* 26 */
   --text-2xl: 2.75rem; /* 44 */
   --text-figure: 5.5rem; /* 88 */
+  --text-digit: calc(100cqi / 0.75); /* one digit in the whole width, with room for other fonts */
   --text-status: clamp(var(--text-figure), 45cqi, 3 * var(--text-figure)); /* 404 */
   --text-title-long: clamp(var(--text-xl), 9cqi, var(--text-2xl)); /* needs a size container */
   --leading-tight: 0.95;

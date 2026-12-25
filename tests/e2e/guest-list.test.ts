@@ -461,6 +461,54 @@ test.describe('the forms of a host', () => {
   });
 });
 
+test('the number of guests stays in one line, however large it is', async ({ page }) => {
+  for (const [guests, companions, figure] of [
+    [2, 0, '2'],
+    [6, 10, '66'],
+    [80, 10, '880'],
+    [500, 10, '5500']
+  ] as const) {
+    const party = await createParty();
+    await withDatabase((_, pool) =>
+      pool.query(
+        `with added as (
+           insert into response (event_id, guest_name, status, edit_token_hash)
+           select $1::uuid, 'Gast', 'yes', $1::text || n from generate_series(1, $2::int) n
+           returning id
+         )
+         insert into companion (response_id, is_child)
+         select id, false from added, generate_series(1, $3::int)`,
+        [party.id, guests, companions]
+      )
+    );
+    await openGuests(page, party.hostLink);
+    const strong = page.locator('.key-figure .main strong');
+    await expect(strong).toHaveText(figure);
+    for (const width of [320, 360, 1280]) {
+      await page.setViewportSize({ width, height: 740 });
+      for (const size of ['100%', '200%']) {
+        expect(await findOverflow(page, size), `${figure} at ${width} and ${size}`).toEqual([]);
+        const measured = await strong.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const text = range.getBoundingClientRect();
+          const line = parseFloat(getComputedStyle(element).lineHeight);
+          const room = element.parentElement?.getBoundingClientRect();
+          return {
+            lines: Math.round(element.getBoundingClientRect().height / line),
+            // Some systems draw the digits a little wider.
+            fits: text.width * 1.05 <= (room?.width ?? 0)
+          };
+        });
+        expect(measured, `${figure} at ${width} and ${size}`).toEqual({ lines: 1, fits: true });
+      }
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '';
+      });
+    }
+  }
+});
+
 test.describe('the pages of the guest list', () => {
   /** Opens each page and each of its states once, with long texts. */
   async function forEachPage(page: Page, check: (name: string) => Promise<void>) {
