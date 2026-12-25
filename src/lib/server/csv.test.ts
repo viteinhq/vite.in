@@ -1,6 +1,6 @@
 import { parse } from 'csv-parse/sync';
 import { expect, test } from 'vitest';
-import { csvCell, toCsv } from './csv.ts';
+import { BYTE_ORDER_MARK, csvCell, csvRows } from './csv.ts';
 
 /** Reads a file the way a spreadsheet does. Fails when it is not well formed. */
 const read = (file: string, delimiter = ';') =>
@@ -16,8 +16,7 @@ test('every text arrives as it is', () => {
     ['1+1=2', 'a@b.example']
   ];
   for (const separator of [';', ','] as const) {
-    const file = toCsv(rows, separator);
-    expect(file.startsWith('\uFEFF')).toBe(true);
+    const file = BYTE_ORDER_MARK + csvRows(rows, separator);
     expect(file.endsWith('"\r\n')).toBe(true);
     expect(read(file, separator)).toEqual(rows);
   }
@@ -35,20 +34,38 @@ test('no formula begins at a separator inside of a text, whatever a program take
   for (const text of [
     'x;=HYPERLINK(1)',
     'x,=HYPERLINK(1)',
-    'x\n=cmd|1',
+    'x\n=cmd|1!A',
     'x\t@SUM(1)',
     'x; "=SUM(1)',
-    'x;;\n\u200B+SUM(1)'
+    'x;;\n\u200B+SUM(1)',
+    'x;+HYPERLINK("https://other.example")',
+    'x; - 1+LOG10(1)',
+    'x;=1+SUM (1)',
+    'x;=-(1)',
+    "x;=cmd|' /c calc'!A1",
+    "x,@cmd|'x'!A1"
   ]) {
     const [[value = ''] = []] = read(csvCell(text) + '\r\n');
     for (const part of value.split(/[;,\t\n]/)) expect(part).not.toMatch(/^[\s"\u200B]*[=+@-]/);
-    expect(value.replaceAll("'", '')).toBe(text);
+    expect(value.replaceAll("'", '')).toBe(text.replaceAll("'", ''));
   }
-  expect(csvCell('Bring mit:\n- Brot\n- Käse, +1 Salat')).not.toContain("'");
+});
+
+test.each([
+  'Bring mit:\n- Brot\n- Käse, +1 Salat',
+  'Ich freue mich ;-) Bis bald!',
+  'Ich bringe:\n- Brot (dunkel)\n- Käse | Wurst',
+  'a@b.ch, @anna (Insta)',
+  'Wir kommen zu zweit, =) oder zu dritt'
+])('a usual note stays as it is: %j', (text) => {
+  expect(csvCell(text)).toBe(`"${text}"`);
 });
 
 test('a long text takes no time', () => {
   const start = performance.now();
-  for (const text of ['\n', ';', ' ', '=', '"', '\u200B', '(;=']) csvCell(text.repeat(100_000));
+  for (const text of ['\n', ';', ' ', '=', '"', '\u200B', '(;=', '|', 'a|', 'a', 'a(']) {
+    csvCell(text.repeat(100_000));
+    csvCell(`x;-${text.repeat(100_000)}`);
+  }
   expect(performance.now() - start).toBeLessThan(2_000);
 });

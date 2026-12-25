@@ -9,12 +9,14 @@ const CONTROL = /^[\t\r\n]/;
 
 /**
  * Somebody may open a file with commas where semicolons are usual, or the other way round. A text
- * is cut into several cells then. So this also covers the places where a new cell could begin. The
- * signs that also begin usual text only count before a function or a reference. So a list with
- * `- Bread` in each line stays as it is.
+ * is cut into several cells then. So this also covers the places where a new cell could begin, but
+ * only for what a spreadsheet would run there: one of the signs above, and later the name of a
+ * function directly in front of a bracket, or `|` and later `!`. After `=`, any bracket counts,
+ * because usual text does not begin like that. A list with `- Bread (dark)` stays as it is.
  */
 const BREAK = /([\t\r\n;,])/;
-const ACTIVE = /^[\s\p{Cf}"]*(?:[=＝]|[+\-@＋－＠].*[(|!])/su;
+const ACTIVE =
+  /^[\s\p{Cf}"]*(?:[=＝].*\(|[+\-@＋－＠].*[\p{L}\p{N}_.]\(|[=+\-@＝＋－＠][^|]*\|.*!)/su;
 
 /** One cell. A text that looks like a formula gets an apostrophe, so that it stays a text. */
 export function csvCell(value: string): string {
@@ -24,6 +26,8 @@ export function csvCell(value: string): string {
   return `"${(isText ? "'" : '') + (first + inside).replaceAll('"', '""')}"`;
 }
 
-/** The whole file. The mark at the beginning tells Excel that this is UTF-8. */
-export const toCsv = (rows: string[][], separator: ';' | ','): string =>
-  '\uFEFF' + rows.map((row) => row.map(csvCell).join(separator) + '\r\n').join('');
+/** Stands at the beginning of a file and tells Excel that it is UTF-8. */
+export const BYTE_ORDER_MARK = '\uFEFF';
+
+export const csvRows = (rows: string[][], separator: ';' | ','): string =>
+  rows.map((row) => row.map(csvCell).join(separator) + '\r\n').join('');
