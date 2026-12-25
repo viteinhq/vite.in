@@ -57,7 +57,11 @@ export function processPicture(
 ): Promise<Processed> {
   if (signal.aborted) return Promise.resolve('gone');
   const { promise, resolve } = Promise.withResolvers<Processed>();
+  let hasFailed = false;
   const fail = (reason: string) => {
+    // A process that cannot start may report an error and its end.
+    if (hasFailed) return;
+    hasFailed = true;
     console.error(`A picture could not be processed (${reason})`);
     resolve('failed');
   };

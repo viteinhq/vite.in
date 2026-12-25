@@ -1,10 +1,12 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import sharp from 'sharp';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   animatedPng,
   animatedWebp,
+  chunksOf,
   cmyk,
   CORNERS,
   cutOff,
@@ -21,6 +23,7 @@ import {
   tooDeep,
   tooLong,
   transparent,
+  transparentPalette,
   turned,
   wideColours,
   withLongTexts
@@ -147,6 +150,30 @@ describe('a picture', { timeout: 60_000 }, () => {
     expect((await middle(picture))[3]).toBe(0);
   });
 
+  // The next three need a part of the file that programs may ignore.
+  test('keeps the opacity of a PNG with a list of colours', async () => {
+    const palette = await transparentPalette();
+    expect(chunksOf(palette)).toEqual(expect.arrayContaining(['PLTE', 'tRNS']));
+    const [clear = Buffer.alloc(0)] = await convert(palette, 'png');
+    expect((await middle(clear))[3]).toBe(0);
+  });
+
+  test('is turned as it was taken, also as PNG', async () => {
+    const sideways = await turned(6, 'png');
+    expect(chunksOf(sideways)).toContain('eXIf');
+    const [upright = Buffer.alloc(0)] = await convert(sideways, 'png');
+    expect(await readCorners(upright)).toEqual(Object.keys(CORNERS));
+  });
+
+  test('gets the colours of the web, also as PNG', async () => {
+    const wide = await wideColours('png');
+    expect(chunksOf(wide)).toContain('iCCP');
+    const [red = Buffer.alloc(0)] = await convert(wide, 'png');
+    const [r = 0, g = 255, b = 255] = await middle(red);
+    expect(r).toBeGreaterThan(245);
+    expect(Math.max(g, b)).toBeLessThan(30);
+  });
+
   test.each([
     ['WebP', 'webp', animatedWebp],
     ['PNG', 'png', animatedPng]
@@ -233,8 +260,22 @@ describe('the process', { timeout: 60_000 }, () => {
     // What Node does when the system has no more files to open: no streams, and an error later.
     vi.mocked(spawn).mockImplementationOnce(() => {
       const child = new EventEmitter();
-      process.nextTick(() => child.emit('error', Object.assign(new Error(), { code: 'EMFILE' })));
+      process.nextTick(() => {
+        child.emit('error', Object.assign(new Error(), { code: 'EMFILE' }));
+        child.emit('close', -24, null);
+      });
       return Object.assign(child, { stdin: null, stdout: null, kill: () => false }) as never;
+    });
+    expect(await processPicture(await photo(), 'jpeg', stays())).toBe('failed');
+    // Or streams that never carry anything. Then Node reports the end as well.
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      const child = new EventEmitter();
+      const streams = { stdin: new PassThrough(), stdout: new PassThrough() };
+      process.nextTick(() => {
+        child.emit('error', Object.assign(new Error(), { code: 'ENOENT' }));
+        child.emit('close', -2, null);
+      });
+      return Object.assign(child, streams, { kill: () => false }) as never;
     });
     expect(await processPicture(await photo(), 'jpeg', stays())).toBe('failed');
     vi.mocked(spawn).mockImplementationOnce(() => {
@@ -243,6 +284,7 @@ describe('the process', { timeout: 60_000 }, () => {
     expect(await processPicture(await photo(), 'jpeg', stays())).toBe('failed');
     expect(log.mock.calls).toEqual([
       ['A picture could not be processed (code EMFILE)'],
+      ['A picture could not be processed (code ENOENT)'],
       ['A picture could not be processed (code ENOMEM)']
     ]);
   });

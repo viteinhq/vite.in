@@ -54,7 +54,10 @@ export async function readCorners(picture: Uint8Array) {
 }
 
 /** How a camera stores a picture that it says to turn in this way, from 1 to 8. */
-export async function turned(orientation: number): Promise<Buffer> {
+export async function turned(
+  orientation: number,
+  format: 'jpeg' | 'png' = 'jpeg'
+): Promise<Buffer> {
   const upright = await corners();
   // What a camera with this number has seen. The number says how to undo it.
   const undo: Record<number, (picture: Sharp) => Sharp> = {
@@ -69,10 +72,9 @@ export async function turned(orientation: number): Promise<Buffer> {
   };
   // sharp always mirrors first, whatever the order here is.
   const stored = await (undo[orientation] ?? ((it) => it))(sharp(upright)).png().toBuffer();
-  return sharp(stored)
-    .withMetadata({ orientation })
-    .jpeg({ quality: 100, chromaSubsampling: '4:4:4' })
-    .toBuffer();
+  const result = sharp(stored).withMetadata({ orientation });
+  if (format === 'png') return result.png().toBuffer();
+  return result.jpeg({ quality: 100, chromaSubsampling: '4:4:4' }).toBuffer();
 }
 
 /** Adds a segment to a JPEG, directly behind its first two bytes. */
@@ -115,13 +117,20 @@ export async function secretPhoto(): Promise<Buffer> {
 }
 
 /** Pure red of a screen with more colours than the web. */
-export const wideColours = () => plain(300, 200, '#ff0000').withIccProfile('p3').jpeg().toBuffer();
+export const wideColours = (format: 'jpeg' | 'png' = 'jpeg') =>
+  plain(300, 200, '#ff0000').withIccProfile('p3').toFormat(format).toBuffer();
 
 export const cmyk = () => plain(300, 200, '#ff0000').toColourspace('cmyk').jpeg().toBuffer();
 
 export const transparent = () =>
   sharp({ create: { width: 200, height: 100, channels: 4, background: '#ff000000' } })
     .png()
+    .toBuffer();
+
+/** The same with a list of colours, whose opacity stands in a part of its own. */
+export const transparentPalette = async () =>
+  sharp(await transparent())
+    .png({ palette: true })
     .toBuffer();
 
 /** Two pictures one after the other: first red, then blue. */
@@ -179,6 +188,15 @@ export async function animatedPng(): Promise<Buffer> {
 /** Puts further parts into a PNG, behind its first one. */
 const addChunks = (png: Buffer, chunks: Buffer[]) =>
   Buffer.concat([png.subarray(0, 33), ...chunks, png.subarray(33)]);
+
+/** The types of all parts of a PNG. */
+export function chunksOf(png: Buffer): string[] {
+  const types: string[] = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    types.push(png.toString('latin1', at + 4, at + 8));
+  }
+  return types;
+}
 
 /** A small PNG with many texts that would take 1.5 GB when somebody unpacks them. */
 export async function withLongTexts(): Promise<Buffer> {

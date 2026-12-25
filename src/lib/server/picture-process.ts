@@ -37,8 +37,8 @@ sharp.concurrency(1);
 const chunks: Buffer[] = [];
 for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
 
-/** What a PNG says about its colours and how to turn it. */
-const USEFUL = ['tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'eXIf'];
+/** What the library uses of a PNG besides its pixels: opacity, colours and how to turn it. */
+const USEFUL = ['tRNS', 'iCCP', 'eXIf'];
 
 /**
  * Leaves out all parts of a PNG that do not matter for its pixels, such as texts. The library would
