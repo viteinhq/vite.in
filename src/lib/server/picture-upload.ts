@@ -1,4 +1,4 @@
-import { isHttpError, type RequestEvent } from '@sveltejs/kit';
+import { error, isHttpError, type RequestEvent } from '@sveltejs/kit';
 import { characters, cut, isVisible, readLine } from '#lib/form-text.ts';
 import {
   DEFAULT_FOCUS,
@@ -11,7 +11,7 @@ import {
 } from '#lib/picture.ts';
 import { hostToken } from './access.ts';
 import { BODY_LIMIT } from './body-limits.ts';
-import { limitBody, refuseBody } from './body.ts';
+import { readLimited, refuseBody } from './body.ts';
 import { readConfig } from './config.ts';
 import { getDatabase } from './db/client.ts';
 import type { Event } from './db/events.ts';
@@ -37,12 +37,18 @@ const MAX_PICTURE = 10 * 1024 * 1024;
 /** How long an upload waits for its turn, in milliseconds. */
 const PATIENCE = 15_000;
 /**
- * Uploads whose content is in memory, with 30 to 40 MB for each of the largest. All others wait in
+ * Uploads whose content is in memory, see `docs/betrieb.md` for how much they need. All others wait in
  * the network, before they are read. More than are processed, because a slow phone needs minutes.
  */
 const bodies = createPlaces(8, PATIENCE);
 /** Pictures that are processed. This needs far more memory than the upload itself. */
 const processing = createPlaces(2, PATIENCE);
+
+/**
+ * The content of the uploads that `readUpload` has not taken yet. Not as the body of a request:
+ * packing and unpacking it would need its memory several times.
+ */
+const contents = new WeakMap<Request, Buffer<ArrayBuffer>>();
 
 /** The only form that may be larger, see `body-limits.ts` for all others. */
 const ROUTE = '/e/[public_id]/host/image';
@@ -61,20 +67,20 @@ export const isUpload = ({ request, route, url }: RequestEvent): boolean =>
   /^multipart\/form-data\b/i.test(request.headers.get('content-type') ?? '');
 
 /**
- * Reads the body of an upload, if a host sends it and there is room for it. Otherwise, nothing is
- * read, and reading the body fails with the status that explains why: 404 without the right to the
- * event, 409 when it can no longer be changed, 413 when the body is too large, 503 when too many
- * others upload something. If the database fails, reading the body fails in the same way, so that
- * the visitor sees the usual page for errors. `leave` frees the place. The caller does so once the
- * answer is ready.
+ * Reads the body of an upload, if a host sends it and there is room for it, and keeps it for
+ * `readUpload`. Otherwise, nothing is read, and reading the body fails with the status that explains
+ * why: 404 without the right to the event, 409 when it can no longer be changed, 413 when the body is
+ * too large, 503 when too many others upload something. If the database fails, reading the body
+ * fails in the same way, so that the visitor sees the usual page for errors. `leave` frees the place.
+ * The caller does so once the answer is ready.
  */
 export async function admitUpload(
   event: RequestEvent
 ): Promise<{ request: Request; leave: Leave }> {
   const { params, request } = event;
-  const refuse = (reason: number | Error) => ({
+  const refuse = (reason: number | Error, leave: Leave = () => {}) => ({
     request: refuseBody(request, reason),
-    leave: () => {}
+    leave
   });
   const token = hostToken(event);
   let hosted;
@@ -85,18 +91,22 @@ export async function admitUpload(
   }
   if (!hosted) return refuse(404);
   if (!hosted.editable) return refuse(409);
+
   const limit = MAX_PICTURE + BODY_LIMIT;
-  // Needs no memory, so it needs no place either.
-  if (Number(request.headers.get('content-length')) > limit) {
-    return { request: await limitBody(request, limit), leave: () => {} };
-  }
-  const leave = await bodies.enter(request.signal);
+  // One that is too large needs no memory, so it needs no place either.
+  const isTooLarge = Number(request.headers.get('content-length')) > limit;
+  const leave = isTooLarge ? () => {} : await bodies.enter(request.signal);
   if (!leave) return refuse(503);
   try {
-    return { request: await limitBody(request, limit), leave };
-  } catch (error) {
+    const content = await readLimited(request, limit);
+    if (typeof content === 'number') return refuse(content, leave);
+    const { method, headers, signal, url } = request;
+    const admitted = new Request(url, { method, headers, signal });
+    contents.set(admitted, content);
+    return { request: admitted, leave };
+  } catch (cause) {
     leave();
-    throw error;
+    throw cause;
   }
 }
 
@@ -104,16 +114,19 @@ const PROBLEMS: Record<number, PictureProblem> = { 408: 'slow', 413: 'large', 50
 
 /** The form of an upload, or why it was not read. Every other reason ends the request. */
 export async function readUpload(request: Request): Promise<FormData | PictureProblem | 'closed'> {
-  let body: Buffer<ArrayBuffer>;
+  const content = contents.get(request);
+  contents.delete(request);
+  if (content) return readPictureForm(content, request.headers.get('content-type') ?? '');
   try {
-    body = Buffer.from(await request.arrayBuffer());
+    // Fails with the reason, see `admitUpload`.
+    await request.arrayBuffer();
+    error(400);
   } catch (cause) {
     const status = isHttpError(cause) ? cause.status : 0;
     const reason = status === 409 ? 'closed' : PROBLEMS[status];
     if (reason) return reason;
     throw cause;
   }
-  return readPictureForm(body, request.headers.get('content-type') ?? '');
 }
 
 /** The file of the form. Browsers send an empty one without a name when nothing is chosen. */
@@ -159,9 +172,8 @@ export async function orBusy<Result>(change: Promise<Result>): Promise<Result | 
 /** Checks the file and makes the pictures for the invitation out of it. */
 async function convert(file: File, signal: AbortSignal): Promise<Buffer[] | PictureProblem> {
   if (file.size > maxPictureSize()) return 'large';
-  const input = Buffer.from(await file.arrayBuffer());
-  if (input.length === 0) return 'unreadable';
-  const format = detectFormat(input);
+  if (file.size === 0) return 'unreadable';
+  const format = detectFormat(Buffer.from(await file.slice(0, 64).arrayBuffer()));
   if (!format) return 'format';
   if (format === 'heic') return 'heic';
   // Before all the work. The folder is checked once more when the files are written.
@@ -173,6 +185,8 @@ async function convert(file: File, signal: AbortSignal): Promise<Buffer[] | Pict
   const leave = await processing.enter(signal);
   if (!leave) return 'busy';
   try {
+    // Not before its turn, because this is another copy.
+    const input = new Uint8Array(await file.arrayBuffer());
     const result = await processPicture(input, format, signal);
     // Not the fault of the picture. Nobody waits for the answer of a visitor who has gone.
     return result === 'failed' || result === 'gone' ? 'storage' : result;

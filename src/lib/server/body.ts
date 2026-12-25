@@ -27,7 +27,7 @@ async function readBody(
   body: ReadableStream<Uint8Array<ArrayBuffer>>,
   limit: number,
   announced: number
-): Promise<Uint8Array<ArrayBuffer> | 408 | 413> {
+): Promise<Buffer<ArrayBuffer> | 408 | 413> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   const late = Promise.withResolvers<'late'>();
@@ -126,8 +126,8 @@ export const refuseBody = (request: Request, reason: number | Error): Request =>
 export async function readLimited(
   request: Request,
   limit: number
-): Promise<Uint8Array<ArrayBuffer> | number> {
-  if (!request.body) return new Uint8Array();
+): Promise<Buffer<ArrayBuffer> | number> {
+  if (!request.body) return Buffer.alloc(0);
   // The announced size may be missing or wrong, so it can only reject.
   const announced = Number(request.headers.get('content-length'));
   const read = await readBody(request.body, limit, announced).catch((cause: unknown) =>
