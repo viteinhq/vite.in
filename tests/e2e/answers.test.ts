@@ -213,9 +213,7 @@ for (const locale of ['de-CH', 'en-GB'] as const) {
 
         const radios = status(page).getByRole('radio');
         await expect(radios).toHaveCount(left.length);
-        await expect(status(page).getByRole('radiogroup')).toHaveAccessibleDescription(
-          new RegExp(message.replaceAll('.', '\\.'))
-        );
+        await expect(status(page).getByRole('radiogroup')).toHaveAccessibleDescription(message);
         await expect(radios.first()).toBeFocused();
         await expect(page.locator('[autofocus]')).toHaveCount(1);
         await expect(page.getByRole('alert')).toHaveCount(0);
