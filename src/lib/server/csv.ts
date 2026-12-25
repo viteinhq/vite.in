@@ -34,15 +34,22 @@ const NEEDED = new RegExp(
   'gu'
 );
 
+function lastNeeded(text: string): number {
+  let last = -1;
+  for (const { index } of text.matchAll(NEEDED)) last = index;
+  return last;
+}
+
 /** One cell. A text that looks like a formula gets an apostrophe, so that it stays a text. */
 export function csvCell(value: string): string {
-  // The whole rest of the text counts, because not every separator ends a cell.
-  let lastNeeded = -1;
-  for (const { index } of value.matchAll(NEEDED)) lastNeeded = index;
+  // The whole rest of the text counts, because not every separator ends a cell. Few texts need
+  // this search, and it takes much longer than everything else.
+  let last: number | undefined;
   let position = 0;
   const parts = value.split(BREAK).map((part, index) => {
     const isFormula =
-      index > 0 && (EQUALS.test(part) || (SIGN.test(part) && lastNeeded > position));
+      index > 0 &&
+      (EQUALS.test(part) || (SIGN.test(part) && (last ??= lastNeeded(value)) > position));
     position += part.length;
     return isFormula ? `'${part}` : part;
   });
