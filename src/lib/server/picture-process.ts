@@ -23,6 +23,8 @@ const [, format = '', ...numbers] = process.argv;
 const [maxPixels = 0, maxSide = 0, maxBytes = 0, ...widths] = numbers.map(Number);
 /** How much higher than wide a picture may be. WebP could not store all others. */
 const MAX_HEIGHT = 4;
+/** The largest profile of colours in bytes. Those for printing have up to 3 million. */
+const MAX_PROFILE = 4_000_000;
 /** The exit codes for a picture that cannot be used. All others mean that something is broken. */
 const UNREADABLE = 10;
 const TOO_MANY_PIXELS = 11;
@@ -76,7 +78,7 @@ try {
   // By default, only the first picture of an animation. The size is checked once more below, so that
   // the reason is known.
   const options = { failOn: 'error', limitInputPixels: maxPixels } as const;
-  const { width, height, channels, depth } = await sharp(input, {
+  const { width, height, channels, depth, icc } = await sharp(input, {
     ...options,
     limitInputPixels: false
   }).metadata();
@@ -86,6 +88,8 @@ try {
   if (pixels > maxPixels || Math.max(width, height) > maxSide || bytes > maxBytes) {
     process.exit(TOO_MANY_PIXELS);
   }
+  // The library holds it several times, and it does not count above.
+  if (icc && icc.length > MAX_PROFILE) process.exit(UNREADABLE);
   // Turned as it was taken, with the colours of the web. Pixels alone carry no metadata.
   const [largest = 0] = widths;
   const { data, info } = await sharp(input, options)

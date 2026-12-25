@@ -14,6 +14,7 @@ import {
   huge,
   photo,
   polyglot,
+  printed,
   readCorners,
   SCRIPT,
   secretPhoto,
@@ -26,7 +27,8 @@ import {
   transparentPalette,
   turned,
   wideColours,
-  withLongTexts
+  withLongTexts,
+  withProfile
 } from '../../../tests/pictures.ts';
 import type { PictureFormat } from './picture-format.ts';
 import code from './picture-process.ts?raw';
@@ -145,6 +147,20 @@ describe('a picture', { timeout: 60_000 }, () => {
     expect(Math.max(green, blue)).toBeLessThan(80);
   });
 
+  test('may have a profile of up to 4 MB, as for printing', async () => {
+    for (const size of [1_000_000, 3_000_000, 4_000_000]) {
+      const input = await printed(size);
+      const { icc, space } = await sharp(input).metadata();
+      expect([icc?.length, space]).toEqual([size, 'cmyk']);
+      const [red = 0, green = 255, blue = 255] = await middle((await convert(input))[0]!);
+      expect(red).toBeGreaterThan(200);
+      expect(Math.max(green, blue)).toBeLessThan(80);
+    }
+    const png = await withProfile(4_000_000);
+    expect((await sharp(png).metadata()).icc).toHaveLength(4_000_000);
+    expect(await convert(png, 'png')).toHaveLength(2);
+  });
+
   test('stays transparent', async () => {
     const [picture = Buffer.alloc(0)] = await convert(await transparent(), 'png');
     expect((await middle(picture))[3]).toBe(0);
@@ -219,6 +235,8 @@ describe('what is no picture of its format', { timeout: 60_000 }, () => {
     ['more than 50 million pixels', 'png', huge, 'pixels'],
     ['a side of more than 30,000 pixels', 'png', tooLong, 'pixels'],
     ['more than 200 million bytes', 'png', tooDeep, 'pixels'],
+    ['a JPEG with a profile of more than 4 MB', 'jpeg', () => printed(4_000_004), 'unreadable'],
+    ['a PNG with a profile of more than 4 MB', 'png', () => withProfile(4_000_004), 'unreadable'],
     ['nothing', 'jpeg', () => Buffer.alloc(0), 'unreadable'],
     // Even if the check of the first bytes let them through.
     ['SVG', 'png', svg, 'unreadable'],

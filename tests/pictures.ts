@@ -207,6 +207,39 @@ export async function withLongTexts(): Promise<Buffer> {
   return addChunks(await corners(), chunks);
 }
 
+/** A profile for printing, made longer with zeros. Programs only use the parts that it lists. */
+async function printProfile(size: number): Promise<Buffer> {
+  const { icc = Buffer.alloc(0) } = await sharp(
+    await plain(9, 9).withIccProfile('cmyk').jpeg().toBuffer()
+  ).metadata();
+  const profile = Buffer.concat([icc, Buffer.alloc(size - icc.length)]);
+  profile.writeUInt32BE(size);
+  return profile;
+}
+/** A picture for printing, pure red, whose profile has as many bytes as asked for. */
+export async function printed(size: number): Promise<Buffer> {
+  const profile = await printProfile(size);
+  const PART = 65_000;
+  const count = Math.ceil(size / PART);
+  let jpeg = await cmyk();
+  // The last part first, because each one goes directly behind the beginning of the file.
+  for (let number = count; number > 0; number--) {
+    const part = profile.toString('latin1', (number - 1) * PART, number * PART);
+    const head = `ICC_PROFILE\0${String.fromCharCode(number, count)}`;
+    jpeg = addSegment(jpeg, 0xe2, head + part);
+  }
+  return jpeg;
+}
+/** The same for a PNG, whose profile is compressed. Its size has to be a multiple of four. */
+export async function withProfile(size: number): Promise<Buffer> {
+  const profile = Buffer.alloc(size);
+  const { icc = Buffer.alloc(0) } = await sharp(await wideColours()).metadata();
+  icc.copy(profile);
+  profile.writeUInt32BE(size);
+  const content = Buffer.concat([Buffer.from('Profile\0\0'), deflateSync(profile)]);
+  return addChunks(await corners(), [chunk('iCCP', content)]);
+}
+
 /** Fills a picture up to the largest file, with bytes that mean nothing. */
 const filled = async (picture: Promise<Buffer>) => {
   const content = await picture;
