@@ -32,10 +32,11 @@ The app needs a Postgres database, for example a temporary one:
 
 ```sh
 docker run --rm -d --name vitein-db -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:19-alpine
-ORIGIN=http://localhost:5173 DATABASE_URL=postgres://postgres@localhost:5432/postgres pnpm dev
+mkdir -p .data
+ORIGIN=http://localhost:5173 DATA_DIR="$PWD/.data" DATABASE_URL=postgres://postgres@localhost:5432/postgres pnpm dev
 ```
 
-It creates the schema at the start. All settings are described in [docs/betrieb.md](docs/betrieb.md).
+It creates the schema at the start. Pictures of invitations go to `.data`, which Git ignores. All settings are described in [docs/betrieb.md](docs/betrieb.md).
 
 Working with Claude Code also requires `jq` for the hooks in `.claude/hooks/` and the Svelte plugin: `/plugin marketplace add sveltejs/ai-tools`, then install the plugin `svelte`.
 
