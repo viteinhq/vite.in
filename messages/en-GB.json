@@ -374,6 +374,8 @@
   "answers_intro": "This counts the answers of guests who come or may come. Companions do not count here.",
   "answers_none": "You have not asked your guests any questions.",
   "answers_answer": "Answer",
+  "answers_yes": "Coming",
+  "answers_maybe": "Maybe",
   "answers_answered": "answered",
   "answers_unanswered": "not answered",
   "answers_all": "Read all {count} answers",

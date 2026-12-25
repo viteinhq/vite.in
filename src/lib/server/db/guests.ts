@@ -42,9 +42,13 @@ const guestFields = {
     and coalesce(${response.guestStatusAt} >= ${event.rsvpDeadline}, false)`
 };
 
-/** How many questions with a duty a guest who comes has not answered. */
+/**
+ * How many questions with a duty a guest who comes has not answered. The host has entered some
+ * without asking them.
+ */
 const unanswered = sql<number>`(select count(*)::int from question
   where question.event_id = response.event_id and question.required and response.status = 'yes'
+    and not response.added_by_host
     and not exists (select from answer
       where answer.response_id = response.id and answer.question_id = question.id))`;
 

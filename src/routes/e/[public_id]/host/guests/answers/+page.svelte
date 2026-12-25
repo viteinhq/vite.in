@@ -60,8 +60,8 @@
           <thead>
             <tr>
               <th scope="col">{m.answers_answer()}</th>
-              <th class="number" scope="col">{RESPONSE_LABELS.yes()}</th>
-              <th class="number" scope="col">{RESPONSE_LABELS.maybe()}</th>
+              <th class="number" scope="col">{m.answers_yes()}</th>
+              <th class="number" scope="col">{m.answers_maybe()}</th>
             </tr>
           </thead>
           <tbody>
@@ -116,7 +116,7 @@
 
   th,
   td {
-    padding-block: var(--space-2);
+    padding: var(--space-2) 0;
     border-block-end: var(--border) solid var(--color-line);
     vertical-align: baseline;
   }

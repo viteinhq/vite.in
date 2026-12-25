@@ -374,6 +374,8 @@
   "answers_intro": "Gezählt sind Antworten von Gästen, die zusagen oder vielleicht kommen. Begleitpersonen zählen hier nicht mit.",
   "answers_none": "Du hast deinen Gästen keine Fragen gestellt.",
   "answers_answer": "Antwort",
+  "answers_yes": "Zugesagt",
+  "answers_maybe": "Vielleicht",
   "answers_answered": "beantwortet",
   "answers_unanswered": "nicht beantwortet",
   "answers_all": "Alle {count} Antworten lesen",

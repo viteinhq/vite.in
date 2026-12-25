@@ -120,6 +120,9 @@ describe.each(POSTGRES_VERSIONS)('the guest list on Postgres %i', (version) => {
         expect((await app.enter(party, fields)).status).toBe(WRONG);
       }
       expect(await stored(party)).toHaveLength(1);
+      // Nobody has asked the guest, so nothing is missing.
+      expect((await app.enter(party)).status).toBe(OK);
+      expect(await list(party)).not.toContain('not answered');
     });
 
     test('exists once for each form, however often it arrives', async () => {
