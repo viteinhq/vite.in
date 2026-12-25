@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
+  import { page } from '$app/state';
   import EventInvitation from '#lib/EventInvitation.svelte';
   import { m } from '#lib/paraglide/messages.js';
   import Notice from '#lib/ui/Notice.svelte';
@@ -6,6 +8,11 @@
   import ResponseForm from './ResponseForm.svelte';
 
   let { data, form }: PageProps = $props();
+  const params = $derived({ public_id: page.params.public_id ?? '' });
+  const isOpen = $derived(data.open && !data.paused && !data.full);
+  const whyNot = $derived(
+    !data.open ? m.response_closed : data.paused ? m.response_paused : m.response_full
+  );
 </script>
 
 <svelte:head>
@@ -13,22 +20,44 @@
 </svelte:head>
 
 <main>
-  <EventInvitation facts={data.facts} design={data.design} locale={data.locale}>
-    {#if data.open && !data.full}
+  <EventInvitation facts={data.facts} design={data.design} locale={data.locale} open={isOpen}>
+    {#if data.responded}
+      <p class="own">
+        {m.response_exists()}
+        <a class="standalone" href={resolve('/e/[public_id]/reply', params)}>{m.response_show()}</a>
+        <a class="standalone" href={resolve('/e/[public_id]/reply/delete', params)}>
+          {m.response_delete()}
+        </a>
+      </p>
+    {/if}
+    {#if isOpen}
       {#if form?.used}
         <Notice focused>{m.response_used()}</Notice>
       {/if}
       <ResponseForm
         values={form?.values}
         problems={form?.problems}
+        rejected={form !== null && !form.used}
+        choices={data.choices}
         maxCompanions={data.maxCompanions}
+        questions={data.questions}
         submitLabel={m.response_send()}
       >
         <input type="hidden" name="token" value={form?.token ?? data.token} />
       </ResponseForm>
     {:else}
       <!-- Only after a form, the guest does not expect it. -->
-      <Notice focused={form !== null}>{data.open ? m.response_full() : m.response_closed()}</Notice>
+      <Notice focused={form !== null}>{whyNot()}</Notice>
     {/if}
   </EventInvitation>
 </main>
+
+<style>
+  .own {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-4);
+    font-size: var(--text-sm);
+  }
+</style>

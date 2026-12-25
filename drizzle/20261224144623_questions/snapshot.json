@@ -1,0 +1,680 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "bdc2954c-2f94-4fee-b909-69907d70b55b",
+  "prevIds": [
+    "6a491242-de7b-45da-8864-442906a17475"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "answer"
+      ],
+      "writes": [
+        "s|tbl|public.answer",
+        "n|tbl|public.answer",
+        "e|tbl|public.answer",
+        "n|rel|public.answer",
+        "n|type|public.answer",
+        "n|rel|public.answer_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "question"
+      ],
+      "writes": [
+        "s|tbl|public.question",
+        "n|tbl|public.question",
+        "e|tbl|public.question",
+        "n|rel|public.question",
+        "n|type|public.question",
+        "n|rel|public.question_pkey",
+        "n|rel|public.question_event_id_id_unique"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "rsvp_date"
+      ],
+      "writes": [
+        "s|col|public.event.rsvp_date",
+        "n|col|public.event.rsvp_date",
+        "e|col|public.event.rsvp_date"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "allow_maybe"
+      ],
+      "writes": [
+        "s|col|public.event.allow_maybe",
+        "n|col|public.event.allow_maybe",
+        "e|col|public.event.allow_maybe"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "responses_closed_at"
+      ],
+      "writes": [
+        "s|col|public.event.responses_closed_at",
+        "n|col|public.event.responses_closed_at",
+        "e|col|public.event.responses_closed_at"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "response",
+        "guest_status_at"
+      ],
+      "writes": [
+        "s|col|public.response.guest_status_at",
+        "n|col|public.response.guest_status_at",
+        "e|col|public.response.guest_status_at"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "response"
+      ],
+      "writes": [
+        "s|uq|public.response.response_event_id_id_unique",
+        "n|uq|public.response.response_event_id_id_unique",
+        "e|uq|public.response.response_event_id_id_unique",
+        "n|con|public.response.response_event_id_id_unique",
+        "n|rel|public.response_event_id_id_unique"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|col|public.response.event_id",
+        "n|col|public.response.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "answer",
+        "answer_question_id_index"
+      ],
+      "writes": [
+        "s|idx|public.answer_question_id_index",
+        "n|idx|public.answer_question_id_index",
+        "e|idx|public.answer_question_id_index",
+        "n|rel|public.answer_question_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.answer",
+        "n|sch|public",
+        "n|col|public.answer.question_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "answer"
+      ],
+      "writes": [
+        "s|fk|public.answer.answer_event_id_response_id_response_event_id_id_fkey",
+        "n|fk|public.answer.answer_event_id_response_id_response_event_id_id_fkey",
+        "e|fk|public.answer.answer_event_id_response_id_response_event_id_id_fkey",
+        "n|con|public.answer.answer_event_id_response_id_response_event_id_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.answer",
+        "n|sch|public",
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|col|public.answer.event_id",
+        "n|col|public.answer.response_id",
+        "n|col|public.response.event_id",
+        "n|col|public.response.id",
+        "e|uniqueness|public.response.event_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "answer"
+      ],
+      "writes": [
+        "s|fk|public.answer.answer_event_id_question_id_question_event_id_id_fkey",
+        "n|fk|public.answer.answer_event_id_question_id_question_event_id_id_fkey",
+        "e|fk|public.answer.answer_event_id_question_id_question_event_id_id_fkey",
+        "n|con|public.answer.answer_event_id_question_id_question_event_id_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.answer",
+        "n|sch|public",
+        "n|tbl|public.question",
+        "n|sch|public",
+        "n|col|public.answer.event_id",
+        "n|col|public.answer.question_id",
+        "n|col|public.question.event_id",
+        "n|col|public.question.id",
+        "e|uniqueness|public.question.event_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "question"
+      ],
+      "writes": [
+        "s|fk|public.question.question_event_id_event_id_fkey",
+        "n|fk|public.question.question_event_id_event_id_fkey",
+        "e|fk|public.question.question_event_id_event_id_fkey",
+        "n|con|public.question.question_event_id_event_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.question",
+        "n|sch|public",
+        "n|tbl|public.event",
+        "n|sch|public",
+        "n|col|public.question.event_id",
+        "n|col|public.event.id",
+        "e|uniqueness|public.event.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "answer",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "question",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "answer",
+        "name": "event_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "answer",
+        "name": "response_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "answer",
+        "name": "question_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "answer",
+        "name": "value",
+        "type": "varchar(500)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event",
+        "name": "rsvp_date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event",
+        "name": "allow_maybe",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event",
+        "name": "responses_closed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "event_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "label",
+        "type": "varchar(200)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "type",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "options",
+        "type": "varchar(80)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "required",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "guest_status_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "answer",
+        "name": "answer_question_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "question_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "answer",
+        "name": "answer_event_id_response_id_response_event_id_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "event_id",
+          "response_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "response",
+        "columnsTo": [
+          "event_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "answer",
+        "name": "answer_event_id_question_id_question_event_id_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "event_id",
+          "question_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "question",
+        "columnsTo": [
+          "event_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "question_event_id_event_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "event_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "event",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "answer",
+        "name": "answer_pkey",
+        "columns": [
+          "response_id",
+          "question_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "question_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "question_event_id_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "event_id",
+          "id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "response_event_id_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "event_id",
+          "id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "question_type_check",
+        "value": "\"type\" in ('text', 'choice', 'yes_no', 'diet')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "question_position_check",
+        "value": "\"position\" between 1 and 5",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "question_options_check",
+        "value": "case when \"type\" = 'choice'\n        then coalesce(cardinality(\"options\") between 2 and 8, false)\n        else \"options\" is null end",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "question",
+        "name": "question_diet_optional_check",
+        "value": "\"type\" <> 'diet' or not \"required\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

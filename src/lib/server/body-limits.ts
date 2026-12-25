@@ -1,14 +1,14 @@
 import type { RouteId } from '$app/types';
 
 /**
- * The largest body of a request in bytes. The longest response needs about 7,000: every character
+ * The largest body of a request in bytes. The longest response needs about 47,000: every character
  * as an emoji, which a form sends as twelve bytes. Together with `MAX_FIELDS`, this keeps the time to
  * answer a request with any form at about ten milliseconds, also with the larger limit below. The
  * time to read a form grows no faster than its size.
  */
 export const BODY_LIMIT = 64 * 1024;
 
-/** The most fields of a form, on every page. The largest form of the app has 16. */
+/** The most fields of a form, on every page. The largest form of the app has 20. */
 export const MAX_FIELDS = 100;
 
 /**

@@ -283,9 +283,14 @@ describe('publishing', () => {
     }
     expect(await read(draft.address)).toEqual(published);
     expect(published.status).toBe('published');
-    // The cookie lasts as long as the event now does.
+    // The cookie lasts as long as the event now does, at any time of the day.
+    const { startsAt, deleteAfter } = published;
+    expect((deleteAfter.getTime() - startsAt.getTime()) / DAY).toBeCloseTo(30, 1);
     const seconds = /Max-Age=(\d+)/.exec(answers[0]?.headers['set-cookie']?.[0] ?? '')?.[1];
-    expect(Number(seconds) / (DAY / 1000)).toBeCloseTo(37, 0);
+    expect(Number(seconds) / (DAY / 1000)).toBeCloseTo(
+      (deleteAfter.getTime() - Date.now()) / DAY,
+      2
+    );
     expect((await get(draft.address)).status).toBe(200);
     // The preview is only for drafts.
     const { headers } = await get(`${draft.address}/host/preview`, draft.cookie);

@@ -92,7 +92,7 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       const created = await createResponse(db, publicId, token, allowed);
       if (typeof created !== 'object') throw new Error('The response was not created');
       expect(await changeResponse(db, publicId, token, created.id, crowded)).toBe('crowded');
-      expect(await listResponses(db, id)).toEqual([allowed]);
+      expect(await listResponses(db, id)).toEqual([{ ...allowed, late: false }]);
     });
 
     test('are part of the comparison when a form arrives again', async () => {
@@ -128,7 +128,8 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
           inputs.map((input) => changeResponse(db, publicId, token, created.id, input))
         );
         const [stored] = await listResponses(db, id);
-        expect(stored).toEqual(inputs.find(({ guestName }) => guestName === stored?.guestName));
+        const last = inputs.find(({ guestName }) => guestName === stored?.guestName);
+        expect(stored).toEqual({ ...last, late: false });
       }
     });
   });
@@ -210,7 +211,7 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       const links = await db.select().from(hostLink).where(eq(hostLink.eventId, a.id));
       expect(links).toEqual([]);
       // The other event still has everything.
-      expect(await listResponses(db, b.id)).toEqual([input]);
+      expect(await listResponses(db, b.id)).toEqual([{ ...input, late: false }]);
     });
 
     test('does not work with a revoked link or after the end', async () => {

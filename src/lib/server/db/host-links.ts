@@ -6,6 +6,9 @@ import type { EventInput } from '../event-form.ts';
 import {
   createEvent,
   isEditable,
+  isLate,
+  isOpen,
+  isPaused,
   isPublicId,
   notExpired,
   updateEvent,
@@ -24,11 +27,13 @@ const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 /** Finds the event that a host link opens. Undefined when the link is unknown or revoked. */
 async function findByToken(db: NodePgDatabase, token: string) {
   const [found] = await db
-    .select({ event, editable: isEditable })
+    .select({ event, editable: isEditable, open: isOpen, paused: isPaused, late: isLate })
     .from(hostLink)
     .innerJoin(event, eq(event.id, hostLink.eventId))
     .where(validLink(token));
-  return found && { ...found.event, editable: found.editable };
+  if (!found) return undefined;
+  const { event: all, ...state } = found;
+  return { ...all, ...state };
 }
 
 /**
@@ -36,7 +41,7 @@ async function findByToken(db: NodePgDatabase, token: string) {
  * transaction. So publishing, editing and an old form never overlap, and each of them sees what the
  * one before has done.
  */
-async function lockHosted(tx: NodePgDatabase, token: string, publicId?: string) {
+export async function lockHosted(tx: NodePgDatabase, token: string, publicId?: string) {
   const ofLink = tx
     .select({ id: hostLink.eventId })
     .from(hostLink)
@@ -134,6 +139,31 @@ export async function changeHostedEvent(
   });
 }
 
+/**
+ * Closes the responses of a published event until it starts, or opens them again. Twice changes
+ * nothing. `ended` when guests cannot respond anyway, undefined without the right to it.
+ */
+export async function pauseResponses(
+  db: NodePgDatabase,
+  publicId: string,
+  token: string,
+  paused: boolean
+): Promise<'changed' | 'ended' | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  return db.transaction(async (tx) => {
+    const found = await lockHosted(tx, token, publicId);
+    if (!found) return undefined;
+    if (found.event.status !== 'published' || !found.startsLater) return 'ended';
+    const isAlready = (found.event.responsesClosedAt !== null) === paused;
+    if (isAlready) return 'changed';
+    await tx
+      .update(event)
+      .set({ responsesClosedAt: paused ? sql`now()` : null })
+      .where(eq(event.id, found.event.id));
+    return 'changed';
+  });
+}
+
 /** Finds where a host link leads to, and until when. */
 export async function findHostLink(db: NodePgDatabase, token: string) {
   const found = await findByToken(db, token);
@@ -151,8 +181,13 @@ export async function findHostedEvent(db: NodePgDatabase, publicId: string, toke
 /** Returns what the host sees of all responses, the oldest one first. */
 export function listResponses(db: NodePgDatabase, eventId: string) {
   return db
-    .select(responseFields)
+    .select({
+      ...responseFields,
+      /** The guest has decided after the deadline that applies today. */
+      late: sql<boolean>`coalesce(${response.guestStatusAt} >= ${event.rsvpDeadline}, false)`
+    })
     .from(response)
+    .innerJoin(event, eq(event.id, response.eventId))
     .where(eq(response.eventId, eventId))
     .orderBy(asc(response.createdAt), asc(response.id));
 }

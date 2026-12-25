@@ -8,5 +8,8 @@ export const newResponseInput = (values: Partial<ResponseInput> = {}): ResponseI
   note: null,
   companionAdults: 0,
   companionChildren: 0,
+  adultNames: [],
+  childNames: [],
+  answers: {},
   ...values
 });

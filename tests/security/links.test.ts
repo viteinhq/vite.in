@@ -165,6 +165,25 @@ describe('opening a secret link', () => {
       const cookie = cookiesOf(await get(`/h/${token}`, '', {}, httpPort)).get(HOST);
       expect(cookie?.rules).toContain('HttpOnly');
       expect(cookie?.rules).not.toContain('Secure');
+
+      // The same for the cookie that removes it.
+      const { address, publicId, cookie: host } = await newEvent();
+      const guest = await newResponse(publicId);
+      for (const [page, sent, name] of [
+        ['reply', guest.cookie, GUEST],
+        ['host', host, HOST]
+      ] as const) {
+        const answer = await submit(
+          ...([httpPort, `${address}/${page}/delete`, { id: guest.id }] as const),
+          { origin: 'http://party.example', accept: 'text/html', cookie: sent }
+        );
+        expect(answer.status).toBe(303);
+        const removed = cookiesOf(answer).get(name);
+        expect(removed?.value).toBe('');
+        expect(removed?.line).toContain('Max-Age=0');
+        expect(removed?.rules).toEqual(expect.arrayContaining(['HttpOnly', 'SameSite=Lax']));
+        expect(removed?.rules).not.toContain('Secure');
+      }
     } finally {
       await http.stop();
     }
@@ -382,7 +401,10 @@ describe('a link that gives no access', () => {
       JSON.stringify({ status, body, headers: { ...headers, date: '' } })
         .replaceAll(own.slice('/e/'.length), 'ID')
         .replace(/nonce(=\\"|-)[^"'\\]+/g, 'nonce');
-    const pages = ['', '/host', '/host/preview', '/host/edit', '/host/delete', '/reply', '/more'];
+    const pages = [
+      ...['', '/host', '/host/preview', '/host/edit', '/host/delete', '/reply', '/more'],
+      ...['/host/questions', '/host/questions/delete', '/reply/delete', '/reply/deleted']
+    ];
     for (const cookie of ['', other.cookie, `${GUEST}=${newToken()}`]) {
       for (const page of [...pages, ...pages.map((page) => `${page}/__data.json`), '/']) {
         for (const method of ['GET', 'HEAD', 'POST', 'PUT']) {
@@ -845,18 +867,19 @@ describe('headers', () => {
   test('allow only own content on every page, and no page inside of another', async () => {
     const { address, publicId, cookie } = await newEvent();
     const guest = await newResponse(publicId);
-    for (const answer of [
-      await get('/'),
-      await get('/nothing'),
-      await get(address),
-      await get(`${address}/host`, cookie),
-      await get(`${address}/reply`, guest.cookie),
-      await get(`/h/${newToken()}`)
-    ]) {
+    for (const [answer, scripts] of [
+      [await get('/'), true],
+      [await get('/nothing'), true],
+      [await get(address), true],
+      // This page works without scripts, so it allows none inside of it.
+      [await get(`${address}/host`, cookie), false],
+      [await get(`${address}/reply`, guest.cookie), true],
+      [await get(`/h/${newToken()}`), true]
+    ] as const) {
       expect(answer.headers['content-type']).toMatch(/^text\/html/);
       expect(directives(answer)).toEqual({
         'default-src': ["'none'"],
-        'script-src': ["'self'", 'NONCE'],
+        'script-src': scripts ? ["'self'", 'NONCE'] : ["'self'"],
         'style-src': ["'self'"],
         // The one style that SvelteKit needs, see vite.config.ts.
         'style-src-attr': ["'unsafe-hashes'", expect.stringMatching(/^'sha256-[^']+'$/)],
@@ -869,6 +892,7 @@ describe('headers', () => {
       });
       // Every inline script carries the nonce, which is new for every answer.
       const inline = answer.body.match(/<script(?![^>]*\ssrc=)[^>]*>/g) ?? [];
+      expect(inline.length > 0).toBe(scripts);
       const nonce = /'nonce-([^']+)'/.exec(String(answer.headers['content-security-policy']))?.[1];
       expect(inline).toEqual(inline.map(() => `<script nonce="${nonce}">`));
     }

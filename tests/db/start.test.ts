@@ -12,7 +12,7 @@ import { freePort, startApp } from '../app.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const MIGRATIONS = (await readdir('drizzle')).sort();
-const TABLES = ['companion', 'event', 'host_link', 'response'];
+const TABLES = ['answer', 'companion', 'event', 'host_link', 'question', 'response'];
 
 describe.each(POSTGRES_VERSIONS)(
   'starting the app with Postgres %i',
@@ -62,6 +62,22 @@ describe.each(POSTGRES_VERSIONS)(
       events: await rows(url, 'select * from event')
     });
 
+    /** Creates the schema as an earlier version of the app has left it. */
+    const migrateFirst = async (url: string, count: number) => {
+      const folder = await mkdtemp(path.join(tmpdir(), 'migrations-'));
+      const client = new Client({ connectionString: url });
+      try {
+        for (const name of MIGRATIONS.slice(0, count)) {
+          await cp(path.join('drizzle', name), path.join(folder, name), { recursive: true });
+        }
+        await client.connect();
+        await migrate(drizzle({ client }), { migrationsFolder: folder });
+      } finally {
+        await client.end();
+        await rm(folder, { recursive: true });
+      }
+    };
+
     test('an empty database gets the schema, a second start changes nothing', async () => {
       const url = await postgres.createDatabase();
       const first = await start(url);
@@ -85,17 +101,7 @@ describe.each(POSTGRES_VERSIONS)(
 
     test('an event from before the designs keeps its values and shows the first design', async () => {
       const url = await postgres.createDatabase();
-      const [first = ''] = MIGRATIONS;
-      const folder = await mkdtemp(path.join(tmpdir(), 'migrations-'));
-      const client = new Client({ connectionString: url });
-      try {
-        await cp(path.join('drizzle', first), path.join(folder, first), { recursive: true });
-        await client.connect();
-        await migrate(drizzle({ client }), { migrationsFolder: folder });
-      } finally {
-        await client.end();
-        await rm(folder, { recursive: true });
-      }
+      await migrateFirst(url, 1);
       await postgres.run(
         url,
         "insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, delete_after) values ('one', 'Party', 'plakat', 'de', now(), 'Europe/Zurich', 'Kim', now() + interval '1 day'), ('two', 'Party', 'plain', 'de', now(), 'Europe/Zurich', 'Kim', now() + interval '1 day')"
@@ -106,8 +112,49 @@ describe.each(POSTGRES_VERSIONS)(
 
       await migrateDatabase(url);
       expect(await rows(url, 'select * from event order by public_id')).toEqual(
-        before.map((row) => ({ ...row, theme_variant: 1, highlight: null }))
+        before.map((row) => ({
+          ...{ ...row, theme_variant: 1, highlight: null },
+          ...{ allow_maybe: true, rsvp_date: null, responses_closed_at: null }
+        }))
       );
+    });
+
+    test('responses from before the questions keep everything, and count from their first day', async () => {
+      const url = await postgres.createDatabase();
+      await migrateFirst(url, 2);
+      // As the app has written them until then.
+      const newEvent = (id: string) =>
+        `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, status, max_companions, delete_after) values ('${id}', 'Party', 'plakat', 'de', now() + interval '9 days', 'Europe/Zurich', 'Kim', 'published', 2, now() + interval '39 days')`;
+      const newResponse = (hash: string, age: string) =>
+        `insert into response (event_id, guest_name, status, edit_token_hash, created_at, updated_at) select id, 'Ada', 'maybe', '${hash}', now() - interval '${age}', now() from event where public_id = 'one'`;
+      await postgres.run(url, newEvent('one'));
+      await postgres.run(url, newResponse('a', '5 days'));
+      await postgres.run(url, newResponse('b', '1 hour'));
+      const read = () => rows(url, 'select * from response order by edit_token_hash');
+      const before = await read();
+      expect(before).toHaveLength(2);
+
+      await migrateDatabase(url);
+      expect(await read()).toEqual(
+        before.map((row) => ({ ...row, guest_status_at: row.created_at }))
+      );
+      expect(
+        await rows(url, 'select allow_maybe, rsvp_date, rsvp_deadline, silence_means from event')
+      ).toEqual([
+        { allow_maybe: true, rsvp_date: null, rsvp_deadline: null, silence_means: 'open' }
+      ]);
+
+      // Another container may still run the version before, which knows nothing of all this.
+      await postgres.run(url, newEvent('two'));
+      await postgres.run(url, newResponse('c', '0 days'));
+      await postgres.run(url, "update response set status = 'no' where edit_token_hash = 'a'");
+      const [late] = await rows(
+        url,
+        "select guest_status_at = created_at as same from response where edit_token_hash = 'c'"
+      );
+      expect(late).toEqual({ same: true });
+      await postgres.run(url, 'delete from event');
+      expect(await read()).toEqual([]);
     });
 
     test('two apps that start at the same time migrate exactly once', async () => {

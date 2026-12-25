@@ -13,6 +13,8 @@ export function request(port: number, { method = 'GET', path = '/', headers, bod
     status: number | undefined;
     headers: http.IncomingHttpHeaders;
     body: string;
+    /** As they arrived, for answers that are compressed. */
+    bytes: Buffer;
   }>((resolve, reject) => {
     // Asks the server to keep the connection. Otherwise, a server that answers before it has read
     // the whole body closes it while the rest is still on its way.
@@ -20,11 +22,12 @@ export function request(port: number, { method = 'GET', path = '/', headers, bod
     const outgoing = http.request(
       { host: '127.0.0.1', port, method, path, headers, agent },
       (response) => {
-        let text = '';
-        response.setEncoding('utf8');
-        response.on('data', (chunk: string) => (text += chunk));
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
         response.on('end', () => {
-          resolve({ status: response.statusCode, headers: response.headers, body: text });
+          const bytes = Buffer.concat(chunks);
+          const { statusCode: status, headers } = response;
+          resolve({ status, headers, body: bytes.toString('utf8'), bytes });
           agent.destroy();
         });
         response.on('error', reject);

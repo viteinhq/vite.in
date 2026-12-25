@@ -1,11 +1,13 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eventFacts } from '#lib/event-facts.ts';
-import { hostToken, rememberToken, renewAccess } from '#lib/server/access.ts';
+import { companionLimit, statusChoices } from '#lib/response-rules.ts';
+import { guestToken, hostToken, rememberToken, renewAccess } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { findInvitation } from '#lib/server/db/events.ts';
 import { findHostedEvent } from '#lib/server/db/host-links.ts';
-import { createResponse } from '#lib/server/db/responses.ts';
+import { findQuestions } from '#lib/server/db/questions.ts';
+import { createResponse, hasResponse } from '#lib/server/db/responses.ts';
 import { readResponse } from '#lib/server/response-form.ts';
 import { isToken, newToken } from '#lib/server/token.ts';
 import { designOf } from '#lib/ui/themes.ts';
@@ -21,14 +23,20 @@ export const load: PageServerLoad = async (event) => {
     if (hosted && hosted.status === 'draft') redirect(303, `/e/${publicId}/host/preview`);
     error(404);
   }
-  const { maxCompanions, open, full, deleteAfter } = found;
+  const { open, full, paused, deleteAfter } = found;
   await renewAccess(event, { publicId, deleteAfter });
+  const guest = guestToken(event);
   return {
     facts: eventFacts(found, event.locals.locale),
     design: designOf(found.theme, found.themeVariant),
-    maxCompanions,
+    maxCompanions: companionLimit(found),
+    choices: statusChoices(found),
+    questions: await findQuestions(getDatabase(), publicId),
     open,
     full,
+    paused,
+    /** This visitor has already responded, on this device. */
+    responded: guest !== undefined && (await hasResponse(getDatabase(), publicId, guest)),
     // Part of the form, so that sending it twice does not create two responses.
     token: newToken()
   };
@@ -40,7 +48,10 @@ export const actions: Actions = {
     const form = await readForm(event.request);
     const token = form.get('token');
     if (!isToken(token)) error(400);
-    const { input, values, problems } = readResponse(form);
+    const { input, values, problems } = readResponse(
+      form,
+      await findQuestions(getDatabase(), publicId)
+    );
     // Keeps the token, so that the corrected form still belongs to the same response.
     if (!input) return fail(400, { token, values, problems });
 
@@ -49,8 +60,22 @@ export const actions: Actions = {
     if (response === 'crowded') {
       return fail(400, { token, values, problems: { ...problems, companions: true as const } });
     }
-    // The page explains it, because `open` is false or `full` is true now.
-    if (response === 'closed' || response === 'full') return fail(409, { token, values, problems });
+    if (response === 'unavailable') {
+      return fail(400, {
+        token,
+        values,
+        problems: { ...problems, status: 'unavailable' as const }
+      });
+    }
+    if (response === 'unanswered') {
+      // The host has changed the questions a moment ago.
+      const again = readResponse(form, await findQuestions(getDatabase(), publicId));
+      return fail(400, { token, values: again.values, problems: again.problems });
+    }
+    // The page explains it, because it shows the state of the event as it is now.
+    if (response === 'closed' || response === 'paused' || response === 'full') {
+      return fail(409, { token, values, problems });
+    }
     // Without the token, so that the form gets a new one and belongs to a new response.
     if (response === 'different') return fail(409, { used: true, values, problems });
     rememberToken(event, 'guest', token, { publicId, deleteAfter: response.deleteAfter });

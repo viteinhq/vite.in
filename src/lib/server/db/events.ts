@@ -1,6 +1,7 @@
 import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { isTimeZone } from '#lib/event-time.ts';
+import { deadlineOf } from '#lib/deadline.ts';
+import { isTimeZone, toLocal } from '#lib/event-time.ts';
 import { publicUntil } from '#lib/event.ts';
 import { readClock } from './clock.ts';
 import { event } from './schema.ts';
@@ -20,6 +21,12 @@ export const isOpen = sql<boolean>`${event.status} = 'published' and ${event.sta
 /** True while the host can change the event. A draft can always get a new start. */
 export const isEditable = sql<boolean>`${event.status} = 'draft'
   or (${event.status} = 'published' and ${event.startsAt} > now())`;
+
+/** True while the host takes no more responses, although guests could still respond. */
+export const isPaused = sql<boolean>`${event.responsesClosedAt} is not null`;
+
+/** True once a new response is no longer in time. */
+export const isLate = sql<boolean>`coalesce(${event.rsvpDeadline} <= now(), false)`;
 
 /** The most responses that one event takes. */
 export const MAX_RESPONSES = 500;
@@ -42,13 +49,18 @@ export const invitationFields = {
   locationName: event.locationName,
   address: event.address,
   maxCompanions: event.maxCompanions,
+  allowMaybe: event.allowMaybe,
+  rsvpDate: event.rsvpDate,
+  silenceMeans: event.silenceMeans,
+  late: isLate,
+  paused: isPaused,
   deleteAfter: event.deleteAfter,
   open: isOpen,
   full: isFull
 };
 
 export type Event = typeof event.$inferSelect;
-type Managed = 'id' | 'publicId' | 'deleteAfter' | 'createdAt' | 'updatedAt';
+type Managed = 'id' | 'publicId' | 'rsvpDeadline' | 'deleteAfter' | 'createdAt' | 'updatedAt';
 export type NewEvent = Omit<typeof event.$inferInsert, Managed>;
 
 /** Everything else can only be a wrong address. Postgres would reject some of it with an error. */
@@ -64,6 +76,22 @@ function deleteAfter(
     : publicUntil({ startsAt, endsAt }, retentionDays);
 }
 
+/**
+ * What belongs to the chosen day of the deadline. It never lies after the start, and without it,
+ * silence means nothing.
+ */
+function deadline({
+  rsvpDate,
+  silenceMeans,
+  startsAt,
+  timezone
+}: Pick<Event, 'rsvpDate' | 'silenceMeans' | 'startsAt' | 'timezone'>) {
+  if (!rsvpDate) return { rsvpDate: null, rsvpDeadline: null, silenceMeans: 'open' as const };
+  const dayOfStart = toLocal(startsAt, timezone).date;
+  const day = rsvpDate > dayOfStart ? dayOfStart : rsvpDate;
+  return { rsvpDate: day, rsvpDeadline: deadlineOf(day, startsAt, timezone), silenceMeans };
+}
+
 /** An unknown time zone could be stored, but no page could show the event any more. */
 function checkTimeZone(timeZone: string): void {
   if (!isTimeZone(timeZone)) throw new Error('The time zone is not a known IANA name');
@@ -76,11 +104,13 @@ export async function createEvent(
 ): Promise<Event> {
   checkTimeZone(values.timezone);
   const now = await readClock(db);
-  const { status = 'draft', startsAt, endsAt = null } = values;
+  const { status = 'draft', startsAt, endsAt = null, timezone } = values;
+  const { rsvpDate = null, silenceMeans = 'open' } = values;
   const [created] = await db
     .insert(event)
     .values({
       ...values,
+      ...deadline({ rsvpDate, silenceMeans, startsAt, timezone }),
       deleteAfter: deleteAfter({ status, startsAt, endsAt }, retentionDays, now),
       createdAt: now,
       updatedAt: now
@@ -127,9 +157,15 @@ export async function updateEvent(
     if (!before) return undefined;
 
     const now = await readClock(tx);
+    const { startsAt = before.startsAt, timezone = before.timezone } = changes;
+    const { rsvpDate = before.rsvpDate, silenceMeans = before.silenceMeans } = changes;
     const [after] = await tx
       .update(event)
-      .set({ ...changes, updatedAt: now })
+      .set({
+        ...changes,
+        ...deadline({ rsvpDate, silenceMeans, startsAt, timezone }),
+        updatedAt: now
+      })
       .where(eq(event.id, id))
       .returning();
     if (!after) return undefined;

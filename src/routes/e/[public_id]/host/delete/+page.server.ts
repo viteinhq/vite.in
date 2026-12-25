@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { forgetHost, hostToken, requireHost } from '#lib/server/access.ts';
+import { forgetToken, hostToken, requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { deleteHostedEvent } from '#lib/server/db/host-links.ts';
@@ -20,7 +20,7 @@ export const actions: Actions = {
     const publicId = event.params.public_id;
     const token = hostToken(event);
     if (!token || !(await deleteHostedEvent(getDatabase(), publicId, token))) error(404);
-    forgetHost(event, publicId);
+    forgetToken(event, 'host', publicId);
     redirect(303, '/deleted');
   }
 };

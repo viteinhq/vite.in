@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { createEvent } from './event.ts';
+import { createEvent, reveal } from './event.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const dateIn = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
@@ -107,8 +107,7 @@ test.describe('the time zone of a new event', () => {
   test.use({ locale: 'en-GB', timezoneId: 'America/New_York' });
   const ZURICH = 'Europe/Zurich';
   const zone = (page: Page) => page.getByLabel('Time zone');
-  /** The buttons of the stepper appear when the scripts are ready. */
-  const ready = (page: Page) => page.getByRole('button', { name: /^More/ }).waitFor();
+  const ready = (page: Page) => expect(page.locator('#svelte-announcer')).toHaveCount(1);
   /** Waits longer than the page needs for its own choice, to see that it makes none. */
   const stays = async (page: Page, expected: string) => {
     await ready(page);
@@ -315,12 +314,11 @@ test.describe('a rejected form', () => {
       await page.goto('/new');
       await page.waitForLoadState('networkidle');
       await expect(page.locator('[autofocus]')).toHaveCount(0);
-      const area = page.locator('summary', { hasText: 'Add an end' });
-      if (await area.isVisible()) await area.click();
       await page.locator('form:has(select) :is(input, textarea)').evaluateAll((inputs) => {
         for (const input of inputs) input.removeAttribute('maxlength');
       });
       for (const [name, value] of Object.entries({ ...values, ...wrong })) {
+        await reveal(page, name);
         await page.locator(`[name=${name}]`).fill(value);
       }
       await send(page, 'Show preview');
@@ -346,6 +344,7 @@ test.describe('a rejected form', () => {
     ] as const) {
       await page.goto(address);
       await expect(page.locator('[autofocus]')).toHaveCount(0);
+      await page.getByLabel('Yes', { exact: true }).check();
       await field('name').fill('');
       await send(page, button);
       await starts(page, 'name', 'Enter your name');

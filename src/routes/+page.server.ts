@@ -29,6 +29,7 @@ export const load: PageServerLoad = ({ locals }) => {
         startsAt,
         endsAt: null,
         timezone: DEFAULT_TIME_ZONE,
+        ...{ rsvpDate: null, silenceMeans: 'open', late: false, maxCompanions: 3 },
         deleteAfter: startsAt
       },
       locals.locale

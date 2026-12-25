@@ -49,6 +49,8 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 
 `ORIGIN` genügt, und zwar mit der Adresse, die Gäste im Browser sehen. Host-Angaben aus der Anfrage, auch weitergeleitete wie `X-Forwarded-Host`, ignoriert die App. Anfragen, deren Adresse nicht zu `ORIGIN` passt, beantwortet sie mit 400. Der Proxy muss darum den Pfad weiterreichen, nicht die vollständige Adresse.
 
+**Den Proxy keine Seiten komprimieren lassen.** Die App komprimiert ihre Dateien und die Seite der Einladung selbst. Alle anderen Seiten lässt sie absichtlich unkomprimiert, weil sie geheime Links enthalten können.
+
 **Adressen mit geheimen Links gehören nicht ins Log.** Wer eine Adresse unter `/h/` oder `/r/` liest, kann das Event verwalten oder die Antwort ändern. Die App schreibt diese Adressen nie ins Log. Der Proxy davor darf es auch nicht tun, weder im Zugriffslog noch bei Fehlern. Das betrifft die aufgerufene Adresse, das Ziel einer Weiterleitung in der Kopfzeile `Location`, etwa von `http://` auf `https://`, und die vorherige Adresse in der Kopfzeile `Referer`. Ein vollständiges Beispiel für [Caddy](https://caddyserver.com), das sich auch um das Zertifikat für HTTPS kümmert:
 
 ```caddyfile
@@ -94,7 +96,7 @@ Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden inn
 
 ## Löschung
 
-- **Wann:** Die App löscht Events, deren Frist abgelaufen ist, bei jedem Start und täglich um 03:17 UTC, zusammen mit Antworten und Links. War sie um diese Zeit aus, holt sie den Lauf nach dem Start nach. Das Datum der Löschung steht auf der Einladung. Ab dann ist das Event nicht mehr erreichbar, gelöscht wird es beim nächsten Lauf. Der Gastgeber kann sein Event auch sofort löschen.
+- **Wann:** Die App löscht Events, deren Frist abgelaufen ist, bei jedem Start und täglich um 03:17 UTC, zusammen mit Fragen, Antworten und Links. War sie um diese Zeit aus, holt sie den Lauf nach dem Start nach. Das Datum der Löschung steht auf der Einladung. Ab dann ist das Event nicht mehr erreichbar, gelöscht wird es beim nächsten Lauf. Der Gastgeber kann sein Event auch sofort löschen.
 - **Log:** Es nennt nur die Anzahl, etwa `Expired events deleted: 3`. Mit `Expired events that could not be deleted: 1` oder `The expired events could not be read` ist etwas gescheitert, der Code in Klammern stammt von Postgres. Lassen sich einzelne Events nicht löschen, löscht der Lauf die übrigen trotzdem. Was übrig bleibt, versucht der nächste Lauf erneut. Steht dieselbe Zeile jeden Tag im Log, die Ursache in der Datenbank suchen.
 - **Uhr:** Es zählt die Uhr von Postgres. Weicht jene der App um mehr als fünf Minuten ab, löscht der Lauf nichts und schreibt einen Fehler ins Log. Dann die Uhren beider Rechner stellen, etwa mit NTP, und die App neu starten. Laufen App und Postgres auf demselben Rechner, haben sie dieselbe Uhr. Geht sie falsch, bemerkt die App das nicht.
 - **Backups** enthalten gelöschte Daten, bis sie selbst ablaufen. Sie darum nur so lange aufbewahren wie nötig. Nach einer Wiederherstellung löscht der nächste Start alle Events, deren Frist inzwischen abgelaufen ist. Events, die ein Gastgeber vor der Frist gelöscht hat, sind dagegen wieder da, bis ihre Frist abläuft.

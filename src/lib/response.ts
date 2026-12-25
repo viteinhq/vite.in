@@ -1,4 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
+import type { AnswerProblems, Answers } from './question.ts';
+import type { ResponseStatus } from './response-rules.ts';
 
 /** The same limits as in the database. */
 export const MAX_NAME = 80;
@@ -6,15 +8,12 @@ export const MAX_NOTE = 500;
 /** What a host can allow for each response. */
 export const MAX_COMPANIONS = 10;
 
-/** The possible answers in the order of the form, with their texts. */
-export const RESPONSE_LABELS = {
+/** The possible answers with their texts. */
+export const RESPONSE_LABELS: Record<ResponseStatus, () => string> = {
   yes: m.response_yes,
   maybe: m.response_maybe,
   no: m.response_no
 };
-export type ResponseStatus = keyof typeof RESPONSE_LABELS;
-
-export const RESPONSE_STATUS = Object.keys(RESPONSE_LABELS) as ResponseStatus[];
 
 /** What the fields of the form contain, also when it cannot be accepted. */
 export interface ResponseValues {
@@ -25,12 +24,24 @@ export interface ResponseValues {
   /** As entered, also when it is not a whole number. */
   companionAdults: string;
   companionChildren: string;
+  /** One in each line. */
+  adultNames: string;
+  childNames: string;
+  answers: Answers;
   note: string;
 }
 /** The fields that need a correction. */
-export type ResponseProblems = Partial<
-  Record<'name' | 'age' | 'status' | 'companions' | 'note', true>
->;
+export interface ResponseProblems {
+  name?: true;
+  age?: true;
+  /** `unavailable` for an answer that this guest can no longer choose. */
+  status?: 'missing' | 'unavailable';
+  companions?: true;
+  adultNames?: 'many' | 'long';
+  childNames?: 'many' | 'long';
+  answers?: AnswerProblems;
+  note?: true;
+}
 
 /** Reads a whole number. Null for everything else, and 0 for an empty text. */
 export function parseCount(text: string): number | null {

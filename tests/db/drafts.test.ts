@@ -284,7 +284,7 @@ describe.each(POSTGRES_VERSIONS)('drafts and their hosts on Postgres %i', (versi
       await createResponse(db, publicId, newToken(), response);
       await edit({ publicId, token }, { maxCompanions: 1 });
       expect((await read(id)).maxCompanions).toBe(1);
-      expect(await listResponses(db, id)).toEqual([response]);
+      expect(await listResponses(db, id)).toEqual([{ ...response, late: false }]);
     });
   });
 

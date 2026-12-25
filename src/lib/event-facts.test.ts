@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { eventFacts, liveFacts } from './event-facts.ts';
+import type { EventValues } from './event.ts';
 
 const EVENT = {
   title: 'Party',
@@ -11,7 +12,11 @@ const EVENT = {
   address: null,
   description: 'Kuchen',
   deleteAfter: new Date('2027-07-12T16:00:00Z'),
-  highlight: null as string | null
+  highlight: null as string | null,
+  rsvpDate: null as string | null,
+  silenceMeans: 'open',
+  late: false,
+  maxCompanions: 3
 };
 const VALUES = {
   title: 'Party',
@@ -95,4 +100,44 @@ test('the live preview shows the highlight as it would be stored', () => {
   expect(live('\u200b').highlight).toBeNull();
   // One that cannot be stored is not shown, the server explains it.
   expect(live('1234567').highlight).toBeNull();
+});
+
+test('the reply note names deadline, silence and an invitation for one', () => {
+  const notes = (values: Partial<typeof EVENT>, locale: 'de-CH' | 'en-GB' = 'de-CH') =>
+    eventFacts({ ...EVENT, ...values }, locale).reply;
+  const rsvpDate = '2027-06-05';
+  expect(notes({})).toEqual([]);
+  expect(notes({ rsvpDate })).toEqual(['Bitte antworte bis 5. Juni.']);
+  expect(notes({ rsvpDate, silenceMeans: 'no' })).toEqual([
+    'Bitte antworte bis 5. Juni.',
+    'Ohne Antwort rechnen wir nicht mit dir.'
+  ]);
+  expect(notes({ rsvpDate, silenceMeans: 'no', maxCompanions: 0 }, 'en-GB')).toEqual([
+    'Please respond by 5 June.',
+    'Without a response, we do not count on you.',
+    'The invitation is for you alone.'
+  ]);
+  expect(notes({ rsvpDate: '2026-12-20' })).toEqual(['Bitte antworte bis 20. Dezember 2026.']);
+  // Afterwards, silence is no longer a question, and a late answer is still welcome.
+  expect(notes({ rsvpDate, silenceMeans: 'no', late: true })).toEqual([
+    'Die Antwortfrist war am 5. Juni. Du kannst trotzdem noch antworten.'
+  ]);
+  expect(notes({ maxCompanions: 0 })).toEqual(['Die Einladung gilt für dich allein.']);
+});
+
+test('the live preview shows the same reply note as the page that follows', () => {
+  const live = (values: Partial<EventValues>) =>
+    liveFacts({ ...VALUES, ...values }, 30, 'de-CH').facts.reply;
+  const settings = { rsvpDate: '2027-06-05', silenceMeans: 'no' };
+  expect(live({ ...settings, maxCompanions: '0' })).toEqual(
+    eventFacts({ ...EVENT, ...settings, maxCompanions: 0 }, 'de-CH').reply
+  );
+  expect(live({ rsvpDate: '2027-06-12' })).toEqual(['Bitte antworte bis 12. Juni.']);
+  // What the server would reject is not part of the preview either.
+  for (const rsvpDate of ['2027-06-13', '2027-02-30', 'soon', '']) {
+    expect(live({ rsvpDate, silenceMeans: 'no' })).toEqual([]);
+  }
+  expect(live({ maxCompanions: 'x' })).toEqual([]);
+  // Without a start, the year cannot be left out.
+  expect(live({ startDate: '', rsvpDate: '2027-06-05' })).toEqual(['Bitte antworte bis 5. Juni.']);
 });

@@ -289,6 +289,10 @@ test('two guests on one device never change the response of each other', async (
 test('a form with far too much text is explained', async ({ page }) => {
   const { invitation } = await createEvent();
   await page.goto(invitation);
+  // The scripts of the page set the attribute again when they arrive.
+  if (test.info().project.use.javaScriptEnabled !== false) {
+    await expect(page.locator('#svelte-announcer')).toHaveCount(1);
+  }
   // Browsers respect the maximum, other programs may not.
   await page.getByLabel('Note').evaluate((field) => field.removeAttribute('maxlength'));
   await answer(page, 'Ada', 'Yes', 'x'.repeat(70_000));

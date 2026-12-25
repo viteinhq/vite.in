@@ -1,13 +1,29 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { checkAnswers, type Answers } from '#lib/question.ts';
+import { companionLimit, statusChoices, type ResponseRules } from '#lib/response-rules.ts';
 import { hashToken } from '../token.ts';
-import { invitationFields, isFull, isOpen, isPublicId, visibleToGuests } from './events.ts';
-import { companion, event, response } from './schema.ts';
+import {
+  invitationFields,
+  isFull,
+  isOpen,
+  isPaused,
+  isPublicId,
+  visibleToGuests
+} from './events.ts';
+import { listQuestions } from './questions.ts';
+import { answer, companion, event, question, response } from './schema.ts';
 
 /** The names of the tables stand in the text, because Drizzle leaves them out here. */
 const countCompanions = (isChild: boolean) =>
   sql<number>`(select count(*)::int from companion
     where companion.response_id = response.id and companion.is_child = ${isChild})`;
+const companionNames = (isChild: boolean) =>
+  sql<
+    string[]
+  >`(select coalesce(array_agg(companion.name order by companion.name collate "C"), '{}')
+    from companion where companion.response_id = response.id
+      and companion.is_child = ${isChild} and companion.name is not null)`;
 
 /** What a guest has responded. Leaves out the hash, so that it never gets near a page. */
 export const responseFields = {
@@ -16,14 +32,27 @@ export const responseFields = {
   status: response.status,
   note: response.note,
   companionAdults: countCompanions(false),
-  companionChildren: countCompanions(true)
+  companionChildren: countCompanions(true),
+  /** Only of those who have one, in alphabetical order. */
+  adultNames: companionNames(false),
+  childNames: companionNames(true),
+  answers: sql<Answers>`(select coalesce(jsonb_object_agg(answer.question_id, answer.value), '{}')
+    from answer where answer.response_id = response.id)`
 };
 const fields = { id: response.id, ...responseFields };
 
 export type ResponseInput = Pick<
   typeof response.$inferSelect,
   'guestName' | 'isChild' | 'status' | 'note'
-> & { companionAdults: number; companionChildren: number };
+> & {
+  companionAdults: number;
+  companionChildren: number;
+  /** At most as many as there are companions. */
+  adultNames: string[];
+  childNames: string[];
+  /** As sent. Only answers to questions of the event are stored. */
+  answers: Answers;
+};
 
 /** The rights of a guest: the token belongs to exactly one response. */
 const ownResponse = (token: string) => eq(response.editTokenHash, hashToken(token));
@@ -39,6 +68,8 @@ async function lockEvent(tx: NodePgDatabase, publicId: string, isNew: boolean) {
       id: event.id,
       open: isOpen,
       maxCompanions: event.maxCompanions,
+      allowMaybe: event.allowMaybe,
+      paused: isPaused,
       deleteAfter: event.deleteAfter
     })
     .from(event)
@@ -55,57 +86,124 @@ async function findStored(tx: NodePgDatabase, eventId: string, token: string) {
   return stored;
 }
 
-const isSame = (stored: ResponseInput, input: ResponseInput) =>
-  stored.guestName === input.guestName &&
-  stored.isChild === input.isChild &&
-  stored.status === input.status &&
-  stored.note === input.note &&
-  stored.companionAdults === input.companionAdults &&
-  stored.companionChildren === input.companionChildren;
+const isSame = (stored: ResponseInput, input: ResponseInput) => {
+  const sorted = (names: string[]) => JSON.stringify(names.toSorted());
+  const answers = (all: Answers) => JSON.stringify(Object.entries(all).sort());
+  return (
+    stored.guestName === input.guestName &&
+    stored.isChild === input.isChild &&
+    stored.status === input.status &&
+    stored.note === input.note &&
+    stored.companionAdults === input.companionAdults &&
+    stored.companionChildren === input.companionChildren &&
+    sorted(stored.adultNames) === sorted(input.adultNames) &&
+    sorted(stored.childNames) === sorted(input.childNames) &&
+    answers(stored.answers) === answers(input.answers)
+  );
+};
 
-async function addCompanions(tx: NodePgDatabase, responseId: string, input: ResponseInput) {
-  const add = (count: number, isChild: boolean) =>
-    Array.from({ length: count }, () => ({ responseId, isChild }));
-  const all = [...add(input.companionAdults, false), ...add(input.companionChildren, true)];
+/** What belongs to a response besides its own row. */
+async function addDetails(
+  tx: NodePgDatabase,
+  { id: responseId, eventId }: { id: string; eventId: string },
+  input: ResponseInput
+) {
+  const add = (count: number, names: string[], isChild: boolean) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...{ responseId, isChild },
+      name: names[index] ?? null
+    }));
+  const all = [
+    ...add(input.companionAdults, input.adultNames, false),
+    ...add(input.companionChildren, input.childNames, true)
+  ];
   if (all.length > 0) await tx.insert(companion).values(all);
+  const answers = Object.entries(input.answers).map(([questionId, value]) => ({
+    ...{ eventId, responseId, questionId, value }
+  }));
+  if (answers.length > 0) await tx.insert(answer).values(answers);
+}
+
+/**
+ * Compares the answers with the questions as they are now. The caller holds the lock of the event,
+ * so that no question changes before the answers are stored. Undefined with an answer to a question
+ * of another event. An answer to a question that no longer exists is left out.
+ */
+async function settle(tx: NodePgDatabase, eventId: string, sent: ResponseInput) {
+  const questions = await listQuestions(tx, eventId);
+  const others = Object.keys(sent.answers).filter((id) => !questions.some((it) => it.id === id));
+  if (others.length > 0) {
+    const foreign = await tx.$count(question, inArray(question.id, others));
+    if (foreign > 0) return undefined;
+  }
+  const { answers, problems } = checkAnswers(questions, sent.answers, sent.status);
+  const nobody = { companionAdults: 0, companionChildren: 0, adultNames: [], childNames: [] };
+  const input: ResponseInput = { ...sent, ...(sent.status === 'no' && nobody), answers };
+  return { input, isComplete: Object.keys(problems).length === 0 };
+}
+
+/** The columns of the response itself. */
+const rowOf = ({ guestName, isChild, status, note }: ResponseInput) => ({
+  ...{ guestName, isChild, status, note }
+});
+
+type Refusal = 'unavailable' | 'crowded' | 'unanswered';
+
+/** Why a response does not fit to what the host allows and asks. */
+function refusal(
+  rules: ResponseRules,
+  { input, isComplete }: { input: ResponseInput; isComplete: boolean },
+  stored?: ResponseInput
+): Refusal | undefined {
+  if (!statusChoices(rules, stored).includes(input.status)) return 'unavailable';
+  if (input.companionAdults + input.companionChildren > companionLimit(rules, stored)) {
+    return 'crowded';
+  }
+  return isComplete ? undefined : 'unanswered';
 }
 
 type Created = ResponseInput & { id: string; deleteAfter: Date };
-/** Why a response cannot be stored. */
-type Refusal = 'closed' | 'full' | 'crowded';
 
 /**
  * Stores a response. When the same form arrives again, nothing is created or changed. The result is
  * the response that exists already, or `different` if the form contains something else now.
- * `full` when the event has its maximum of responses, `crowded` with more companions than the host
- * allows. Undefined when guests cannot open the event, or when the token belongs to another one.
+ * `closed` when the event has started or is cancelled, `paused` while the host takes no responses,
+ * `full` when the event has its maximum of them, `crowded` with more companions than the host
+ * allows, `unavailable` with a status that the host has switched off, and `unanswered` when an
+ * answer to a question is missing or wrong. Undefined when guests cannot open the event, or when the token or an
+ * answer belongs to another one.
  */
 export async function createResponse(
   db: NodePgDatabase,
   publicId: string,
   token: string,
-  input: ResponseInput
-): Promise<Created | Refusal | 'different' | undefined> {
+  sent: ResponseInput
+): Promise<Created | Refusal | 'closed' | 'paused' | 'full' | 'different' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockEvent(tx, publicId, true);
     if (!found) return undefined;
     const { id: eventId, deleteAfter } = found;
+    const settled = await settle(tx, eventId, sent);
+    if (!settled) return undefined;
+    const { input } = settled;
     const stored = await findStored(tx, eventId, token);
     if (stored && isSame(stored, input)) return { ...stored, deleteAfter };
     if (!found.open) return 'closed';
+    if (found.paused) return 'paused';
     // A query of its own: one that waits for the lock still counts what was there before.
     const [size] = await tx.select({ full: isFull }).from(event).where(eq(event.id, eventId));
     if (size?.full) return 'full';
     if (stored) return 'different';
-    if (input.companionAdults + input.companionChildren > found.maxCompanions) return 'crowded';
+    const refused = refusal(found, settled);
+    if (refused) return refused;
     const [created] = await tx
       .insert(response)
-      .values({ ...input, eventId, editTokenHash: hashToken(token) })
+      .values({ ...rowOf(input), eventId, editTokenHash: hashToken(token) })
       .onConflictDoNothing({ target: response.editTokenHash })
       .returning({ id: response.id });
     if (!created) return undefined;
-    await addCompanions(tx, created.id, input);
+    await addDetails(tx, { id: created.id, eventId }, input);
     return { ...input, id: created.id, deleteAfter };
   });
 }
@@ -118,6 +216,11 @@ export async function findResponseLink(db: NodePgDatabase, token: string) {
     .innerJoin(event, eq(event.id, response.eventId))
     .where(and(ownResponse(token), visibleToGuests));
   return found;
+}
+
+/** Whether the token belongs to a response of this event. */
+export async function hasResponse(db: NodePgDatabase, publicId: string, token: string) {
+  return (await findResponseLink(db, token))?.publicId === publicId;
 }
 
 /** Returns the response only if the token belongs to it and it belongs to this event. */
@@ -133,29 +236,71 @@ export async function findOwnResponse(db: NodePgDatabase, publicId: string, toke
 
 /**
  * Changes the response that belongs to the token. The ID only makes sure that it is still the one
- * the guest has seen, because another tab may have opened another response in the meantime.
+ * the guest has seen, because another tab may have opened another response in the meantime. For the
+ * other results, see `createResponse`.
  */
 export async function changeResponse(
   db: NodePgDatabase,
   publicId: string,
   token: string,
   id: string,
-  input: ResponseInput
-): Promise<'changed' | 'closed' | 'crowded' | undefined> {
+  sent: ResponseInput
+): Promise<'changed' | 'closed' | Refusal | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockEvent(tx, publicId, false);
     if (!found) return undefined;
-    const stored = await findStored(tx, found.id, token);
+    const eventId = found.id;
+    // A second change of the same response waits here, or its deletion, before anything is read.
+    await tx.select({ id: response.id }).from(response).where(ownResponse(token)).for('update');
+    const stored = await findStored(tx, eventId, token);
     if (stored?.id !== id) return undefined;
+    const settled = await settle(tx, eventId, sent);
+    if (!settled) return undefined;
     if (!found.open) return 'closed';
-    if (input.companionAdults + input.companionChildren > found.maxCompanions) return 'crowded';
-    // Comes first: a second change of the same response waits here, before it counts companions.
-    await tx.update(response).set(input).where(eq(response.id, id));
+    const refused = refusal(found, settled, stored);
+    if (refused) return refused;
+    const { input } = settled;
+    await tx
+      .update(response)
+      .set({
+        ...rowOf(input),
+        ...(input.status !== stored.status && { guestStatusAt: sql`now()` })
+      })
+      .where(eq(response.id, id));
     await tx.delete(companion).where(eq(companion.responseId, id));
-    await addCompanions(tx, id, input);
+    await tx.delete(answer).where(eq(answer.responseId, id));
+    await addDetails(tx, { id, eventId }, input);
     return 'changed';
   });
+}
+
+/**
+ * Deletes the response that belongs to the token, with everything that belongs to it. This is
+ * possible as long as the event exists for guests, whatever its state. The ID has the same purpose
+ * as in `changeResponse`. `gone` when no response has this token any more, undefined when it belongs
+ * to another response or event.
+ */
+export async function deleteResponse(
+  db: NodePgDatabase,
+  publicId: string,
+  token: string,
+  id: string
+): Promise<'deleted' | 'gone' | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  const [found] = await db
+    .select({
+      id: response.id,
+      publicId: event.publicId,
+      visible: sql<boolean>`${visibleToGuests}`
+    })
+    .from(response)
+    .innerJoin(event, eq(event.id, response.eventId))
+    .where(ownResponse(token));
+  if (!found) return 'gone';
+  if (found.id !== id || found.publicId !== publicId || !found.visible) return undefined;
+  await db.delete(response).where(and(ownResponse(token), eq(response.id, id)));
+  return 'deleted';
 }
 
 export const countResponses = (db: NodePgDatabase, eventId: string) =>
