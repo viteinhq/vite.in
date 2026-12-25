@@ -10,7 +10,7 @@ import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { listQuestions } from '#lib/server/db/questions.ts';
 import { event, question, response } from '#lib/server/db/schema.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
-import { freePort, startApp } from './app.ts';
+import { freePort, startApp, type Settings } from './app.ts';
 import { usePostgres } from './db/postgres.ts';
 import { request, submit } from './http.ts';
 
@@ -40,7 +40,10 @@ export interface Guest {
 type Fields = Record<string, string>;
 
 /** Starts everything before the tests of a file or a group, and ends it afterwards. */
-export function useParty(version: Parameters<typeof usePostgres>[0]) {
+export function useParty(
+  version: Parameters<typeof usePostgres>[0],
+  settings: () => Settings = () => ({})
+) {
   const postgres = usePostgres(version);
   let app: ReturnType<typeof startApp>;
   let port: number;
@@ -54,7 +57,7 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
     try {
       // Nothing may depend on the time zone of the server.
       process.env.TZ = 'Pacific/Kiritimati';
-      app = startApp({ ORIGIN, PORT: String(port), DATABASE_URL: url });
+      app = startApp({ ORIGIN, PORT: String(port), DATABASE_URL: url, ...settings() });
     } finally {
       if (TZ === undefined) delete process.env.TZ;
       else process.env.TZ = TZ;
@@ -161,6 +164,7 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
       (await pool.query<Row>(text, values)).rows,
     connect: () => pool.connect(),
     output: () => app.output(),
+    pid: () => app.pid,
     port: () => port
   };
 }

@@ -12,7 +12,9 @@ import { freePort, startApp } from '../app.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const MIGRATIONS = (await readdir('drizzle')).sort();
-const TABLES = ['answer', 'companion', 'event', 'host_link', 'question', 'response'];
+const TABLES = [
+  ...['answer', 'asset', 'companion', 'event', 'file_deletion', 'host_link', 'question', 'response']
+];
 
 describe.each(POSTGRES_VERSIONS)(
   'starting the app with Postgres %i',
@@ -155,6 +157,42 @@ describe.each(POSTGRES_VERSIONS)(
       expect(late).toEqual({ same: true });
       await postgres.run(url, 'delete from event');
       expect(await read()).toEqual([]);
+    });
+
+    test('events from before the pictures keep everything, and the version before still works', async () => {
+      const url = await postgres.createDatabase();
+      await migrateFirst(url, 4);
+      const newEvent = (id: string) =>
+        `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, status, delete_after) values ('${id}', 'Party', 'plakat', 'de', now() + interval '9 days', 'Europe/Zurich', 'Kim', 'published', now() + interval '39 days')`;
+      await postgres.run(url, newEvent('one'));
+      const read = () => rows(url, 'select * from event order by created_at');
+      const before = await read();
+      expect(before).toHaveLength(1);
+
+      await migrateDatabase(url);
+      expect(await read()).toEqual(before);
+      expect(await rows(url, 'select * from asset')).toEqual([]);
+      expect(await rows(url, 'select * from file_deletion')).toEqual([]);
+
+      // Another container may still run the version before. It deletes an event with a picture of
+      // which it knows nothing, and the files are on the list all the same.
+      await postgres.run(url, newEvent('two'));
+      const key = 'a'.repeat(32);
+      await postgres.run(
+        url,
+        `insert into asset (event_id, kind, storage_key) select id, 'picture', '${key}' from event where public_id = 'two'`
+      );
+      await postgres.run(url, 'delete from event');
+      expect(await rows(url, 'select * from asset')).toEqual([]);
+      expect(
+        await rows(
+          url,
+          'select file_name, not_before <= now() as is_due from file_deletion order by 1'
+        )
+      ).toEqual([
+        { file_name: `${key}-1600.webp`, is_due: true },
+        { file_name: `${key}-800.webp`, is_due: true }
+      ]);
     });
 
     test('two apps that start at the same time migrate exactly once', async () => {

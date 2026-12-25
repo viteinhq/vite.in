@@ -4,7 +4,7 @@ interface Options {
   method?: string;
   path?: string;
   headers?: Record<string, string>;
-  body?: string;
+  body?: string | Uint8Array;
 }
 
 /** Sends a request to a local port. Unlike `fetch`, it can send any Host and Origin header. */
