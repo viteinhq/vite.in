@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { m } from '#lib/paraglide/messages.js';
 import { getDatabase } from '#lib/server/db/client.ts';
-import { listGuests, readOrder } from '#lib/server/db/guests.ts';
+import { readOrder, readPiece } from '#lib/server/db/guests.ts';
 import { createPlaces, sendInPieces } from '#lib/server/downloads.ts';
 import { fileHeading, fileRows } from '#lib/server/guest-export.ts';
 import { requirePublished } from '#lib/server/host-page.ts';
@@ -21,9 +21,12 @@ const LIMITS = { stalled: 2 * 60_000, whole: 20 * 60_000 };
 /** The database makes one piece after the other, for all downloads together. */
 const inTurn = takeTurns();
 
+/** The event is deleted or due for it, or the link of the host is revoked. */
+class NoLongerAllowed extends Error {}
+
 /** All guests as a file. Its name says nothing about the event, because others may see it. */
 export const GET: RequestHandler = async (event) => {
-  const { hosted } = await requirePublished(event);
+  const { right, hosted } = await requirePublished(event);
   const giveBack = takePlace(hosted.id);
   if (!giveBack) {
     return new Response(m.export_busy(), {
@@ -35,22 +38,28 @@ export const GET: RequestHandler = async (event) => {
     const { ids, questions } = await inTurn(() => readOrder(getDatabase(), hosted.id));
     const options = { questions, locale: event.locals.locale, timeZone: hosted.timezone };
     const encoder = new TextEncoder();
+    /** The responses with these numbers. Fails once the host may no longer read them. */
+    const readNext = (ids: string[]) =>
+      inTurn(async () => {
+        // Whoever has left while this was waiting gets nothing any more.
+        const guests = event.request.signal.aborted
+          ? []
+          : await readPiece(getDatabase(), right, ids);
+        if (!guests) throw new NoLongerAllowed();
+        return guests;
+      });
     let position = -1;
     const makeNext = async () => {
       if (position === -1) {
         position = 0;
         return encoder.encode(fileHeading(options));
       }
-      if (position >= ids.length) return undefined;
       const start = position;
       position += PIECE;
       const numbers = new Map(ids.slice(start, position).map((id, i) => [id, start + i + 1]));
-      const guests = await inTurn(async () =>
-        // Whoever has left while this was waiting gets nothing any more.
-        event.request.signal.aborted
-          ? []
-          : await listGuests(getDatabase(), hosted.id, [...numbers.keys()])
-      );
+      // Also asks after the last piece, so that a file only ends normally when all of it was allowed.
+      const guests = await readNext([...numbers.keys()]);
+      if (numbers.size === 0) return undefined;
       return encoder.encode(
         fileRows(
           guests.map((guest) => ({ ...guest, number: numbers.get(guest.id) ?? 0 })),
@@ -64,7 +73,9 @@ export const GET: RequestHandler = async (event) => {
       () =>
         inRequest(makeNext).catch((error: unknown) => {
           // Too late for an error page. The browser reports a download that has failed.
-          console.error(`A guest list was not sent completely: ${describeError(error)}`);
+          const reason =
+            error instanceof NoLongerAllowed ? 'no longer allowed' : describeError(error);
+          console.error(`A guest list was not sent completely: ${reason}`);
           throw error;
         }),
       { ...LIMITS, onEnd: giveBack, disconnect: () => event.platform?.req.socket.destroy() }

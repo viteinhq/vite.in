@@ -15,9 +15,15 @@ afterEach(() => {
 });
 
 const addressOf = (party: Party) => `${party.address}/host/guests/export`;
+interface Download {
+  status: number | undefined;
+  stop: () => void;
+  /** Reads what is left. True when the whole file has arrived. */
+  finish: () => Promise<boolean>;
+}
 /** Starts a download and reads nothing of it. */
 const start = (party: Party) =>
-  new Promise<{ status: number | undefined; stop: () => void }>((resolve, reject) => {
+  new Promise<Download>((resolve, reject) => {
     const request = http.get({
       ...{ host: '127.0.0.1', port: app.port(), path: addressOf(party), agent: false },
       headers: { cookie: party.cookie }
@@ -25,7 +31,15 @@ const start = (party: Party) =>
     open.add(request);
     request.on('response', (response) => {
       response.on('error', () => {});
-      resolve({ status: response.statusCode, stop: () => request.destroy() });
+      resolve({
+        status: response.statusCode,
+        stop: () => request.destroy(),
+        finish: () =>
+          new Promise((done) => {
+            response.on('close', () => done(response.complete));
+            response.resume();
+          })
+      });
     });
     request.on('error', reject);
   });
@@ -122,4 +136,62 @@ test('simultaneous downloads ask the database one after the other', async () => 
   }
   // Failed downloads give their places back.
   for (const party of parties) expect((await read(party)).status).toBe(200);
+});
+
+test.each([
+  ['the event is deleted', 'delete from event where id = $1'],
+  ['the link is revoked', 'update host_link set revoked_at = now() where event_id = $1'],
+  ['the data is due for deletion', 'update event set delete_after = now() where id = $1']
+])('a file is never complete when %s in the middle', async (_, change) => {
+  const party = await crowded();
+  const download = await start(party);
+  expect(download.status).toBe(200);
+  await app.query(change, [party.id]);
+  expect(await download.finish()).toBe(false);
+  expect(app.output()).toContain('A guest list was not sent completely: no longer allowed');
+  for (const secret of [party.id, party.publicId, party.token])
+    expect(app.output().includes(secret)).toBe(false);
+});
+
+test('a file is never complete when the link is revoked during its last piece', async () => {
+  const party = await app.invite();
+  await app.respond(party.address);
+  const client = await app.connect();
+  try {
+    await client.query('begin');
+    await client.query('lock table companion in access exclusive mode');
+    const answer = read(party).then(
+      () => 'complete',
+      () => 'incomplete'
+    );
+    // The only piece has begun, with a link that was still valid.
+    await expect
+      .poll(
+        async () =>
+          (
+            await client.query(
+              `select 1 from pg_locks where relation = 'companion'::regclass and not granted`
+            )
+          ).rowCount,
+        { interval: 5 }
+      )
+      .toBe(1);
+    await client.query('update host_link set revoked_at = now() where event_id = $1', [party.id]);
+    await client.query('commit');
+    expect(await answer).toBe('incomplete');
+  } finally {
+    await client.query('rollback');
+    client.release();
+  }
+});
+
+test('a response that is removed in the middle is missing, and the file is complete', async () => {
+  const party = await crowded();
+  const download = await start(party);
+  await app.query(
+    `delete from response where id = (select id from response where event_id = $1
+     order by created_at desc, id desc limit 1)`,
+    [party.id]
+  );
+  expect(await download.finish()).toBe(true);
 });

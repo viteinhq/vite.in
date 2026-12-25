@@ -5,7 +5,7 @@ import type { ResponseStatus } from '#lib/response-rules.ts';
 import { countPeople } from '#lib/response.ts';
 import { isCurrent } from '../response-state.ts';
 import { isFull, isPublicId } from './events.ts';
-import { lockHosted } from './host-links.ts';
+import { findHostedEvent, lockHosted } from './host-links.ts';
 import { listQuestions } from './questions.ts';
 import {
   addDetails,
@@ -125,6 +125,21 @@ export const readOrder = (db: NodePgDatabase, eventId: string) =>
       .where(eq(response.eventId, eventId))
       .orderBy(asc(response.createdAt), asc(response.id));
     return { ids: all.map(({ id }) => id), questions: await listQuestions(tx, eventId) };
+  });
+
+/**
+ * These responses of an event, only while the host may still manage it. Undefined afterwards, also
+ * once the event is deleted. Both belong to the same moment.
+ */
+export const readPiece = (
+  db: NodePgDatabase,
+  { publicId, token }: { publicId: string; token: string },
+  ids: string[]
+) =>
+  atOneMoment(db, async (tx) => {
+    const hosted = await findHostedEvent(tx, publicId, token);
+    if (!hosted || ids.length === 0) return hosted && [];
+    return listGuests(tx, hosted.id, ids);
   });
 
 /** One response of this event with everything that belongs to it. */
