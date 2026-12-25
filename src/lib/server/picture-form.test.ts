@@ -102,7 +102,7 @@ describe('the form with a picture', () => {
   });
 
   test('is not parsed when it has many parts, also without the name of a field', async () => {
-    const parts = (count: number) => form(Array(count).fill(['a: b', long]));
+    const parts = (count: number) => form(Array.from({ length: count }, () => ['a: b', long]));
     // Within the number of fields, each of them has a value that does not count here.
     expect((await read(parts(MAX_FIELDS), MULTIPART + B))[1]).toBe('parsed');
     parser.mockClear();
