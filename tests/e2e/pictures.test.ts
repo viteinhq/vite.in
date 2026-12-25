@@ -66,6 +66,9 @@ for (const [locale, text] of Object.entries(LANGUAGES)) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(text.link);
       await expect(page.getByText(text.none)).toBeVisible();
       await settle(page);
+      // With JPEG in the first place, Safari turns photos in the format HEIC into it.
+      const types = 'image/jpeg,image/png,image/webp';
+      await expect(fileField(page)).toHaveAttribute('accept', types);
 
       await choose(page, await photo());
       await page.getByLabel(text.alt).fill('Lena with a cake');
@@ -121,6 +124,66 @@ for (const [locale, text] of Object.entries(LANGUAGES)) {
       }
       await submit(page, text.upload);
       await expect(picture(page)).toBeVisible();
+    });
+
+    test('what the host has entered stays when the picture was replaced elsewhere', async ({
+      page,
+      context
+    }) => {
+      const { invitation } = await open(page);
+      await choose(page, await photo());
+      await submit(page, text.upload);
+      await expect(picture(page)).toBeVisible();
+      const other = await context.newPage();
+      await other.goto(`${invitation}/host/image`);
+      await settle(other);
+      await choose(other, await photo());
+      await submit(other, text.save);
+      await expect(other.locator('#picture')).toBeFocused();
+      const current = await picture(other).getAttribute('src');
+
+      await page.getByLabel(text.alt).fill('Lena');
+      await page.getByRole('radio', { name: text.bottom }).check();
+      await submit(page, text.save);
+      await expect(page.getByRole('alert')).toBeFocused();
+      await expect(page.getByLabel(text.alt)).toHaveValue('Lena');
+      await expect(page.getByRole('radio', { name: text.bottom })).toBeChecked();
+      // The page shows the present picture, and the next try changes that one.
+      await expect(picture(page)).toHaveAttribute('src', current ?? '');
+      await submit(page, text.save);
+      await expect(page.getByRole('img', { name: 'Lena', exact: true })).toHaveClass(/bottom/);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    });
+
+    test('with scripts, everything stays when the server has not read the form', async ({
+      page
+    }) => {
+      test.skip(!hasScripts(), 'Without scripts, the browser forgets it with the page');
+      await open(page);
+      await choose(page, heic());
+      await page.getByLabel(text.alt).fill('Before');
+      await submit(page, text.upload);
+      await expect(fileField(page)).toHaveAccessibleDescription(new RegExp(text.heic));
+
+      await choose(page, await photo());
+      await page.getByLabel(text.alt).fill('Lena');
+      await page.getByRole('radio', { name: text.bottom }).check();
+      // Larger than the server accepts, as with a limit that the page does not know.
+      await page.route('**/host/image?/upload', async (route) => {
+        const headers = { ...route.request().headers(), 'content-length': '' };
+        await route.continue({ headers, postData: Buffer.alloc(11 * 1024 * 1024) });
+      });
+      await submit(page, text.upload);
+      await expect(fileField(page)).toBeFocused();
+      await expect(fileField(page)).toHaveAccessibleDescription(new RegExp(text.large));
+      await expect(page.getByLabel(text.alt)).toHaveValue('Lena');
+      await expect(page.getByRole('radio', { name: text.bottom })).toBeChecked();
+      await page.unroute('**/host/image?/upload');
+
+      // The file is still chosen, too.
+      await submit(page, text.upload);
+      await expect(page.getByRole('img', { name: 'Lena', exact: true })).toHaveClass(/bottom/);
+      expect(await fileField(page).evaluate((field: HTMLInputElement) => field.value)).toBe('');
     });
 
     test('after the start, a picture can only be removed', async ({ page }) => {

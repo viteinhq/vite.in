@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import { enhance } from '$app/forms';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { firstProblem, showProblem } from '#lib/first-problem.ts';
   import { m } from '#lib/paraglide/messages.js';
-  import { DEFAULT_FOCUS, MAX_ALT, PICTURE_TYPES } from '#lib/picture.ts';
+  import { DEFAULT_FOCUS, isFocus, MAX_ALT, PICTURE_TYPES } from '#lib/picture.ts';
   import Button from '#lib/ui/Button.svelte';
   import Choice from '#lib/ui/Choice.svelte';
   import FileField from '#lib/ui/FileField.svelte';
@@ -11,7 +13,7 @@
   import Page from '#lib/ui/Page.svelte';
   import Picture from '#lib/ui/Picture.svelte';
   import TextField from '#lib/ui/TextField.svelte';
-  import type { PageProps } from './$types';
+  import type { ActionData, PageProps, SubmitFunction } from './$types';
 
   let { data, form }: PageProps = $props();
   const { picture } = $derived(data);
@@ -35,6 +37,40 @@
     slow: m.image_slow,
     busy: m.image_busy,
     storage: m.image_storage
+  };
+
+  let isSending = $state(false);
+
+  /**
+   * With scripts, the page stays, and with it everything that the host has entered, also the file.
+   * So a form that the server has not read is not lost.
+   */
+  const upload: SubmitFunction = ({ formData, cancel }) => {
+    if (isSending) {
+      cancel();
+      return;
+    }
+    isSending = true;
+    return async ({ result, update }) => {
+      const answer: ActionData = result.type === 'failure' ? (result.data ?? null) : null;
+      if (answer && !answer.values) {
+        const [alt, focus] = [formData.get('alt'), formData.get('focus')];
+        const values = {
+          alt: typeof alt === 'string' ? alt : '',
+          focus: isFocus(focus) ? focus : DEFAULT_FOCUS
+        };
+        Object.assign(answer, { values });
+      }
+      // Then the page no longer shows how things are.
+      const refreshAll = Boolean(answer?.gone ?? answer?.closed);
+      await update({ reset: false, navigate: false, refreshAll });
+      isSending = false;
+      if (!answer) return;
+      await tick();
+      // As in the page of the server, see `firstProblem`.
+      const target = '.notice[tabindex], input[aria-invalid=true], [aria-invalid=true] input';
+      document.querySelector<HTMLElement>(target)?.focus();
+    };
   };
 </script>
 
@@ -71,52 +107,55 @@
 
   {#if data.editable}
     <p>{m.image_intro()}</p>
-    <!-- A plain form on purpose: it works the same with and without JavaScript. -->
-    <form
-      class="upload"
-      method="POST"
-      action="?/upload"
-      enctype="multipart/form-data"
-      autocomplete="off"
-      {@attach showProblem}
-    >
-      {#if data.id}<input type="hidden" name="id" value={data.id} />{/if}
-      <FileField
-        label={picture ? m.image_file_other() : m.image_file()}
-        hint={picture ? m.image_replace_hint({ size }) : m.image_file_hint({ size })}
-        name="picture"
-        accept={PICTURE_TYPES}
-        maxSize={data.maxSize}
-        tooLarge={m.image_large({ size })}
-        required={!picture}
-        autofocus={isFirst('picture')}
-        error={problems?.picture && pictureProblems[problems.picture]()}
-      />
-      <TextField
-        label={m.image_alt()}
-        hint={m.image_alt_hint()}
-        name="alt"
-        value={form?.values?.alt ?? picture?.alt ?? ''}
-        autofocus={isFirst('alt')}
-        error={problems?.alt && m.image_alt_problem()}
-        maxlength={2 * MAX_ALT}
+    <!-- Another picture is another form, so the file that was sent is no longer chosen. -->
+    {#key data.id}
+      <form
+        class="upload"
+        method="POST"
+        action="?/upload"
+        enctype="multipart/form-data"
         autocomplete="off"
-      />
-      <Choice
-        legend={m.image_focus()}
-        hint={m.image_focus_hint()}
-        name="focus"
-        value={form?.values?.focus ?? picture?.focus ?? DEFAULT_FOCUS}
-        options={[
-          { value: 'top', label: m.image_focus_top() },
-          { value: 'center', label: m.image_focus_center() },
-          { value: 'bottom', label: m.image_focus_bottom() }
-        ]}
-        autofocus={isFirst('focus')}
-        error={problems?.focus && m.image_focus_problem()}
-      />
-      <Button>{picture ? m.image_save() : m.image_upload()}</Button>
-    </form>
+        {@attach showProblem}
+        use:enhance={upload}
+      >
+        {#if data.id}<input type="hidden" name="id" value={data.id} />{/if}
+        <FileField
+          label={picture ? m.image_file_other() : m.image_file()}
+          hint={picture ? m.image_replace_hint({ size }) : m.image_file_hint({ size })}
+          name="picture"
+          accept={PICTURE_TYPES}
+          maxSize={data.maxSize}
+          tooLarge={m.image_large({ size })}
+          required={!picture}
+          autofocus={isFirst('picture')}
+          error={problems?.picture && pictureProblems[problems.picture]()}
+        />
+        <TextField
+          label={m.image_alt()}
+          hint={m.image_alt_hint()}
+          name="alt"
+          value={form?.values?.alt ?? picture?.alt ?? ''}
+          autofocus={isFirst('alt')}
+          error={problems?.alt && m.image_alt_problem()}
+          maxlength={2 * MAX_ALT}
+          autocomplete="off"
+        />
+        <Choice
+          legend={m.image_focus()}
+          hint={m.image_focus_hint()}
+          name="focus"
+          value={form?.values?.focus ?? picture?.focus ?? DEFAULT_FOCUS}
+          options={[
+            { value: 'top', label: m.image_focus_top() },
+            { value: 'center', label: m.image_focus_center() },
+            { value: 'bottom', label: m.image_focus_bottom() }
+          ]}
+          autofocus={isFirst('focus')}
+          error={problems?.focus && m.image_focus_problem()}
+        />
+        <Button busy={isSending}>{picture ? m.image_save() : m.image_upload()}</Button>
+      </form>
+    {/key}
   {/if}
 
   {#if picture}

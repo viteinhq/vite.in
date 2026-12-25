@@ -46,7 +46,7 @@ const STATUS: Partial<Record<PictureProblem, number>> = { large: 413, busy: 503,
 
 /** What the page shows after a form that changed nothing. */
 interface Rejected {
-  /** Missing when the form did not arrive. It then shows what is stored. */
+  /** Missing when the server has not read the form. Without scripts, it then shows what is stored. */
   values?: PictureValues;
   problems?: PictureProblems;
   /** The page explains it, because `editable` is false now. */
@@ -87,7 +87,7 @@ export const actions: Actions = {
         : await savePicture(subject, right, details, event.request.signal);
     if (!saved) error(404);
     if (saved === 'closed') return reject(409, { closed: true });
-    if (saved === 'gone') return reject(409, { gone: true });
+    if (saved === 'gone') return reject(409, { values, gone: true });
     if (typeof saved === 'string') return rejectPicture(saved, values);
     rememberToken(event, 'host', token, saved);
     // The browser moves to the picture and focuses it.
