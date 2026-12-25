@@ -45,7 +45,7 @@ const LANGUAGES = {
     ...{ link: 'Eigenes Bild', upload: 'Bild hochladen', save: 'Speichern' },
     ...{ remove: 'Bild entfernen', alt: 'Bildbeschreibung (freiwillig)', bottom: 'Unten' },
     ...{ shown: 'So sehen deine Gäste das Bild.', back: 'Zur Vorschau', heic: 'Format HEIC' },
-    ...{ none: 'Die Einladung hat noch kein eigenes Bild.', large: 'höchstens 10 MB' },
+    ...{ none: 'Die Einladung hat noch kein eigenes Bild.', large: 'zu gross' },
     ...{ lost: 'Verbindung ist abgebrochen', away: DE.not_found_title },
     closed: 'nur noch entfernen'
   },
@@ -54,7 +54,7 @@ const LANGUAGES = {
     ...{ remove: 'Remove picture', alt: 'Description of the picture (optional)', bottom: 'Bottom' },
     ...{ shown: 'This is how your guests see the picture.', back: 'To the preview' },
     ...{ heic: 'HEIC format', none: 'The invitation has no picture of your own yet.' },
-    ...{ large: 'at most 10 MB', closed: 'only removed' },
+    ...{ large: 'too large', closed: 'only removed' },
     ...{ lost: 'connection was lost', away: EN.not_found_title }
   }
 };
