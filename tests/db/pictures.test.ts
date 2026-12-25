@@ -145,6 +145,21 @@ describe.each(POSTGRES_VERSIONS)('the list of files on Postgres %i', (version) =
     expect(await findOwnPicture(db, eventId)).toEqual({ id: current?.id, ...details });
   });
 
+  test('an event that starts or is cancelled during the request keeps its picture', async () => {
+    await storePicture(db, right, await newFiles());
+    const picture = await findOwnPicture(db, eventId);
+    for (const change of ["starts_at = now() - interval '1 second'", "status = 'cancelled'"]) {
+      await pool.query(
+        `update event set status = 'published', starts_at = now() + interval '7 days'`
+      );
+      await pool.query(`update event set ${change}`);
+      const details = { alt: 'Other', focus: 'top' as const };
+      expect(await changePicture(db, right, picture?.id ?? '', details)).toBe('closed');
+      expect(await storePicture(db, right, await newFiles())).toBe('closed');
+      expect(await findOwnPicture(db, eventId)).toEqual(picture);
+    }
+  });
+
   test('a file that cannot be deleted stays on it and keeps no other', async () => {
     const [blocked, other] = [await newFiles(), await newFiles()];
     // Nothing but a file can be deleted like a file.
@@ -408,6 +423,23 @@ describe.each(POSTGRES_VERSIONS)(
       expect(app.output()).toContain('Unexpected error in /e/[public_id]/host/image');
       expect(app.output()).not.toContain('Secret');
       expect(app.output()).not.toMatch(NAMES);
+    });
+
+    test('no file is written before its name is on the list', async () => {
+      const party = await app.invite();
+      await app.query(`create function refuse() returns trigger language plpgsql as
+        $$ begin raise exception 'not now'; end $$`);
+      await app.query(
+        'create trigger refuse before insert on file_deletion for each row execute function refuse()'
+      );
+      try {
+        expect((await send(party)).status).toBe(500);
+      } finally {
+        await app.query('drop function refuse cascade');
+      }
+      expect(await list()).toEqual([]);
+      expect(folder.files()).toEqual([]);
+      expect(await pictureOf(party)).toBeUndefined();
     });
 
     test('a file that is already missing keeps nothing from being deleted', async () => {

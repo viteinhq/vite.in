@@ -62,6 +62,31 @@ afterEach(async () => {
   await app.query('delete from file_deletion');
 });
 
+const FORM = 'multipart/form-data; boundary=';
+/** The first lines of an upload. */
+const headOf = (party: Party, length: number, type: string, cookie = party.cookie) =>
+  [
+    `POST ${party.address}/host/image?/upload HTTP/1.1`,
+    ...['Host: party.example', `Origin: ${ORIGIN}`, `Cookie: ${cookie}`, 'Accept: text/html'],
+    ...[`Content-Type: ${type}`, `Content-Length: ${length}`, '', '']
+  ].join('\r\n');
+
+/** Announces ten megabytes, sends none of them, and returns the first line of the answer. */
+const announce = (party: Party, { cookie = party.cookie, type = `${FORM}x` } = {}) =>
+  new Promise<string | undefined>((resolve, reject) => {
+    const socket = connect(app.port(), '127.0.0.1');
+    let text = '';
+    socket.on('data', (chunk: Buffer) => {
+      text += chunk.toString();
+      if (text.includes('\r\n\r\n')) {
+        resolve(text.split('\r\n')[0]);
+        socket.destroy();
+      }
+    });
+    socket.on('error', reject);
+    socket.write(headOf(party, 10 * MEGABYTE, type, cookie));
+  });
+
 describe('only the host', () => {
   test('changes or removes the picture', async () => {
     const [own, foreign] = [await withPicture(), await withPicture()];
@@ -112,40 +137,17 @@ describe('only the host', () => {
     expect(await pictureOf(party)).toEqual(picture);
   });
 
-  /** Announces ten megabytes, sends none of them, and returns the beginning of the answer. */
-  const announce = (party: Party, cookie = party.cookie) =>
-    new Promise<string>((resolve, reject) => {
-      const socket = connect(app.port(), '127.0.0.1');
-      let text = '';
-      socket.on('data', (chunk: Buffer) => {
-        text += chunk.toString();
-        if (text.includes('\r\n\r\n')) {
-          resolve(text);
-          socket.destroy();
-        }
-      });
-      socket.on('error', reject);
-      socket.write(headOf(party, 10 * MEGABYTE, 'x', cookie));
-    }).then((answer) => answer.split('\r\n')[0]);
-
   test('makes the app read a picture, and only while it can be changed', async () => {
     const party = await app.invite();
-    expect(await announce(party, `host_token=${newToken()}`)).toBe('HTTP/1.1 404 Not Found');
+    expect(await announce(party, { cookie: `host_token=${newToken()}` })).toBe(
+      'HTTP/1.1 404 Not Found'
+    );
     await app.set(party, { status: 'cancelled' });
     expect(await announce(party)).toBe('HTTP/1.1 409 Conflict');
     await app.set(party, { status: 'published', startsAt: new Date(Date.now() - 1000) });
     expect(await announce(party)).toBe('HTTP/1.1 409 Conflict');
   });
 });
-
-/** The first lines of an upload. */
-const headOf = (party: Party, length: number, boundary: string, cookie = party.cookie) =>
-  [
-    `POST ${party.address}/host/image?/upload HTTP/1.1`,
-    ...['Host: party.example', `Origin: ${ORIGIN}`, `Cookie: ${cookie}`, 'Accept: text/html'],
-    ...[`Content-Type: multipart/form-data; boundary=${boundary}`, `Content-Length: ${length}`],
-    ...['', '']
-  ].join('\r\n');
 
 describe('the address of a picture', () => {
   test('shows it in two widths, with fixed headers', async () => {
@@ -394,6 +396,8 @@ describe('everything except the file', () => {
     const type = 'application/x-www-form-urlencoded';
     expect((await post(party, `alt=${'x'.repeat(LIMIT - 4)}`, type)).status).toBe(400);
     expect((await post(party, `alt=${'x'.repeat(LIMIT - 3)}`, type)).status).toBe(413);
+    // The app does not wait for a larger one either.
+    expect(await announce(party, { type })).toBe('HTTP/1.1 413 Payload Too Large');
   });
 });
 
@@ -482,7 +486,7 @@ describe('many uploads at once', { timeout: 120_000 }, () => {
   const hang = (party: Party): Socket => {
     const socket = connect(app.port(), '127.0.0.1');
     socket.on('error', () => {});
-    socket.write(`${headOf(party, MEGABYTE, 'x')}--x\r\n`);
+    socket.write(`${headOf(party, MEGABYTE, `${FORM}x`)}--x\r\n`);
     return socket;
   };
   const isOpen = (socket: Socket) => !socket.destroyed;
@@ -541,7 +545,7 @@ describe('many uploads at once', { timeout: 120_000 }, () => {
     const sockets = Array.from({ length: 5 }, () => {
       const socket = connect(app.port(), '127.0.0.1');
       socket.on('error', () => {});
-      socket.write(headOf(party, body.length, boundary));
+      socket.write(headOf(party, body.length, FORM + boundary));
       socket.write(body);
       return socket;
     });
