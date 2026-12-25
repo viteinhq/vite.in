@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { connect, type Socket } from 'node:net';
+import path from 'node:path';
 import sharp from 'sharp';
 import { afterEach, describe, expect, test } from 'vitest';
 import { fileNamesOf } from '#lib/server/picture-files.ts';
@@ -461,5 +462,40 @@ describe('many uploads at once', { timeout: 120_000 }, () => {
     expect(answer.body).toContain('That took too long');
     expect(processes()).toEqual([]);
     expect([await count('asset'), await count('file_deletion')]).toEqual([0, 0]);
+  });
+});
+
+describe('an instance with other settings', () => {
+  const missing = path.join(folder.path, 'missing');
+  const other = useParty(19, () => ({ DATA_DIR: missing }));
+
+  test('starts without its folder, and only pictures do not work', async () => {
+    const party = await other.invite();
+    const answer = await upload(other.port(), party.address, {
+      ...{ cookie: party.cookie, origin: ORIGIN, picture: await photo(300, 200) }
+    });
+    expect(answer.status).toBe(503);
+    expect(answer.body).toContain('Pictures cannot be stored at the moment. Everything else works');
+    expect((await other.get('/healthz')).status).toBe(200);
+    expect((await other.respond(party.address)).status).toBe(303);
+    const lines = other.output().split('\n');
+    // Once, at the start.
+    expect(lines.filter((line) => line.startsWith('Pictures cannot be stored'))).toEqual([
+      'Pictures cannot be stored, see DATA_DIR in docs/betrieb.md (code ENOENT)'
+    ]);
+    expect(other.output()).not.toContain(missing);
+  });
+
+  test('names its own limit for the size', async () => {
+    const party = await other.invite();
+    const page = await other.get(`${party.address}/host/image`, party.cookie);
+    expect(page.body).toContain('at most 448 KB');
+    for (const size of [448 * 1024 + 1, 600 * 1024, 11 * MEGABYTE]) {
+      const answer = await upload(other.port(), party.address, {
+        ...{ cookie: party.cookie, origin: ORIGIN, picture: await ofSize(size) }
+      });
+      expect(answer.status).toBe(413);
+      expect(answer.body).toContain('It can have at most 448 KB');
+    }
   });
 });
