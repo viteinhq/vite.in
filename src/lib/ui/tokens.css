@@ -249,6 +249,7 @@
   --invite-picture-radius: 0px;
   --invite-picture-radius-inside: 0px;
   --invite-picture-turn: 0deg;
+  --invite-picture-space: 0px;
   /* Beside each other on wide screens */
   --invite-wide-columns: minmax(0, 3fr) minmax(0, 2fr);
   --invite-wide-head: 1 / 2;
@@ -424,6 +425,7 @@
   --invite-picture-radius: var(--invite-radius);
   --invite-picture-radius-inside: 18px;
   --invite-picture-turn: -1.5deg;
+  --invite-picture-space: 0px var(--space-3);
   /* Beside each other on wide screens */
   --invite-wide-columns: minmax(var(--gutter), 1fr) minmax(0, 40rem) minmax(0, 30rem)
     minmax(var(--gutter), 1fr);
@@ -600,6 +602,7 @@
   --invite-picture-radius: 0px;
   --invite-picture-radius-inside: 0px;
   --invite-picture-turn: 0deg;
+  --invite-picture-space: var(--space-5) 0px;
   /* Beside each other on wide screens */
   --invite-wide-columns: minmax(var(--gutter), 1fr) minmax(0, 38rem) minmax(0, 32rem)
     minmax(var(--gutter), 1fr);

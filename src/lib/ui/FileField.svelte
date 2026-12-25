@@ -31,3 +31,15 @@
     <input {...rest} {...attributes} type="file" {@attach checkSize} />
   {/snippet}
 </Field>
+
+<style>
+  /* The browser writes these texts. They break when the letters are large and the screen is small. */
+  input,
+  input::file-selector-button {
+    white-space: normal;
+  }
+
+  input::file-selector-button {
+    max-inline-size: 100%;
+  }
+</style>

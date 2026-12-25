@@ -49,3 +49,16 @@ export async function reveal(page: Page, name: string): Promise<void> {
 /** The rows that show responses, for host and guest. The totals above them are another list. */
 export const responses = (page: Page) =>
   page.getByRole('listitem').filter({ has: page.locator('strong') });
+
+/** Lets the event begin an hour ago. */
+export async function start(invitation: string): Promise<void> {
+  const pool = new Pool({ connectionString: databaseUrl() });
+  try {
+    await pool.query(
+      "update event set starts_at = now() - interval '1 hour' where public_id = $1",
+      [invitation.slice('/e/'.length)]
+    );
+  } finally {
+    await pool.end();
+  }
+}

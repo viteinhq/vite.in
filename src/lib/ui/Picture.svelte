@@ -27,6 +27,8 @@
   .picture {
     inline-size: 100%;
     max-inline-size: var(--invite-picture-width);
+    /* Room for a title that hangs over, and for the corners of a picture that is turned. */
+    margin-block: var(--invite-picture-space);
     padding: var(--invite-picture-mat);
     border: var(--invite-picture-line) solid var(--invite-picture-edge);
     border-radius: var(--invite-picture-radius);
