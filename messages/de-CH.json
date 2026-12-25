@@ -404,5 +404,6 @@
   "image_unreadable": "Das Bild lässt sich nicht lesen. Vielleicht ist die Datei beschädigt. Nimm ein anderes.",
   "image_slow": "Das hat zu lange gedauert. Versuche es nochmals oder nimm ein kleineres Bild.",
   "image_busy": "Gerade wird sehr viel gleichzeitig hochgeladen. Es wurde nichts geändert. Versuche es gleich nochmals.",
+  "image_connection": "Die Verbindung ist abgebrochen. Versuche es nochmals.",
   "image_storage": "Im Moment lassen sich keine Bilder speichern. Alles andere funktioniert. Versuche es später nochmals."
 }

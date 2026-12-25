@@ -1,8 +1,10 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import type { NewEvent } from '#lib/server/db/events.ts';
 import { THEMES } from '../../src/lib/ui/themes.ts';
 import { heic, photo, tooLarge } from '../pictures.ts';
+import DE from '../../messages/de-CH.json' with { type: 'json' };
+import EN from '../../messages/en-GB.json' with { type: 'json' };
 import { createEvent, start } from './event.ts';
 import { findOverflow } from './overflow.ts';
 
@@ -44,6 +46,7 @@ const LANGUAGES = {
     ...{ remove: 'Bild entfernen', alt: 'Bildbeschreibung (freiwillig)', bottom: 'Unten' },
     ...{ shown: 'So sehen deine Gäste das Bild.', back: 'Zur Vorschau', heic: 'Format HEIC' },
     ...{ none: 'Die Einladung hat noch kein eigenes Bild.', large: 'höchstens 10 MB' },
+    ...{ lost: 'Verbindung ist abgebrochen', away: DE.not_found_title },
     closed: 'nur noch entfernen'
   },
   'en-GB': {
@@ -51,7 +54,8 @@ const LANGUAGES = {
     ...{ remove: 'Remove picture', alt: 'Description of the picture (optional)', bottom: 'Bottom' },
     ...{ shown: 'This is how your guests see the picture.', back: 'To the preview' },
     ...{ heic: 'HEIC format', none: 'The invitation has no picture of your own yet.' },
-    ...{ large: 'at most 10 MB', closed: 'only removed' }
+    ...{ large: 'at most 10 MB', closed: 'only removed' },
+    ...{ lost: 'connection was lost', away: EN.not_found_title }
   }
 };
 
@@ -184,6 +188,52 @@ for (const [locale, text] of Object.entries(LANGUAGES)) {
       await submit(page, text.upload);
       await expect(page.getByRole('img', { name: 'Lena', exact: true })).toHaveClass(/bottom/);
       expect(await fileField(page).evaluate((field: HTMLInputElement) => field.value)).toBe('');
+    });
+
+    test('with scripts, everything stays when the connection breaks', async ({ page }) => {
+      test.skip(!hasScripts(), 'Without scripts, the browser shows a page of its own');
+      await open(page);
+      await choose(page, await photo());
+      await page.getByLabel(text.alt).fill('Lena');
+      await page.getByRole('radio', { name: text.bottom }).check();
+      const answers = [
+        (route: Route) => route.abort('connectionreset'),
+        // What a proxy says while the app is away.
+        (route: Route) => route.fulfill({ status: 502, body: '<h1>Bad Gateway</h1>' })
+      ];
+      for (const answer of answers) {
+        await page.route('**/host/image?/upload', answer);
+        await page.getByRole('button', { name: text.upload }).click();
+        await expect(fileField(page)).toBeFocused();
+        await expect(fileField(page)).toHaveAccessibleDescription(new RegExp(text.lost));
+        await expect(page.getByLabel(text.alt)).toHaveValue('Lena');
+        await expect(page.getByRole('radio', { name: text.bottom })).toBeChecked();
+        await page.unroute('**/host/image?/upload');
+        await page.locator('h1').click();
+      }
+      await submit(page, text.upload);
+      await expect(page.getByRole('img', { name: 'Lena', exact: true })).toHaveClass(/bottom/);
+    });
+
+    test('an answer of the app that is an error shows its page', async ({ page, context }) => {
+      await open(page);
+      await choose(page, await photo());
+      // As if the link of the host were no longer valid.
+      await context.clearCookies();
+      await submit(page, text.upload);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(text.away);
+      await expect(fileField(page)).toHaveCount(0);
+      if (!hasScripts()) return;
+      await open(page);
+      await choose(page, await photo());
+      await page.route('**/host/image?/upload', (route) =>
+        route.fulfill({
+          ...{ status: 500, contentType: 'application/json' },
+          body: JSON.stringify({ type: 'error', error: { status: 500, message: 'Internal Error' } })
+        })
+      );
+      await submit(page, text.upload);
+      await expect(fileField(page)).toHaveCount(0);
     });
 
     test('after the start, a picture can only be removed', async ({ page }) => {

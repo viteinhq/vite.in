@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { enhance } from '$app/forms';
+  import { applyAction, enhance } from '$app/forms';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { firstProblem, showProblem } from '#lib/first-problem.ts';
@@ -36,23 +36,29 @@
     unreadable: m.image_unreadable,
     slow: m.image_slow,
     busy: m.image_busy,
-    storage: m.image_storage
+    storage: m.image_storage,
+    connection: m.image_connection
   };
 
   let isSending = $state(false);
 
   /**
    * With scripts, the page stays, and with it everything that the host has entered, also the file.
-   * So a form that the server has not read is not lost.
+   * So nothing is lost when the server has not read the form, or when
+   * the connection breaks.
    */
-  const upload: SubmitFunction = ({ formData, cancel }) => {
+  const upload: SubmitFunction = ({ action, formData, cancel }) => {
     if (isSending) {
       cancel();
       return;
     }
     isSending = true;
     return async ({ result, update }) => {
-      const answer: ActionData = result.type === 'failure' ? (result.data ?? null) : null;
+      let answer: ActionData = result.type === 'failure' ? (result.data ?? null) : null;
+      // An error of the app has a status of its own. Without it, no answer of the app has arrived.
+      const isLost =
+        result.type === 'error' && result.status === undefined && result.error.status >= 500;
+      if (isLost) answer = { problems: { picture: 'connection' } };
       if (answer && !answer.values) {
         const [alt, focus] = [formData.get('alt'), formData.get('focus')];
         const values = {
@@ -63,7 +69,10 @@
       }
       // Then the page no longer shows how things are.
       const refreshAll = Boolean(answer?.gone ?? answer?.closed);
-      await update({ reset: false, navigate: false, refreshAll });
+      if (isLost && answer) {
+        const location = action.pathname;
+        await applyAction({ type: 'failure', status: 503, data: answer, location });
+      } else await update({ reset: false, navigate: false, refreshAll });
       isSending = false;
       if (!answer) return;
       await tick();

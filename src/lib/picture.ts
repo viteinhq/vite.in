@@ -42,8 +42,18 @@ export function pictureOf(
   return { src: address(800), srcset, alt, focus };
 }
 
+/** `connection` only comes from the page, when no answer has arrived. */
 export type PictureProblem =
-  'missing' | 'large' | 'format' | 'heic' | 'pixels' | 'unreadable' | 'slow' | 'busy' | 'storage';
+  | 'connection'
+  | 'missing'
+  | 'large'
+  | 'format'
+  | 'heic'
+  | 'pixels'
+  | 'unreadable'
+  | 'slow'
+  | 'busy'
+  | 'storage';
 
 /** What the form of a picture contains, also when it cannot be accepted. */
 export interface PictureValues {
