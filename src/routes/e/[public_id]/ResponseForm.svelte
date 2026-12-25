@@ -8,6 +8,7 @@
   import {
     MAX_NAME,
     MAX_NOTE,
+    fitsCompanions,
     parseCount,
     RESPONSE_LABELS,
     type ResponseProblems,
@@ -15,13 +16,12 @@
   } from '#lib/response.ts';
   import Button from '#lib/ui/Button.svelte';
   import Choice from '#lib/ui/Choice.svelte';
-  import More from '#lib/ui/More.svelte';
   import Notice from '#lib/ui/Notice.svelte';
   import ReplyChoice from '#lib/ui/ReplyChoice.svelte';
   import Select from '#lib/ui/Select.svelte';
-  import Stepper from '#lib/ui/Stepper.svelte';
   import TextArea from '#lib/ui/TextArea.svelte';
   import TextField from '#lib/ui/TextField.svelte';
+  import CompanionFields from './CompanionFields.svelte';
 
   interface Props {
     values?: ResponseValues;
@@ -55,10 +55,8 @@
     children
   }: Props = $props();
 
-  const id = $props.id();
   let status = $derived(values?.status);
 
-  const namesProblems = { many: m.response_names_many, long: m.response_names_long };
   const answerProblems = {
     missing: m.answer_missing,
     long: m.answer_long,
@@ -67,14 +65,22 @@
   /** Follows from what is possible now, which the host may have changed since the answer was checked. */
   const isUnavailable = $derived(values?.status !== undefined && !choices.includes(values.status));
   const canCome = $derived(choices.some((choice) => choice !== 'no'));
+  /**
+   * More companions than the host allows by now. The page says so at once, also when the server has
+   * only looked at the answer.
+   */
+  const isCrowded = $derived(
+    maxCompanions > 0 &&
+      values !== undefined &&
+      values.status !== 'no' &&
+      !fitsCompanions(values, maxCompanions)
+  );
   /** Only what the guest can correct. For «No», the server ignores companions and answers. */
   const problems = $derived<ResponseProblems>({
     ...(canCome ? found : { name: found?.name, note: found?.note }),
+    ...(canCome && isCrowded && { companions: true }),
     status: isUnavailable ? 'unavailable' : found?.status === 'missing' ? 'missing' : undefined
   });
-  const companionsProblem = $derived(
-    problems.companions && m.response_companions_problem({ max: maxCompanions })
-  );
   /**
    * The guest has entered companions, and the form no longer has fields for them. So it says that
    * they are left out, whatever else needs a correction.
@@ -120,11 +126,6 @@
   );
   // The guest counts as an adult unless they say otherwise.
   const age = $derived(values ? (values.age ?? '') : 'adult');
-  // The message stands at the field that needs the correction. If only the sum is too large, that
-  // is the second one.
-  const adults = $derived(parseCount(values?.companionAdults ?? ''));
-  const isAboutAdults = $derived(adults === null || adults > maxCompanions);
-
   /** Everything that a field for the answer to a question needs. */
   const fieldFor = (question: Question) => {
     const { id, type, required } = question;
@@ -149,12 +150,13 @@
 
 <!--
   A plain form on purpose: it works the same with and without JavaScript. With «No», the browser
-  does not check the fields that are hidden then. The server ignores them.
+  does not check the fields that are hidden then. The server ignores them. With too many companions,
+  the browser checks nothing either: without JavaScript, it would also keep a guest from declining.
 -->
 <form
   method="POST"
   autocomplete={changes ? 'off' : undefined}
-  novalidate={status === 'no'}
+  novalidate={status === 'no' || problems.companions === true}
   {@attach showProblem}
 >
   {@render children()}
@@ -206,55 +208,14 @@
       required
     />
     {#if maxCompanions > 0}
-      <fieldset aria-describedby={`${id}-hint`}>
-        <legend>{m.response_companions()}</legend>
-        <p id="{id}-hint">{m.response_companions_hint({ max: maxCompanions })}</p>
-        <Stepper
-          label={m.response_companion_adults()}
-          name="companion_adults"
-          value={values?.companionAdults}
-          max={maxCompanions}
-          autofocus={isFirst('companions') && isAboutAdults}
-          error={isAboutAdults ? companionsProblem : undefined}
-        />
-        <Stepper
-          label={m.response_companion_children()}
-          name="companion_children"
-          value={values?.companionChildren}
-          max={maxCompanions}
-          autofocus={isFirst('companions') && !isAboutAdults}
-          error={isAboutAdults ? undefined : companionsProblem}
-        />
-        <More
-          label={m.response_names()}
-          open={Boolean(
-            values?.adultNames || values?.childNames || problems.adultNames || problems.childNames
-          )}
-          opensWhenFilled
-        >
-          <!-- Without `maxlength`: it would cut off a list while somebody pastes it. -->
-          <TextArea
-            label={m.response_adult_names()}
-            hint={m.response_names_hint()}
-            name="adult_names"
-            rows={2}
-            value={values?.adultNames}
-            autofocus={isFirst('adultNames')}
-            error={problems.adultNames && namesProblems[problems.adultNames]()}
-            autocomplete="off"
-          />
-          <TextArea
-            label={m.response_child_names()}
-            hint={m.response_names_hint()}
-            name="child_names"
-            rows={2}
-            value={values?.childNames}
-            autofocus={isFirst('childNames')}
-            error={problems.childNames && namesProblems[problems.childNames]()}
-            autocomplete="off"
-          />
-        </More>
-      </fieldset>
+      <CompanionFields
+        legend={m.response_companions()}
+        hint={m.response_companions_hint({ max: maxCompanions })}
+        max={maxCompanions}
+        {values}
+        {problems}
+        {isFirst}
+      />
     {/if}
     {#each questions as question (question.id)}
       {@const { text, ...field } = fieldFor(question)}
@@ -320,14 +281,7 @@
     }
   }
 
-  legend {
-    padding: 0;
-    margin-block-end: var(--space-2);
-    font-weight: var(--weight-heading);
-  }
-
-  .about-no,
-  fieldset > p {
+  .about-no {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }
