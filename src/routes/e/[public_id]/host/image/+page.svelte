@@ -90,9 +90,13 @@
 
 <Page>
   <h1>{m.image_title()}</h1>
+  {#if !data.editable && problems?.picture}
+    <!-- There is no field that could show it. -->
+    <Notice variant="error" focused>{pictureProblems[problems.picture]()}</Notice>
+  {/if}
   {#if !data.editable}
     <!-- Only after a form, the host does not expect it. -->
-    <Notice focused={form !== null}>
+    <Notice focused={form !== null && !problems?.picture}>
       {picture ? m.image_closed() : m.image_closed_none()}
     </Notice>
   {:else if form?.gone}

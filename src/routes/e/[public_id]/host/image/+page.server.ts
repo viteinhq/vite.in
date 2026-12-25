@@ -103,8 +103,9 @@ export const actions: Actions = {
     const id = form.get('id');
     const { retentionDays } = readConfig();
     const right = { publicId, token, retentionDays };
-    const removed = isUuid(id) ? await removePicture(getDatabase(), right, id) : undefined;
+    const removed = isUuid(id) ? await orBusy(removePicture(getDatabase(), right, id)) : undefined;
     if (!removed) error(404);
+    if (removed === 'busy') return rejectPicture(removed);
     deleteFilesSoon();
     rememberToken(event, 'host', token, removed);
     redirect(303, `/e/${publicId}/host/image#picture`);

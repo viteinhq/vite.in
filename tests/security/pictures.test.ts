@@ -435,7 +435,7 @@ test('an error of the database before an upload shows the usual page', async () 
   expect((await send(party, await photo())).status).toBe(303);
 });
 
-test('an upload that waits too long for others asks to try again, and leaves nothing', async () => {
+test('a change that waits too long for others asks to try again, and leaves nothing', async () => {
   const { party, picture } = await withPicture();
   const before = folder.files();
   const other = await app.connect();
@@ -444,11 +444,20 @@ test('an upload that waits too long for others asks to try again, and leaves not
     await other.query('select 1 from event where id = $1 for update', [party.id]);
     for (const answer of [
       await send(party, await photo()),
-      await send(party, [], { fields: { id: picture.id, alt: 'Other' } })
+      await send(party, [], { fields: { id: picture.id, alt: 'Other' } }),
+      await remove(party, picture.id)
     ]) {
       expect(answer.status).toBe(503);
       expect(answer.body).toContain('Nothing was changed. Try again in a moment');
     }
+    // Removing works in every state of the event, and so does its message.
+    await other.query("update event set status = 'cancelled' where id = $1", [party.id]);
+    await other.query('commit');
+    await other.query('begin');
+    await other.query('select 1 from event where id = $1 for update', [party.id]);
+    const answer = await remove(party, picture.id);
+    expect(answer.status).toBe(503);
+    expect(answer.body).toContain('Nothing was changed. Try again in a moment');
   } finally {
     await other.query('rollback');
     other.release();
