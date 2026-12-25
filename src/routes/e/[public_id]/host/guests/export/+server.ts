@@ -16,7 +16,11 @@ const PIECE = 20;
  * at most some megabytes that are on their way.
  */
 const takePlace = createPlaces({ all: 32, each: 2 });
-/** The largest file has about 10 MB. */
+/**
+ * The largest file has about 10 MB. At 90 kbit/s, the slowest that was measured, it takes 15
+ * minutes. The first limit is for the time until the system can take the next piece. It already
+ * holds some megabytes then, so this can last minutes although the receiver reads all the time.
+ */
 const LIMITS = { stalled: 5 * 60_000, whole: 20 * 60_000 };
 /** The database makes one piece after the other, for all downloads together. */
 const inTurn = takeTurns();
