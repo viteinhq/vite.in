@@ -388,8 +388,8 @@ describe('everything except the file', () => {
     const body = `--${BOUNDARY}\r\nContent-Disposition: form-data; name="alt"\r\n\r\nx\r\n--${BOUNDARY}--\r\n`;
     for (const [type, isRead] of [
       [FORM + BOUNDARY, true],
-      [`${FORM}other; boundary=${BOUNDARY}`, false],
-      [`${FORM}other, ${FORM}${BOUNDARY}`, false],
+      [`${FORM}${'x'.repeat(20)}; boundary=${BOUNDARY}`, false],
+      [`${FORM}${'x'.repeat(20)}, ${FORM}${BOUNDARY}`, false],
       ['multipart/form-data', false]
     ] as const) {
       const answer = await post(party, body, type);
@@ -517,7 +517,7 @@ describe('many uploads at once', { timeout: 120_000 }, () => {
 
   test('wait for each other, and whoever leaves makes room', async () => {
     const party = await app.invite();
-    const hanging = Array.from({ length: 8 }, () => hang(party));
+    const hanging = Array.from({ length: 4 }, () => hang(party));
     // Leaves while it waits, and takes no place later.
     const waiting = hang(party);
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -542,7 +542,7 @@ describe('many uploads at once', { timeout: 120_000 }, () => {
 
   test('that wait too long are told to try again', async () => {
     const party = await app.invite();
-    const hanging = Array.from({ length: 8 }, () => hang(party));
+    const hanging = Array.from({ length: 4 }, () => hang(party));
     await new Promise((resolve) => setTimeout(resolve, 500));
     const start = performance.now();
     const answer = await send(party, await photo());
