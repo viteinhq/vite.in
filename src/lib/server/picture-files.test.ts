@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { useFolder } from '../../../tests/pictures.ts';
+import { useFolder } from '../../../tests/folder.ts';
 import {
   deleteStoredFile,
   fileNamesOf,

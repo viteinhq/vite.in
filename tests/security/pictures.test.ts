@@ -23,9 +23,9 @@ import {
   svg,
   tiff,
   tooLarge,
-  upload,
-  useFolder
+  upload
 } from '../pictures.ts';
+import { useFolder } from '../folder.ts';
 
 // Who may do what with the picture of an event, and what the app accepts as one. An assertion that
 // fails prints its values. So none of them contains a token.

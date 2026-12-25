@@ -1,9 +1,5 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { crc32 } from 'node:zlib';
 import sharp, { type Sharp } from 'sharp';
-import { afterAll } from 'vitest';
 import { request } from './http.ts';
 
 // Every picture is made here, so that the repository contains none and everybody sees what is in it.
@@ -207,13 +203,6 @@ export const heic = () => Buffer.from('\0\0\0\x18ftypheic\0\0\0\0mif1heic\0\0\0\
 /** Reads as a picture and as a page. */
 export const polyglot = async () =>
   Buffer.concat([addSegment(await photo(), 0xfe, `*/=1;${SCRIPT}`), html()]);
-
-/** A folder for `DATA_DIR` that disappears after the tests. */
-export function useFolder(): { path: string; files: () => string[] } {
-  const folder = mkdtempSync(path.join(tmpdir(), 'vitein-data-'));
-  afterAll(() => rmSync(folder, { recursive: true, force: true }));
-  return { path: folder, files: () => readdirSync(folder).sort() };
-}
 
 interface Upload {
   /** The file, or several of them. */

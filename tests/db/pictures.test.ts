@@ -20,7 +20,8 @@ import { fileNamesOf, newStorageKey, writeFiles } from '#lib/server/picture-file
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { DAY, inDays, ORIGIN, useParty, type Party } from '../party.ts';
-import { encode, photo, upload, useFolder } from '../pictures.ts';
+import { encode, photo, upload } from '../pictures.ts';
+import { useFolder } from '../folder.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 // Which files exist, on a real file system. The app never lists its folder, so only the tests see
