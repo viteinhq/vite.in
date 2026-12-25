@@ -195,9 +195,10 @@ describe.each(POSTGRES_VERSIONS)('the list of files on Postgres %i', (version) =
         storePicture(db, right, files),
         deleteFiles(db, folder.path)
       ]);
-      const names = folder.files();
-      if (stored === 'late') for (const name of files.fileNames) expect(names).not.toContain(name);
-      else expect(names).toEqual(expect.arrayContaining(files.fileNames));
+      // The run may have come to only one of them. The app starts another one after every upload.
+      if (stored === 'late') await deleteFiles(db, folder.path);
+      const isThere = files.fileNames.map((name) => folder.files().includes(name));
+      expect(isThere).toEqual(stored === 'late' ? [false, false] : [true, true]);
     }
     await deleteFiles(db, folder.path);
     const picture = await findOwnPicture(db, eventId);
