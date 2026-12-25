@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 type Env = Record<string, string | undefined>;
 
 export interface Config {
@@ -5,6 +7,10 @@ export interface Config {
   origin: string;
   databaseUrl: string;
   retentionDays: number;
+  /** The folder for pictures. */
+  dataDir: string;
+  /** The largest request in bytes, as the Node adapter reads it. */
+  bodySizeLimit: number;
 }
 
 /** Never contains the rejected value, because it may include a password. */
@@ -45,6 +51,15 @@ function parseRetentionDays(value: string | undefined): number {
   return days;
 }
 
+/** Whether the app can write there only decides about pictures, so it does not matter here. */
+function parseDataDir(value: string | undefined): string {
+  if (!value) return '/data';
+  if (!path.isAbsolute(value) || value.includes('\0')) {
+    throw invalid('DATA_DIR', 'must be the full path of a folder', '/data');
+  }
+  return path.resolve(value);
+}
+
 // The Node adapter reads the next settings itself. They are only checked here.
 
 function checkPort(value: string | undefined): void {
@@ -55,10 +70,14 @@ function checkPort(value: string | undefined): void {
   }
 }
 
-function checkBodySizeLimit(value: string | undefined): void {
-  if (value !== undefined && !/^0*[1-9]\d*[KMG]?$/i.test(value)) {
+const UNITS: Record<string, number> = { K: 1024, M: 1024 ** 2, G: 1024 ** 3 };
+
+/** Without a value, the adapter takes 512 KB. */
+function parseBodySizeLimit(value = '512K'): number {
+  if (!/^0*[1-9]\d*[KMG]?$/i.test(value)) {
     throw invalid('BODY_SIZE_LIMIT', 'must be a number of bytes, or one with K, M or G', '12M');
   }
+  return parseInt(value) * (UNITS[value.slice(-1).toUpperCase()] ?? 1);
 }
 
 /** The adapter ignores an empty value. */
@@ -77,13 +96,14 @@ function checkSocketActivation(pid = '0', sockets = '0'): void {
 /** Reads and checks the settings in one place. Throws an error that is safe to log. */
 export function readConfig(env: Env = process.env): Config {
   checkPort(env.PORT);
-  checkBodySizeLimit(env.BODY_SIZE_LIMIT);
   checkSeconds('KEEP_ALIVE_TIMEOUT', env.KEEP_ALIVE_TIMEOUT);
   checkSeconds('HEADERS_TIMEOUT', env.HEADERS_TIMEOUT);
   checkSocketActivation(env.LISTEN_PID, env.LISTEN_FDS);
   return {
     origin: parseOrigin(env.ORIGIN),
     databaseUrl: parseDatabaseUrl(env.DATABASE_URL),
-    retentionDays: parseRetentionDays(env.RETENTION_DAYS)
+    retentionDays: parseRetentionDays(env.RETENTION_DAYS),
+    dataDir: parseDataDir(env.DATA_DIR),
+    bodySizeLimit: parseBodySizeLimit(env.BODY_SIZE_LIMIT)
   };
 }

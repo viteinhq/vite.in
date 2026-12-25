@@ -9,7 +9,9 @@ test('reads the settings', () => {
   expect(readConfig({ ...required, RETENTION_DAYS: '90' })).toEqual({
     origin: ORIGIN,
     databaseUrl: DATABASE_URL,
-    retentionDays: 90
+    retentionDays: 90,
+    dataDir: '/data',
+    bodySizeLimit: 512 * 1024
   });
 });
 
@@ -134,6 +136,33 @@ test.each(['', '0', '0M', 'M', '12MB', '1.5M', '-1', 'Infinity'])(
   (value) => {
     expect(() => readConfig({ ...required, BODY_SIZE_LIMIT: value })).toThrow(
       'BODY_SIZE_LIMIT must be a number of bytes, or one with K, M or G. Example: BODY_SIZE_LIMIT=12M'
+    );
+  }
+);
+
+test.each([
+  ['1', 1],
+  ['512K', 512 * 1024],
+  ['12M', 12 * 1024 * 1024],
+  ['1g', 1024 ** 3]
+])('reads BODY_SIZE_LIMIT=%s like the Node adapter', (value, bytes) => {
+  expect(readConfig({ ...required, BODY_SIZE_LIMIT: value }).bodySizeLimit).toBe(bytes);
+});
+
+test.each([
+  [undefined, '/data'],
+  ['', '/data'],
+  ['/srv/vitein/', '/srv/vitein'],
+  ['/srv/a b/../c', '/srv/c']
+])('takes DATA_DIR=%s', (value, dataDir) => {
+  expect(readConfig({ ...required, DATA_DIR: value }).dataDir).toBe(dataDir);
+});
+
+test.each(['data', './data', '../data', ' /data', '~/data', '/data\0'])(
+  'rejects DATA_DIR=%j',
+  (value) => {
+    expect(() => readConfig({ ...required, DATA_DIR: value })).toThrow(
+      new Error('DATA_DIR must be the full path of a folder. Example: DATA_DIR=/data')
     );
   }
 );
