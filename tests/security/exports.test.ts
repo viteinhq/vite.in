@@ -114,7 +114,8 @@ test('simultaneous downloads ask the database one after the other', async () => 
       most = Math.max(most, rows[0]?.count ?? 0);
     }
     expect(most).toBe(1);
-    await answers;
+    // A file that ends too early never looks like a whole one: its connection breaks off.
+    expect((await answers).map(({ status }) => status)).toEqual(Array(4).fill('rejected'));
   } finally {
     await client.query('rollback');
     client.release();

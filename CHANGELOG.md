@@ -80,6 +80,6 @@
 - A guest sees when the host has made the last change, and can change it again. A correction never makes a response late.
 - Nobody overwrites what somebody else has changed in the meantime. The form comes back with the new state and keeps what was entered.
 - Hosts remove a response after a page that asks first.
-- Hosts download the list as a CSV file with one line for each person, which spreadsheets open directly. Every value arrives as text, also one that looks like a formula. The app sends at most 32 files at once and 2 for each event, and explains with status 503 when there are more. A download ends after 20 minutes, or when nothing of it is received for two minutes.
+- Hosts download the list as a CSV file with one line for each person, which spreadsheets open directly. Every value arrives as text, also one that looks like a formula. The app sends at most 32 files at once and 2 for each event, and explains with status 503 when there are more. A download ends after 20 minutes, or when nothing of it is received for two minutes. The connection then breaks off, so that the browser reports a failed download and not a complete file.
 - A migration allows responses without a link and stores who has added or corrected them. Stored responses stay as they are.
 - When a form has too many companions and the chosen answer is no longer possible, the page names both at once. A guest can then decline without JavaScript, too.
