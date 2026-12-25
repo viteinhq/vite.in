@@ -16,6 +16,10 @@ RUN mkdir /licenses && cd node_modules/@fontsource-variable && \
 
 FROM base AS dependencies
 RUN pnpm install --frozen-lockfile --ignore-scripts --prod
+# The same for the libraries that process pictures. Their list names all parts and licenses.
+RUN mkdir /licenses && cp node_modules/sharp/LICENSE /licenses/sharp.txt && \
+  cp node_modules/.pnpm/node_modules/@img/sharp-libvips-linux-*/README.md /licenses/libvips.txt && \
+  for name in LGPL-3 GPL-3; do cp "/usr/share/common-licenses/$name" "/licenses/$name.txt" || exit 1; done
 
 # Contains Node and nothing else: no shell, no package manager.
 FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe
@@ -29,6 +33,7 @@ COPY drizzle ./drizzle
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 COPY --from=build /licenses ./licenses
+COPY --from=dependencies /licenses ./licenses
 # The only place for files that must last, and the only one the app may write to.
 COPY --from=build --chown=65532:65532 /data /data
 USER 65532:65532
