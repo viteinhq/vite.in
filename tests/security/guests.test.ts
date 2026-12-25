@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { describe, expect, test } from 'vitest';
 import { answerField } from '#lib/question.ts';
+import { correctGuest } from '#lib/server/db/guests.ts';
 import { stateOf } from '#lib/server/response-state.ts';
 import { request } from '../http.ts';
 import { answersTo, ORIGIN, useParty, type Party } from '../party.ts';
@@ -86,6 +88,20 @@ describe('list, export and every form', () => {
     }
     expect((await app.correct(party, guest, { status: 'no' })).status).toBe(303);
     expect((await app.takeOut(party, guest)).status).toBe(303);
+    // Neither without the page, which looks for the response first.
+    const client = await app.connect();
+    try {
+      const correction = {
+        ...{ status: 'no' as const, companionAdults: 0, companionChildren: 0 },
+        ...{ adultNames: [], childNames: [] }
+      };
+      const state = before ? stateOf(before) : '';
+      expect(await correctGuest(drizzle({ client }), party, guest.id, state, correction)).toBe(
+        'gone'
+      );
+    } finally {
+      client.release();
+    }
     expect(await app.read(guest)).toEqual(before);
     const [foreign] = other.questions;
     const answers = await app.get(
