@@ -33,6 +33,9 @@
       {m.questions_title()}
     </a>
   {/if}
+  {#if data.hasImagePage}
+    <a class="standalone" href={resolve('/e/[public_id]/host/image', params)}>{m.image_title()}</a>
+  {/if}
   <LinkToKeep
     title={m.host_invitation_link()}
     text={m.host_invitation_link_text()}

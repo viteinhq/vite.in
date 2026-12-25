@@ -1,0 +1,169 @@
+<script lang="ts">
+  import { resolve } from '$app/paths';
+  import { page } from '$app/state';
+  import { firstProblem, showProblem } from '#lib/first-problem.ts';
+  import { m } from '#lib/paraglide/messages.js';
+  import { DEFAULT_FOCUS, MAX_ALT, PICTURE_TYPES } from '#lib/picture.ts';
+  import Button from '#lib/ui/Button.svelte';
+  import Choice from '#lib/ui/Choice.svelte';
+  import FileField from '#lib/ui/FileField.svelte';
+  import Notice from '#lib/ui/Notice.svelte';
+  import Page from '#lib/ui/Page.svelte';
+  import Picture from '#lib/ui/Picture.svelte';
+  import TextField from '#lib/ui/TextField.svelte';
+  import type { PageProps } from './$types';
+
+  let { data, form }: PageProps = $props();
+  const { picture } = $derived(data);
+
+  const KB = 1024;
+  /** Such as `10 MB`. An instance without the setting of the image allows less than one. */
+  const size = $derived(
+    data.maxSize >= KB * KB
+      ? `${Math.floor(data.maxSize / KB / KB)} MB`
+      : `${Math.floor(data.maxSize / KB)} KB`
+  );
+  const problems = $derived(form?.problems);
+  const isFirst = $derived(firstProblem(['picture', 'alt', 'focus'], problems));
+  const pictureProblems = {
+    missing: m.image_missing,
+    large: () => m.image_large({ size }),
+    format: m.image_format,
+    heic: m.image_heic,
+    pixels: m.image_pixels,
+    unreadable: m.image_unreadable,
+    slow: m.image_slow,
+    busy: m.image_busy,
+    storage: m.image_storage
+  };
+</script>
+
+<svelte:head>
+  <!-- Previews of a secret link show this, so it does not name the event. -->
+  <title>{m.image_title()}</title>
+</svelte:head>
+
+<Page>
+  <h1>{m.image_title()}</h1>
+  {#if !data.editable}
+    <!-- Only after a form, the host does not expect it. -->
+    <Notice focused={form !== null}>
+      {picture ? m.image_closed() : m.image_closed_none()}
+    </Notice>
+  {:else if form?.gone}
+    <Notice variant="error" focused>{m.image_gone()}</Notice>
+  {/if}
+
+  <!-- After uploading and removing, the address leads here. `tabindex` lets it take the focus. -->
+  <section id="picture" tabindex="-1" aria-labelledby="state">
+    <p id="state">{picture ? m.image_shown() : m.image_none()}</p>
+    {#if picture}
+      <div
+        class="frame"
+        lang={data.invitationLocale}
+        data-theme={data.invitationDesign.theme}
+        data-variant={data.invitationDesign.variant}
+      >
+        <div class="place" data-surface="invite"><Picture {picture} /></div>
+      </div>
+    {/if}
+  </section>
+
+  {#if data.editable}
+    <p>{m.image_intro()}</p>
+    <!-- A plain form on purpose: it works the same with and without JavaScript. -->
+    <form
+      class="upload"
+      method="POST"
+      action="?/upload"
+      enctype="multipart/form-data"
+      autocomplete="off"
+      {@attach showProblem}
+    >
+      {#if data.id}<input type="hidden" name="id" value={data.id} />{/if}
+      <FileField
+        label={picture ? m.image_file_other() : m.image_file()}
+        hint={picture ? m.image_replace_hint({ size }) : m.image_file_hint({ size })}
+        name="picture"
+        accept={PICTURE_TYPES}
+        maxSize={data.maxSize}
+        tooLarge={m.image_large({ size })}
+        required={!picture}
+        autofocus={isFirst('picture')}
+        error={problems?.picture && pictureProblems[problems.picture]()}
+      />
+      <TextField
+        label={m.image_alt()}
+        hint={m.image_alt_hint()}
+        name="alt"
+        value={form?.values?.alt ?? picture?.alt ?? ''}
+        autofocus={isFirst('alt')}
+        error={problems?.alt && m.image_alt_problem()}
+        maxlength={2 * MAX_ALT}
+        autocomplete="off"
+      />
+      <Choice
+        legend={m.image_focus()}
+        hint={m.image_focus_hint()}
+        name="focus"
+        value={form?.values?.focus ?? picture?.focus ?? DEFAULT_FOCUS}
+        options={[
+          { value: 'top', label: m.image_focus_top() },
+          { value: 'center', label: m.image_focus_center() },
+          { value: 'bottom', label: m.image_focus_bottom() }
+        ]}
+        autofocus={isFirst('focus')}
+        error={problems?.focus && m.image_focus_problem()}
+      />
+      <Button>{picture ? m.image_save() : m.image_upload()}</Button>
+    </form>
+  {/if}
+
+  {#if picture}
+    <form class="remove" method="POST" action="?/remove">
+      <input type="hidden" name="id" value={data.id} />
+      <p>{m.image_remove_text()}</p>
+      <Button variant="danger">{m.image_remove()}</Button>
+    </form>
+  {/if}
+
+  <!-- For a draft, this leads on to its preview. -->
+  <a
+    class="standalone"
+    href={resolve('/e/[public_id]/host', { public_id: page.params.public_id ?? '' })}
+  >
+    {data.isDraft ? m.questions_preview() : m.edit_back()}
+  </a>
+</Page>
+
+<style>
+  section,
+  form {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  section {
+    gap: var(--space-3);
+    /* Leaves room for the heading above. */
+    scroll-margin-block-start: calc(2 * var(--space-12));
+  }
+
+  .frame,
+  .place,
+  section {
+    min-inline-size: 0;
+  }
+
+  /* The surface of the invitation around the picture, as in the template. */
+  .place {
+    display: grid;
+    justify-items: center;
+    padding: var(--space-5);
+  }
+
+  .remove {
+    justify-items: start;
+    gap: var(--space-3);
+  }
+</style>

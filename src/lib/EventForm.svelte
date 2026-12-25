@@ -17,6 +17,7 @@
   import { languageName } from './locale.ts';
   import { m } from './paraglide/messages.js';
   import { locales, type Locale } from './paraglide/runtime.js';
+  import type { Picture } from './picture.ts';
   import { MAX_COMPANIONS, MAX_NAME } from './response.ts';
   import Button from './ui/Button.svelte';
   import Checkbox from './ui/Checkbox.svelte';
@@ -41,6 +42,8 @@
     /** The setting of the operator, for the live preview. */
     retentionDays: number;
     submitLabel: string;
+    /** The stored picture, for the live preview. It has a form of its own. */
+    picture?: Picture;
     /** The form changes an event that exists. See `ResponseForm.svelte` for what this prevents. */
     changes?: boolean;
     /** Hidden fields of the page. */
@@ -53,6 +56,7 @@
     locale,
     retentionDays,
     submitLabel,
+    picture,
     changes = false,
     children
   }: Props = $props();
@@ -319,7 +323,13 @@
 
   <section class="live" aria-label={m.live_preview()}>
     {#if live}
-      <EventInvitation facts={live.facts} locale={live.locale} design={liveDesign} level={2} />
+      <EventInvitation
+        facts={live.facts}
+        locale={live.locale}
+        design={liveDesign}
+        {picture}
+        level={2}
+      />
     {/if}
   </section>
 </div>

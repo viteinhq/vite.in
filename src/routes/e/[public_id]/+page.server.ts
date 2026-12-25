@@ -1,11 +1,13 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eventFacts } from '#lib/event-facts.ts';
+import { pictureOf } from '#lib/picture.ts';
 import { companionLimit, statusChoices } from '#lib/response-rules.ts';
 import { guestToken, hostToken, rememberToken, renewAccess } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { findInvitation } from '#lib/server/db/events.ts';
 import { findHostedEvent } from '#lib/server/db/host-links.ts';
+import { findPicture } from '#lib/server/db/pictures.ts';
 import { findQuestions } from '#lib/server/db/questions.ts';
 import { createResponse, hasResponse } from '#lib/server/db/responses.ts';
 import { readResponse } from '#lib/server/response-form.ts';
@@ -29,6 +31,7 @@ export const load: PageServerLoad = async (event) => {
   return {
     facts: eventFacts(found, event.locals.locale),
     design: designOf(found.theme, found.themeVariant),
+    picture: pictureOf(publicId, await findPicture(getDatabase(), publicId)),
     maxCompanions: companionLimit(found),
     choices: statusChoices(found),
     questions: await findQuestions(getDatabase(), publicId),

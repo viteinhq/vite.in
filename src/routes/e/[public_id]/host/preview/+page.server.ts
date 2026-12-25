@@ -3,11 +3,13 @@ import { eventFacts } from '#lib/event-facts.ts';
 import { formatEventDate } from '#lib/event-time.ts';
 import { publicUntil } from '#lib/event.ts';
 import { matchLocale } from '#lib/locale.ts';
+import { pictureOf } from '#lib/picture.ts';
 import { hostToken, rememberToken, requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { publishEvent } from '#lib/server/db/host-links.ts';
+import { findOwnPicture } from '#lib/server/db/pictures.ts';
 import { designOf } from '#lib/ui/themes.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -27,6 +29,7 @@ export const load: PageServerLoad = async (event) => {
     ),
     invitationLocale,
     invitationDesign: designOf(hosted.theme, hosted.themeVariant),
+    picture: pictureOf(publicId, await findOwnPicture(getDatabase(), hosted.id)),
     draftUntil: formatEventDate(hosted.deleteAfter, hosted.timezone, locale),
     /** Only for this host. The database does not know it. */
     link: `${event.url.origin}/h/${token}`

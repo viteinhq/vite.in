@@ -239,6 +239,16 @@
   --invite-day-leading: var(--leading-heading);
   --invite-month-size: 1em;
   --invite-facts-columns: repeat(auto-fit, minmax(min(100%, var(--column-fact)), 1fr));
+  /* Picture: hard edges, as wide as the text */
+  --invite-picture-ratio: 3 / 2;
+  --invite-picture-width: var(--measure);
+  --invite-picture-line: var(--rule);
+  --invite-picture-edge: var(--invite-text);
+  --invite-picture-mat: 0px;
+  --invite-picture-paper: transparent;
+  --invite-picture-radius: 0px;
+  --invite-picture-radius-inside: 0px;
+  --invite-picture-turn: 0deg;
   /* Beside each other on wide screens */
   --invite-wide-columns: minmax(0, 3fr) minmax(0, 2fr);
   --invite-wide-head: 1 / 2;
@@ -404,6 +414,16 @@
   --invite-day-leading: var(--leading-heading);
   --invite-month-size: 1em;
   --invite-facts-columns: minmax(0, 1fr);
+  /* Picture: glued on paper, a little crooked */
+  --invite-picture-ratio: 4 / 3;
+  --invite-picture-width: var(--measure);
+  --invite-picture-line: 0px;
+  --invite-picture-edge: transparent;
+  --invite-picture-mat: var(--space-3);
+  --invite-picture-paper: var(--invite-form-bg);
+  --invite-picture-radius: var(--invite-radius);
+  --invite-picture-radius-inside: 18px;
+  --invite-picture-turn: -1.5deg;
   /* Beside each other on wide screens */
   --invite-wide-columns: minmax(var(--gutter), 1fr) minmax(0, 40rem) minmax(0, 30rem)
     minmax(var(--gutter), 1fr);
@@ -570,6 +590,16 @@
   --invite-day-leading: 0.9;
   --invite-month-size: var(--text-xl);
   --invite-facts-columns: minmax(0, 1fr);
+  /* Picture: in a fine frame, like the card */
+  --invite-picture-ratio: 4 / 3;
+  --invite-picture-width: var(--invite-text-width);
+  --invite-picture-line: var(--border);
+  --invite-picture-edge: var(--invite-text);
+  --invite-picture-mat: var(--space-2);
+  --invite-picture-paper: transparent;
+  --invite-picture-radius: 0px;
+  --invite-picture-radius-inside: 0px;
+  --invite-picture-turn: 0deg;
   /* Beside each other on wide screens */
   --invite-wide-columns: minmax(var(--gutter), 1fr) minmax(0, 38rem) minmax(0, 32rem)
     minmax(var(--gutter), 1fr);
