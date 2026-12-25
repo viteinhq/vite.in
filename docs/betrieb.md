@@ -51,6 +51,8 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 
 **Den Proxy keine Seiten komprimieren lassen.** Die App komprimiert ihre Dateien und die Seite der Einladung selbst. Alle anderen Seiten lässt sie absichtlich unkomprimiert, weil sie geheime Links enthalten können.
 
+**Der Proxy muss mit der App HTTP/1.1 sprechen.** Nur so erkennt er, dass eine Gästeliste beim Herunterladen abgebrochen ist, und reicht sie nicht als vollständige Datei weiter. Caddy macht das von sich aus. nginx vor Version 1.29.7 braucht dafür die Zeile `proxy_http_version 1.1;`, siehe die [Dokumentation von nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_http_version).
+
 **Adressen mit geheimen Links gehören nicht ins Log.** Wer eine Adresse unter `/h/` oder `/r/` liest, kann das Event verwalten oder die Antwort ändern. Die App schreibt diese Adressen nie ins Log. Der Proxy davor darf es auch nicht tun, weder im Zugriffslog noch bei Fehlern. Das betrifft die aufgerufene Adresse, das Ziel einer Weiterleitung in der Kopfzeile `Location`, etwa von `http://` auf `https://`, und die vorherige Adresse in der Kopfzeile `Referer`. Ein vollständiges Beispiel für [Caddy](https://caddyserver.com), das sich auch um das Zertifikat für HTTPS kümmert:
 
 ```caddyfile
