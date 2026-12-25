@@ -44,8 +44,7 @@
 
   /**
    * With scripts, the page stays, and with it everything that the host has entered, also the file.
-   * So nothing is lost when the server has not read the form, or when
-   * the connection breaks.
+   * So nothing is lost when the server has not read the form, or when no answer of the app arrives.
    */
   const upload: SubmitFunction = ({ action, formData, cancel }) => {
     if (isSending) {
@@ -55,10 +54,13 @@
     isSending = true;
     return async ({ result, update }) => {
       let answer: ActionData = result.type === 'failure' ? (result.data ?? null) : null;
-      // An error of the app has a status of its own. Without it, no answer of the app has arrived.
-      const isLost =
-        result.type === 'error' && result.status === undefined && result.error.status >= 500;
-      if (isLost) answer = { problems: { picture: 'connection' } };
+      // An error of the app has a status of its own. Without it, the network has failed, or something
+      // in front of the app has answered, such as a proxy with its own limit for the size.
+      const isLost = result.type === 'error' && result.status === undefined;
+      if (isLost) {
+        const picture = result.error.status === 413 ? 'large' : 'connection';
+        answer = { problems: { picture } };
+      }
       if (answer && !answer.values) {
         const [alt, focus] = [formData.get('alt'), formData.get('focus')];
         const values = {
@@ -74,8 +76,14 @@
         await applyAction({ type: 'failure', status: 503, data: answer, location });
       } else await update({ reset: false, navigate: false, refreshAll });
       isSending = false;
-      if (!answer) return;
       await tick();
+      if (result.type === 'error' && !isLost) {
+        // The page for errors has taken the place of the form, and with it the focus.
+        const title = document.querySelector('h1');
+        title?.setAttribute('tabindex', '-1');
+        title?.focus();
+      }
+      if (!answer) return;
       // As in the page of the server, see `firstProblem`.
       const target = '.notice[tabindex], input[aria-invalid=true], [aria-invalid=true] input';
       document.querySelector<HTMLElement>(target)?.focus();

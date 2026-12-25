@@ -190,22 +190,29 @@ for (const [locale, text] of Object.entries(LANGUAGES)) {
       expect(await fileField(page).evaluate((field: HTMLInputElement) => field.value)).toBe('');
     });
 
-    test('with scripts, everything stays when the connection breaks', async ({ page }) => {
+    test('with scripts, everything stays when the app gives no answer', async ({ page }) => {
       test.skip(!hasScripts(), 'Without scripts, the browser shows a page of its own');
       await open(page);
       await choose(page, await photo());
       await page.getByLabel(text.alt).fill('Lena');
       await page.getByRole('radio', { name: text.bottom }).check();
       const answers = [
-        (route: Route) => route.abort('connectionreset'),
-        // What a proxy says while the app is away.
-        (route: Route) => route.fulfill({ status: 502, body: '<h1>Bad Gateway</h1>' })
-      ];
-      for (const answer of answers) {
+        [text.lost, (route: Route) => route.abort('connectionreset')],
+        // What a proxy says without asking the app.
+        ...([502, 429, 403, 413] as const).map(
+          (status) =>
+            [
+              status === 413 ? text.large : text.lost,
+              (route: Route) =>
+                route.fulfill({ status, contentType: 'text/html', body: `<h1>${status}</h1>` })
+            ] as const
+        )
+      ] as const;
+      for (const [problem, answer] of answers) {
         await page.route('**/host/image?/upload', answer);
         await page.getByRole('button', { name: text.upload }).click();
         await expect(fileField(page)).toBeFocused();
-        await expect(fileField(page)).toHaveAccessibleDescription(new RegExp(text.lost));
+        await expect(fileField(page)).toHaveAccessibleDescription(new RegExp(problem));
         await expect(page.getByLabel(text.alt)).toHaveValue('Lena');
         await expect(page.getByRole('radio', { name: text.bottom })).toBeChecked();
         await page.unroute('**/host/image?/upload');
@@ -213,6 +220,31 @@ for (const [locale, text] of Object.entries(LANGUAGES)) {
       }
       await submit(page, text.upload);
       await expect(page.getByRole('img', { name: 'Lena', exact: true })).toHaveClass(/bottom/);
+    });
+
+    test('with scripts, a form that is on its way is not sent again', async ({ page }) => {
+      test.skip(!hasScripts(), 'Without scripts, the browser takes care of it');
+      await open(page);
+      await choose(page, await photo());
+      let requests = 0;
+      let answer = () => {};
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      await page.route('**/host/image?/upload', async (route) => {
+        requests += 1;
+        await answered;
+        await route.continue();
+      });
+      const button = page.locator('form.upload button');
+      await button.click();
+      // Says so, and does nothing.
+      await expect(button).toHaveAttribute('aria-disabled', 'true');
+      await button.click({ force: true });
+      // Without the button, such as from an extension of the browser.
+      await page.locator('form.upload').evaluate((form: HTMLFormElement) => form.requestSubmit());
+      await expect.poll(() => requests).toBe(1);
+      answer();
+      await expect(picture(page)).toBeVisible();
+      expect(requests).toBe(1);
     });
 
     test('an answer of the app that is an error shows its page', async ({ page, context }) => {
@@ -224,6 +256,7 @@ for (const [locale, text] of Object.entries(LANGUAGES)) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(text.away);
       await expect(fileField(page)).toHaveCount(0);
       if (!hasScripts()) return;
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
       await open(page);
       await choose(page, await photo());
       await page.route('**/host/image?/upload', (route) =>
@@ -234,6 +267,7 @@ for (const [locale, text] of Object.entries(LANGUAGES)) {
       );
       await submit(page, text.upload);
       await expect(fileField(page)).toHaveCount(0);
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     });
 
     test('after the start, a picture can only be removed', async ({ page }) => {
