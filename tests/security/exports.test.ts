@@ -76,13 +76,13 @@ test('an event has two downloads at once, and others do not wait for them', asyn
   await expect.poll(async () => (await read(party)).status, { timeout: 10_000 }).toBe(200);
 });
 
-test('all events together have sixteen downloads at once', async () => {
+test('all events together have 32 downloads at once', { timeout: 120_000 }, async () => {
   const parties: Party[] = [];
-  for (let index = 0; index < 9; index++) parties.push(await crowded());
+  for (let index = 0; index < 17; index++) parties.push(await crowded());
   const last = parties.pop();
   if (!last) throw new Error('No event was created');
   const downloads = await Promise.all(parties.flatMap((party) => [start(party), start(party)]));
-  expect(downloads.map(({ status }) => status)).toEqual(Array(16).fill(200));
+  expect(downloads.map(({ status }) => status)).toEqual(Array(32).fill(200));
   expect((await start(last)).status).toBe(503);
   // Everything else works as before.
   expect((await app.get(`${last.address}/host/guests`, last.cookie)).status).toBe(200);

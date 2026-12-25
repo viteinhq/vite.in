@@ -15,7 +15,7 @@ const PIECE = 20;
  * The most downloads at once. For each of them, the app keeps at most three pieces, and the system
  * at most some megabytes that are on their way.
  */
-const takePlace = createPlaces({ all: 16, each: 2 });
+const takePlace = createPlaces({ all: 32, each: 2 });
 /** The largest file has about 10 MB. It arrives in time from 70 kbit/s on. */
 const LIMITS = { stalled: 2 * 60_000, whole: 20 * 60_000 };
 /** The database makes one piece after the other, for all downloads together. */
