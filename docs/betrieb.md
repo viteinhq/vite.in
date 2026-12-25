@@ -80,6 +80,8 @@ example.com {
 }
 ```
 
+Caddy bricht eine Antwort von sich aus ab, wenn eine Minute lang nichts weitergeht ([`write_idle`](https://caddyserver.com/docs/caddyfile/options)). Mit diesem Beispiel kam die grösste Gästeliste, rund 10 MB, über Leitungen mit 90 bis 1000 kbit/s ganz an. Las aber ein Empfänger über HTTP/2 selbst nur mit 128 oder 200 kbit/s, endete der Download nach einer Minute, und zwar als gescheitert und nicht als vollständig.
+
 Statt des geheimen Teils steht damit nur ein Strich im Log, etwa `/h/-` oder `/r/-`. Ein kodierter Buchstabe bleibt kodiert, aus `/%68/…` wird also `/%68/-`. Die Regel erkennt auch Grossbuchstaben (`/H/`), doppelte Schrägstriche, den umgekehrten Schrägstrich und Links in einer Abfrage (`?next=/h/…`). Vor und nach dem Buchstaben muss ein Trennzeichen stehen. Buchstabe und Trennzeichen dürfen mit Prozentzeichen kodiert sein (`/%68/`, `%2Fh%2F`). Mehrfach kodiert erkennt sie die Regel nur, wenn jedes Mal bloss das Prozentzeichen selbst neu kodiert wurde (`/%2568/`). Andere Kodierungen, etwa Base64, erkennt sie nicht. Bei einem anderen Proxy dieselben Pfade ausnehmen und danach prüfen: `/h/test` aufrufen, über `http://` und `https://`, mit laufender und mit gestoppter App, und in allen Logs nach `/h/test` suchen.
 
 Kopfzeilen für den Schutz der Seiten, etwa `Referrer-Policy` und `Content-Security-Policy`, setzt die App selbst. Der Proxy darf sie nicht überschreiben. Mit `Referrer-Policy: no-referrer` würden Browser keine Formulare mehr absenden können.
