@@ -40,7 +40,7 @@ const PATIENCE = 15_000;
  * Uploads whose content is in memory, see `docs/betrieb.md` for how much they need. All others wait in
  * the network, before they are read. More than are processed, because a slow phone needs minutes.
  */
-const bodies = createPlaces(8, PATIENCE);
+const bodies = createPlaces(4, PATIENCE);
 /** Pictures that are processed. This needs far more memory than the upload itself. */
 const processing = createPlaces(2, PATIENCE);
 
