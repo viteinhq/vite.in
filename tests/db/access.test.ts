@@ -8,7 +8,6 @@ import {
   createEventWithHostLink,
   findHostedEvent,
   findHostLink,
-  listResponses,
   revokeHostLink
 } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
@@ -20,7 +19,7 @@ import {
 } from '#lib/server/db/responses.ts';
 import { event, hostLink, response } from '#lib/server/db/schema.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
-import { newResponseInput } from '../response.ts';
+import { listResponses, newResponseInput } from '../response.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.

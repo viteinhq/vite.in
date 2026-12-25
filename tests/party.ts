@@ -9,6 +9,7 @@ import type { NewEvent } from '#lib/server/db/events.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { listQuestions } from '#lib/server/db/questions.ts';
 import { event, question, response } from '#lib/server/db/schema.ts';
+import { stateOf } from '#lib/server/response-state.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from './app.ts';
 import { usePostgres } from './db/postgres.ts';
@@ -135,6 +136,33 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
       { id: guest.id, name: 'Mia', status: 'yes', ...fields },
       guest.cookie
     );
+  /** Sends the form of a host for somebody who has responded in person. */
+  const enter = (
+    party: Party,
+    fields: Fields = {},
+    { key = randomUUID(), cookie = party.cookie }: { key?: string; cookie?: string } = {}
+  ) =>
+    post(
+      `${party.address}/host/guests/new`,
+      { key, name: 'Rosa', status: 'yes', age: 'adult', ...fields },
+      cookie
+    );
+  /** Sends the form of a host for a response, by default as opened a moment ago. */
+  const correct = async (
+    party: Party,
+    guest: { id: string },
+    fields: Fields = {},
+    { state, cookie = party.cookie }: { state?: string; cookie?: string } = {}
+  ) => {
+    const now = await read(guest);
+    return post(
+      `${party.address}/host/guests/change?id=${guest.id}`,
+      { state: state ?? (now ? stateOf(now) : 'x'), status: 'yes', ...fields },
+      cookie
+    );
+  };
+  const takeOut = (party: Party, { id }: { id: string }, cookie = party.cookie) =>
+    post(`${party.address}/host/guests/remove?id=${id}`, {}, cookie);
   /** What the database contains about a guest. */
   const read = async ({ id }: { id: string }) => {
     const [found] = await db
@@ -155,7 +183,7 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
   };
 
   return {
-    ...{ get, post, invite, respond, change, read, readEvent, set },
+    ...{ get, post, invite, respond, change, enter, correct, takeOut, read, readEvent, set },
     questionsOf: ({ id }: { id: string }) => listQuestions(db, id),
     query: async <Row extends object>(text: string, values: unknown[] = []) =>
       (await pool.query<Row>(text, values)).rows,

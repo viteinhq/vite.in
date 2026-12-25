@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { answerField } from '#lib/question.ts';
-import { createEventWithHostLink, listResponses } from '#lib/server/db/host-links.ts';
+import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { createResponse } from '#lib/server/db/responses.ts';
 import { event, question } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
@@ -12,6 +12,7 @@ import { freePort, startApp } from '../app.ts';
 import { usePostgres } from '../db/postgres.ts';
 import { newResponseInput } from '../response.ts';
 import { request } from '../http.ts';
+import { listResponses } from '../response.ts';
 
 const ORIGIN = 'https://party.example';
 const LIMIT = 64 * 1024;
@@ -113,6 +114,9 @@ const pages = () => [
   `${invitation}/host/questions?/save`,
   `${invitation}/host/questions?/move`,
   `${invitation}/host/questions/delete`,
+  `${invitation}/host/guests/new`,
+  `${invitation}/host/guests/change`,
+  `${invitation}/host/guests/remove`,
   `${invitation}/reply/delete`
 ];
 const eventFields = () => ({
