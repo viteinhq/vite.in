@@ -171,6 +171,23 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
       .where(eq(response.id, id));
     return found;
   };
+  /** Fills an event with 500 responses, each with everything as long as possible. */
+  const crowd = async ({ id }: { id: string }) => {
+    await pool.query(
+      `with added as (
+         insert into response (event_id, guest_name, status, note, edit_token_hash)
+         select $1::uuid, repeat('🎉', 80), 'yes', repeat('🎉', 500), $1::text || '-' || n
+         from generate_series(1, 500) n returning id
+       ), companions as (
+         insert into companion (response_id, is_child, name)
+         select id, n > 5, repeat('🎉', 80) from added, generate_series(1, 10) n
+       )
+       insert into answer (event_id, response_id, question_id, value)
+       select $1::uuid, added.id, question.id, repeat('🎉', 500) from added, question
+       where question.event_id = $1::uuid`,
+      [id]
+    );
+  };
   const readEvent = async ({ id }: { id: string }) => {
     const [found] = await db.select().from(event).where(eq(event.id, id));
     if (!found) throw new Error('The event is missing');
@@ -183,7 +200,7 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
   };
 
   return {
-    ...{ get, post, invite, respond, change, enter, correct, takeOut, read, readEvent, set },
+    ...{ get, post, invite, respond, change, enter, correct, takeOut, crowd, read, readEvent, set },
     questionsOf: ({ id }: { id: string }) => listQuestions(db, id),
     query: async <Row extends object>(text: string, values: unknown[] = []) =>
       (await pool.query<Row>(text, values)).rows,

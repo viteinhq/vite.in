@@ -496,20 +496,7 @@ describe.each(POSTGRES_VERSIONS)('the guest list on Postgres %i', (version) => {
       {},
       Array.from({ length: 5 }, () => ({ label: '🎉'.repeat(100) }))
     );
-    await app.query(
-      `with added as (
-         insert into response (event_id, guest_name, status, note, edit_token_hash)
-         select $1::uuid, repeat('🎉', 80), 'yes', repeat('🎉', 500), $1::text || '-' || n
-         from generate_series(1, 500) n returning id
-       ), companions as (
-         insert into companion (response_id, is_child, name)
-         select id, n > 5, repeat('🎉', 80) from added, generate_series(1, 10) n
-       )
-       insert into answer (event_id, response_id, question_id, value)
-       select $1::uuid, added.id, question.id, repeat('🎉', 500) from added, question
-       where question.event_id = $1::uuid`,
-      [party.id]
-    );
+    await app.crowd(party);
     for (const path of ['', '?status=yes&page=10', '/answers', '/export']) {
       const address = `${party.address}/host/guests${path}`;
       const times: number[] = [];

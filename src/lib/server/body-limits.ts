@@ -8,7 +8,7 @@ import type { RouteId } from '$app/types';
  */
 export const BODY_LIMIT = 64 * 1024;
 
-/** The most fields of a form, on every page. The largest form of the app has 21. */
+/** The most fields of a form, on every page. The largest form of the app has 20. */
 export const MAX_FIELDS = 100;
 
 /**

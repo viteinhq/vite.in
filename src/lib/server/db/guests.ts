@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Question } from '#lib/question.ts';
 import type { ResponseStatus } from '#lib/response-rules.ts';
@@ -105,23 +105,27 @@ export function readGuests(
   });
 }
 
-/** All responses with their answers, the oldest one first. */
-export const listGuests = (db: NodePgDatabase, eventId: string) =>
+/** Responses with their answers, the oldest one first: all of them, or those with these IDs. */
+export const listGuests = (db: NodePgDatabase, eventId: string, ids?: string[]) =>
   db
     .select({ ...guestFields, answers })
     .from(response)
     .innerJoin(event, eq(event.id, response.eventId))
-    .where(eq(response.eventId, eventId))
+    .where(and(eq(response.eventId, eventId), ids && inArray(response.id, ids)))
     .orderBy(asc(response.createdAt), asc(response.id));
 
 export type ListedGuest = Awaited<ReturnType<typeof listGuests>>[number];
 
-/** Everything for a file with all guests. */
-export const readEverything = (db: NodePgDatabase, eventId: string) =>
-  atOneMoment(db, async (tx) => ({
-    guests: await listGuests(tx, eventId),
-    questions: await listQuestions(tx, eventId)
-  }));
+/** What a file with all guests contains: their order, and the questions. */
+export const readOrder = (db: NodePgDatabase, eventId: string) =>
+  atOneMoment(db, async (tx) => {
+    const all = await tx
+      .select({ id: response.id })
+      .from(response)
+      .where(eq(response.eventId, eventId))
+      .orderBy(asc(response.createdAt), asc(response.id));
+    return { ids: all.map(({ id }) => id), questions: await listQuestions(tx, eventId) };
+  });
 
 /** One response of this event with everything that belongs to it. */
 export async function findGuest(db: NodePgDatabase, eventId: string, id: string) {

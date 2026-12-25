@@ -295,8 +295,12 @@ describe('the export', () => {
     ]);
     const texts = {
       ...{ name: FORMULA, note: ' \u202E=1+1\nSie sagt "ja"; Zoë, 🎉', companion_adults: '2' },
-      ...{ companion_children: '1', adult_names: '+41 79 123\n"Bob"; =1', child_names: '@Lea' },
-      ...answersTo(party.questions, 'x\n=cmd|1', '-2+3')
+      ...{
+        companion_children: '1',
+        adult_names: '+41 79 123\n"Bob"; =SUM(1)',
+        child_names: '@Lea'
+      },
+      ...answersTo(party.questions, 'x\n=cmd|1!A', '-2+3')
     };
     expect((await app.respond(party.address, texts)).status).toBe(303);
     const { status, headers, body, bytes } = await app.get(
@@ -319,10 +323,14 @@ describe('the export', () => {
     expect(heading?.slice(-2)).toEqual([`'${FORMULA}`, "'@SUM(1)"]);
     expect(guest).toHaveLength(heading?.length ?? 0);
     expect(guest?.[1]).toBe(`'${FORMULA}`);
-    expect(guest?.slice(-2)).toEqual(["x\n'=cmd|1", "'-2+3"]);
+    expect(guest?.slice(-2)).toEqual(["x\n'=cmd|1!A", "'-2+3"]);
     // Direction marks may be left out before a text is stored, but the text stays one.
     expect(guest?.at(-3)).toMatch(/^'.*=1\+1\nSie sagt "ja"; Zoë, 🎉$/su);
-    expect(companions.map((cells) => cells[1])).toEqual([`"Bob";' =1`, "'+41 79 123", "'@Lea"]);
+    expect(companions.map((cells) => cells[1])).toEqual([
+      `"Bob";' =SUM(1)`,
+      "'+41 79 123",
+      "'@Lea"
+    ]);
     expect(companions.map((cells) => cells[2])).toEqual(Array(3).fill(`'${FORMULA}`));
 
     // No cell begins like a formula, with either separator.

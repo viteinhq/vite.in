@@ -1,6 +1,6 @@
 /**
- * Runs heavy work one after the other. So many large files at once neither fill the memory nor keep
- * the other requests waiting, because these get their turn in between.
+ * Runs heavy work one after the other. So however much of it arrives at once, it needs one
+ * connection to the database, and the other requests get their turn in between.
  */
 export function takeTurns() {
   let last: Promise<unknown> = Promise.resolve();
