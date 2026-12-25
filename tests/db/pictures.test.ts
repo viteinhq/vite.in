@@ -313,6 +313,10 @@ describe.each(POSTGRES_VERSIONS)(
       await letPass();
       await send(party);
       expect(await hoursLeft(party)).toBeCloseTo(14 * 24, 0);
+      // Replacing it does the same.
+      await letPass();
+      expect((await send(party)).status).toBe(303);
+      expect(await hoursLeft(party)).toBeCloseTo(14 * 24, 0);
       await letPass();
       const { id = '' } = (await pictureOf(party)) ?? {};
       await upload(app.port(), party.address, {
