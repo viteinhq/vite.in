@@ -35,8 +35,11 @@ const MAX_PICTURE = 10 * 1024 * 1024;
 
 /** How long an upload waits for its turn, in milliseconds. */
 const PATIENCE = 15_000;
-/** Uploads whose content is in memory. All others wait in the network, before they are read. */
-const bodies = createPlaces(4, PATIENCE);
+/**
+ * Uploads whose content is in memory, with 30 to 40 MB for each of the largest. All others wait in
+ * the network, before they are read. More than are processed, because a slow phone needs minutes.
+ */
+const bodies = createPlaces(8, PATIENCE);
 /** Pictures that are processed. This needs far more memory than the upload itself. */
 const processing = createPlaces(2, PATIENCE);
 

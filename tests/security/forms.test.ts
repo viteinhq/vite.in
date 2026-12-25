@@ -113,6 +113,7 @@ const pages = () => [
   `${invitation}/host/questions?/save`,
   `${invitation}/host/questions?/move`,
   `${invitation}/host/questions/delete`,
+  `${invitation}/host/image?/remove`,
   `${invitation}/reply/delete`
 ];
 const eventFields = () => ({
