@@ -248,6 +248,43 @@ test('a download that fails before it begins gives its place back', async () => 
   expect((await read(party)).status).toBe(200);
 });
 
+test('nothing is sent when the link is revoked while a download waits for its turn', async () => {
+  const [first, party] = [await app.invite(), await app.invite({}, [{ label: 'Which cake?' }])];
+  const client = await app.connect();
+  try {
+    await client.query('begin');
+    await client.query('lock table question in access exclusive mode');
+    // The first download waits for the table, and the others for the first one.
+    const other = read(first);
+    await expect
+      .poll(
+        async () =>
+          (
+            await client.query(
+              `select 1 from pg_locks where relation = 'question'::regclass and not granted`
+            )
+          ).rowCount,
+        { interval: 5 }
+      )
+      .toBe(1);
+    const answers = Promise.all([read(party), read(party)]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await client.query('update host_link set revoked_at = now() where event_id = $1', [party.id]);
+    await client.query('commit');
+    for (const { status, body } of await answers) {
+      expect(status).toBe(404);
+      expect(body).not.toContain('Which cake?');
+    }
+    await other;
+  } finally {
+    await client.query('rollback');
+    client.release();
+  }
+  // Both have given their places back.
+  await app.query('update host_link set revoked_at = null where event_id = $1', [party.id]);
+  expect((await read(party)).status).toBe(200);
+});
+
 test('the app disconnects a receiver who takes nothing, and the log says so', async () => {
   const party = await impatient.invite({}, QUESTIONS);
   await impatient.crowd(party);

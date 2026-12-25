@@ -116,26 +116,33 @@ export const listGuests = (db: NodePgDatabase, eventId: string, ids?: string[]) 
 
 export type ListedGuest = Awaited<ReturnType<typeof listGuests>>[number];
 
-/** What a file with all guests contains: their order, and the questions. */
-export const readOrder = (db: NodePgDatabase, eventId: string) =>
+/** What the link of a host gives the right to. */
+interface Right {
+  publicId: string;
+  token: string;
+}
+
+/**
+ * What a file with all guests contains: their order, and the questions. Undefined when the host may
+ * not manage the event any more.
+ */
+export const readOrder = (db: NodePgDatabase, { publicId, token }: Right) =>
   atOneMoment(db, async (tx) => {
+    const hosted = await findHostedEvent(tx, publicId, token);
+    if (!hosted) return undefined;
     const all = await tx
       .select({ id: response.id })
       .from(response)
-      .where(eq(response.eventId, eventId))
+      .where(eq(response.eventId, hosted.id))
       .orderBy(asc(response.createdAt), asc(response.id));
-    return { ids: all.map(({ id }) => id), questions: await listQuestions(tx, eventId) };
+    return { ids: all.map(({ id }) => id), questions: await listQuestions(tx, hosted.id) };
   });
 
 /**
  * These responses of an event, only while the host may still manage it. Undefined afterwards, also
  * once the event is deleted. Both belong to the same moment.
  */
-export const readPiece = (
-  db: NodePgDatabase,
-  { publicId, token }: { publicId: string; token: string },
-  ids: string[]
-) =>
+export const readPiece = (db: NodePgDatabase, { publicId, token }: Right, ids: string[]) =>
   atOneMoment(db, async (tx) => {
     const hosted = await findHostedEvent(tx, publicId, token);
     if (!hosted || ids.length === 0) return hosted && [];

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { error } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { readOrder, readPiece } from '#lib/server/db/guests.ts';
@@ -47,7 +48,10 @@ export const GET: RequestHandler = async (event) => {
     });
   }
   try {
-    const { ids, questions } = await inTurn(() => readOrder(getDatabase(), hosted.id));
+    const order = await inTurn(() => readOrder(getDatabase(), right));
+    // The link may have been revoked while this was waiting.
+    if (!order) error(404);
+    const { ids, questions } = order;
     const options = { questions, locale: event.locals.locale, timeZone: hosted.timezone };
     const encoder = new TextEncoder();
     /** The responses with these numbers. Fails once the host may no longer read them. */
@@ -83,12 +87,12 @@ export const GET: RequestHandler = async (event) => {
     const inRequest = AsyncLocalStorage.snapshot();
     const file = sendInPieces(
       () =>
-        inRequest(makeNext).catch((error: unknown) => {
+        inRequest(makeNext).catch((reason: unknown) => {
           // Too late for an error page. The browser reports a download that has failed.
           logIncomplete(
-            error instanceof NoLongerAllowed ? 'no longer allowed' : describeError(error)
+            reason instanceof NoLongerAllowed ? 'no longer allowed' : describeError(reason)
           );
-          throw error;
+          throw reason;
         }),
       {
         ...LIMITS,
@@ -107,8 +111,8 @@ export const GET: RequestHandler = async (event) => {
         'x-content-type-options': 'nosniff'
       }
     });
-  } catch (error) {
+  } catch (reason) {
     giveBack();
-    throw error;
+    throw reason;
   }
 };
