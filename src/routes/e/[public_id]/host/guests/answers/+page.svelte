@@ -99,8 +99,10 @@
     gap: var(--space-3);
   }
 
+  /* The columns keep their share of the page. With large text on a small phone, a heading breaks. */
   table {
     inline-size: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
   }
 
@@ -122,10 +124,12 @@
   }
 
   .number {
-    padding-inline-start: var(--space-4);
+    padding-inline-start: var(--space-2);
     font-weight: var(--weight-strong);
     text-align: end;
-    /* A long answer wraps, a number never does. */
-    white-space: nowrap;
+  }
+
+  thead .number {
+    inline-size: 30%;
   }
 </style>
