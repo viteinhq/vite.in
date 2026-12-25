@@ -25,13 +25,16 @@ export function createPlaces({ all, each }: { all: number; each: number }) {
 }
 
 interface Options {
-  /** The longest time in milliseconds that a receiver may leave one piece, and for the whole file. */
+  /** The longest time in milliseconds until the next piece can leave, and for the whole file. */
   stalled: number;
   whole: number;
   /** Called exactly once, however it ends. */
   onEnd: () => void;
-  /** Ends the connection. The stream alone cannot, while the receiver takes nothing. */
-  disconnect: () => void;
+  /**
+   * Called when one of the limits is over. Has to end the connection, because the stream alone
+   * cannot while the receiver takes nothing.
+   */
+  giveUp: (reason: 'stalled' | 'whole') => void;
 }
 
 /**
@@ -40,7 +43,7 @@ interface Options {
  */
 export function sendInPieces(
   next: () => Promise<Uint8Array | undefined>,
-  { stalled, whole, onEnd, disconnect }: Options
+  { stalled, whole, onEnd, giveUp }: Options
 ): ReadableStream<Uint8Array> {
   let hasEnded = false;
   let waiting: ReturnType<typeof setTimeout> | undefined;
@@ -56,14 +59,14 @@ export function sendInPieces(
   return new ReadableStream<Uint8Array>(
     {
       start(controller) {
-        const giveUp = () => {
+        const stop = (reason: 'stalled' | 'whole') => {
           end();
           controller.error(new Error('The receiver was too slow'));
-          disconnect();
+          giveUp(reason);
         };
-        limit = setTimeout(giveUp, whole);
+        limit = setTimeout(() => stop('whole'), whole);
         wait = () => {
-          waiting = setTimeout(giveUp, stalled);
+          waiting = setTimeout(() => stop('stalled'), stalled);
         };
         wait();
       },

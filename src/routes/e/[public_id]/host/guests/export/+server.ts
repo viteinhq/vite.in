@@ -21,6 +21,14 @@ const LIMITS = { stalled: 5 * 60_000, whole: 20 * 60_000 };
 /** The database makes one piece after the other, for all downloads together. */
 const inTurn = takeTurns();
 
+const REASONS = {
+  stalled: 'the download stood still for too long',
+  whole: 'the download took too long'
+};
+/** The log never says which event it was. */
+const logIncomplete = (reason: string) =>
+  console.error(`A guest list was not sent completely: ${reason}`);
+
 /** The event is deleted or due for it, or the link of the host is revoked. */
 class NoLongerAllowed extends Error {}
 
@@ -73,12 +81,19 @@ export const GET: RequestHandler = async (event) => {
       () =>
         inRequest(makeNext).catch((error: unknown) => {
           // Too late for an error page. The browser reports a download that has failed.
-          const reason =
-            error instanceof NoLongerAllowed ? 'no longer allowed' : describeError(error);
-          console.error(`A guest list was not sent completely: ${reason}`);
+          logIncomplete(
+            error instanceof NoLongerAllowed ? 'no longer allowed' : describeError(error)
+          );
           throw error;
         }),
-      { ...LIMITS, onEnd: giveBack, disconnect: () => event.platform?.req.socket.destroy() }
+      {
+        ...LIMITS,
+        onEnd: giveBack,
+        giveUp: (reason) => {
+          logIncomplete(REASONS[reason]);
+          event.platform?.req.socket.destroy();
+        }
+      }
     );
     return new Response(file, {
       headers: {
