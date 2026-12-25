@@ -73,6 +73,10 @@ function countUpTo(body: Buffer, text: string, enough: number): number {
   return count;
 }
 
+const FIELD_HEADER = 'content-disposition';
+/** How much of a body is compared at once, in bytes. */
+const SLICE = 64 * 1024;
+
 /**
  * True for a form with more fields than `MAX_FIELDS`. Looks at the bytes, before anything parses
  * them. In a value, browsers write the separator `&` as `%26`. Every part of a multipart form names
@@ -86,8 +90,14 @@ function hasTooManyFields(body: Uint8Array<ArrayBuffer>, contentType: string): b
     return true;
   }
   if (!type.includes('multipart/form-data')) return false;
-  const lower = Buffer.from(bytes.toString('latin1').toLowerCase(), 'latin1');
-  return countUpTo(lower, 'content-disposition', MAX_FIELDS + 1) > MAX_FIELDS;
+  let count = 0;
+  // In slices, because a body with a picture is large. Each name begins in exactly one of them.
+  for (let start = 0; start < bytes.length && count <= MAX_FIELDS; start += SLICE) {
+    const slice = bytes.toString('latin1', start, start + SLICE + FIELD_HEADER.length - 1);
+    const lower = Buffer.from(slice.toLowerCase(), 'latin1');
+    count += countUpTo(lower, FIELD_HEADER, MAX_FIELDS + 1 - count);
+  }
+  return count > MAX_FIELDS;
 }
 
 const withBody = (
