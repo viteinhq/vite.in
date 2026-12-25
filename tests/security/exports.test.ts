@@ -161,13 +161,15 @@ test.each([
   ['the data is due for deletion', 'update event set delete_after = now() where id = $1']
 ])('a file is never complete when %s in the middle', async (_, change) => {
   const party = await crowded();
+  const before = app.output();
   const download = await start(party);
   expect(download.status).toBe(200);
   await app.query(change, [party.id]);
   expect((await download.finish()).isWhole).toBe(false);
-  expect(app.output()).toContain('A guest list was not sent completely: no longer allowed');
+  const lines = app.output().slice(before.length);
+  expect(lines).toContain('A guest list was not sent completely: no longer allowed');
   for (const secret of [party.id, party.publicId, party.token])
-    expect(app.output().includes(secret)).toBe(false);
+    expect(lines.includes(secret)).toBe(false);
 });
 
 test('a file is never complete when the link is revoked during its last piece', async () => {
@@ -206,8 +208,8 @@ test('changes in the middle show in what is still to be written', async () => {
   const party = await crowded();
   const download = await start(party);
   // Everybody here has responded at the same moment, so their order follows the id.
-  const [removed, changed] = await app.query<{ id: string }>(
-    'select id from response where event_id = $1 order by created_at desc, id desc limit 2',
+  const [changed, , removed] = await app.query<{ id: string }>(
+    'select id from response where event_id = $1 order by created_at desc, id desc limit 3',
     [party.id]
   );
   await app.query('delete from response where id = $1', [removed?.id]);
@@ -218,9 +220,10 @@ test('changes in the middle show in what is still to be written', async () => {
   expect(isWhole).toBe(true);
   const rows = parse(body, { bom: true, record_delimiter: '\r\n' });
   // The number of the removed response stays free. The new one is only in the next file.
-  expect(new Set(rows.slice(1).map(([number]) => number)).size).toBe(499);
+  const numbers = new Set(rows.slice(1).map(([number]) => number));
+  expect([numbers.size, numbers.has('497'), numbers.has('498')]).toEqual([499, true, false]);
   const last = rows.at(-11) ?? [];
-  expect(last[0]).toBe('499');
+  expect(last[0]).toBe('500');
   expect(last).toContain('Changed');
   expect(body).not.toContain('Late');
   // The deleted question keeps its column, without answers from here on.
