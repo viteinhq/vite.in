@@ -1,10 +1,12 @@
 // Writes a table that spreadsheets open directly.
 
+/** Spaces and everything that cannot be seen, the same as for the texts of a form. */
+const BLANK = String.raw`\s\p{Default_Ignorable_Code_Point}\p{Cf}\u2800`;
 /**
  * What a spreadsheet takes for the beginning of a formula. Some of them skip spaces and invisible
- * characters in front of it, and some also know the wide signs of Asian keyboards.
+ * characters in front of it, and some also know the wide and small signs of Asian keyboards.
  */
-const FORMULA = /^[\s\p{Cf}]*[=+\-@＝＋－＠]/u;
+const FORMULA = new RegExp(String.raw`^[${BLANK}]*[=+\-@＝＋－＠﹦﹢﹣﹫]`, 'u');
 const CONTROL = /^[\t\r\n]/;
 
 /**
@@ -13,14 +15,14 @@ const CONTROL = /^[\t\r\n]/;
  */
 const BREAK = /([\t\r\n;,])/;
 /** Usual text does not begin with `=` there, so it is always taken for a formula. */
-const EQUALS = /^[\s\p{Cf}"]*[=＝]/u;
+const EQUALS = new RegExp(`^[${BLANK}"]*[=＝﹦]`, 'u');
 /** Many lists and greetings begin with these. They only count when a sign of `NEEDED` follows. */
-const SIGN = /^[\s\p{Cf}"]*[+\-@＋－＠]/u;
+const SIGN = new RegExp(String.raw`^[${BLANK}"]*[+\-@＋－＠﹢﹣﹫]`, 'u');
 /**
  * What a formula needs to call something: a bracket after a name, a sheet or file as in `'…'!`,
- * `]…!` or `'…'#$`, or `|`. A bracket with a space in front of it and only words or whole numbers
- * inside, like the one in `- Bread (dark)`, is usual text. Each match is one character long, so
- * that none hides another one.
+ * `]…!` or `'…'#$`, or `|`. A bracket with a space in front of it is usual text when it contains
+ * only words and whole numbers, and at least one word, like the one in `- Bread (dark)`. Each match
+ * is one character long, so that none hides another one.
  */
 const NEEDED = new RegExp(
   [

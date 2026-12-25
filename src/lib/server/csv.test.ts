@@ -24,7 +24,19 @@ test('every text arrives as it is', () => {
 
 test.each([
   ...['=1+1', '+41 79 123', '-1', '@name', '\tx', '\nx', '\rx', '\r\nx'],
-  ...['  =1+1', '\u00A0=1', '\u200B=1', '\uFEFF=1', '\u202E=1', ' \n +1', '＝1', '＠x', '\u3000－1']
+  ...[
+    '  =1+1',
+    '\u00A0=1',
+    '\u200B=1',
+    '\uFEFF=1',
+    '\u202E=1',
+    ' \n +1',
+    '＝1',
+    '＠x',
+    '\u3000－1'
+  ],
+  ...['\u3164=1', '\u2800=1', '\u115F=1', '\u034F=1', '\uFE0F=1', '\u{E0100}=1'],
+  ...['﹦1', '﹢1', '﹣1', '﹫x']
 ])('a text that looks like a formula gets an apostrophe: %j', (text) => {
   expect(read(csvCell(text) + '\r\n')).toEqual([[`'${text}`]]);
 });
@@ -40,7 +52,9 @@ test.each([
   ...["x,='file:///etc/passwd'#$passwd.A1", 'x,=1+{1;2}+SUM(A1)', 'x;=A1&B2', 'x;+SUM (1)'],
   ...['x;+HYPERLINK（1）', "x;+'http://evil/[a.xls]S'!A1", 'x;+[b.xls]S!A1', 'x;＋SUM（1）'],
   ...["x;+'file:///a'#$b.A1", 'x;+1,2;SUM(1)', 'x;+Brot (dunkel)+SUM (A1)', 'x;+1;]+SUM(1)!'],
-  ...['x;-SUM\u200B (1)', 'x;-RAND ()', 'x;＝1', 'x, =) y']
+  ...['x;-SUM\u200B (1)', 'x;-RAND ()', 'x;＝1', 'x, =) y'],
+  ...["x;+'C:\\b.xls'!N", 'x;+Käse | Wurst', 'x;- Stühle (12)', 'x;\u200B=1', 'x; "+SUM(1)'],
+  ...['x;\u3164=1', 'x,\u2800+SUM(1)', 'x;\u{E0100}=1', 'x;﹦1', 'x;﹣SUM(1)']
 ])('nothing after a separator inside of a text is a formula: %j', (text) => {
   // The same as a spreadsheet that expects the other separator.
   const [[value = ''] = []] = read(csvCell(text) + '\r\n');
