@@ -78,7 +78,7 @@ export async function turned(
 }
 
 /** Adds a segment to a JPEG, directly behind its first two bytes. */
-function addSegment(jpeg: Buffer, marker: number, content: string): Buffer {
+function addSegment(jpeg: Buffer, marker: number, content: string): Buffer<ArrayBuffer> {
   const head = Buffer.from([0xff, marker, 0, 0]);
   head.writeUInt16BE(content.length + 2, 2);
   return Buffer.concat([
@@ -221,7 +221,7 @@ export async function printed(size: number): Promise<Buffer> {
   const profile = await printProfile(size);
   const PART = 65_000;
   const count = Math.ceil(size / PART);
-  let jpeg = await cmyk();
+  let jpeg: Buffer = await cmyk();
   // The last part first, because each one goes directly behind the beginning of the file.
   for (let number = count; number > 0; number--) {
     const part = profile.toString('latin1', (number - 1) * PART, number * PART);
