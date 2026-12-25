@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { TransactionRollbackError } from 'drizzle-orm/errors';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { hashToken } from '../token.ts';
@@ -15,8 +15,7 @@ import {
   type Event,
   type NewEvent
 } from './events.ts';
-import { responseFields } from './responses.ts';
-import { event, hostLink, response } from './schema.ts';
+import { event, hostLink } from './schema.ts';
 
 /** The rights of a host. Every function that takes a token checks it again. */
 const validLink = (token: string) =>
@@ -176,20 +175,6 @@ export async function findHostLink(db: NodePgDatabase, token: string) {
 export async function findHostedEvent(db: NodePgDatabase, publicId: string, token: string) {
   const found = await findByToken(db, token);
   return found?.publicId === publicId ? found : undefined;
-}
-
-/** Returns what the host sees of all responses, the oldest one first. */
-export function listResponses(db: NodePgDatabase, eventId: string) {
-  return db
-    .select({
-      ...responseFields,
-      /** The guest has decided after the deadline that applies today. */
-      late: sql<boolean>`coalesce(${response.guestStatusAt} >= ${event.rsvpDeadline}, false)`
-    })
-    .from(response)
-    .innerJoin(event, eq(event.id, response.eventId))
-    .where(eq(response.eventId, eventId))
-    .orderBy(asc(response.createdAt), asc(response.id));
 }
 
 /**

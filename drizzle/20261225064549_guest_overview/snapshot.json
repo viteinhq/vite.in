@@ -1,0 +1,207 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "143a86a2-163f-4907-bd67-151d77c715d4",
+  "prevIds": [
+    "1631aa35-d9e6-465e-b2ec-43de55e716d3"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "response",
+        "added_by_host"
+      ],
+      "writes": [
+        "s|col|public.response.added_by_host",
+        "n|col|public.response.added_by_host",
+        "e|col|public.response.added_by_host"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "response",
+        "changed_by_host_at"
+      ],
+      "writes": [
+        "s|col|public.response.changed_by_host_at",
+        "n|col|public.response.changed_by_host_at",
+        "e|col|public.response.changed_by_host_at"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "response",
+        "entry_key"
+      ],
+      "writes": [
+        "s|col|public.response.entry_key",
+        "n|col|public.response.entry_key",
+        "e|col|public.response.entry_key"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "response",
+        "edit_token_hash"
+      ],
+      "writes": [
+        "s|colprop|public.response.edit_token_hash.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|col|public.response.edit_token_hash"
+      ],
+      "sqlHash": "a900485180a82f0b"
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "response"
+      ],
+      "writes": [
+        "s|uq|public.response.response_event_id_entry_key_unique",
+        "n|uq|public.response.response_event_id_entry_key_unique",
+        "e|uq|public.response.response_event_id_entry_key_unique",
+        "n|con|public.response.response_event_id_entry_key_unique",
+        "n|rel|public.response_event_id_entry_key_unique"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|col|public.response.event_id",
+        "n|col|public.response.entry_key"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "response"
+      ],
+      "writes": [
+        "s|ck|public.response.response_origin_check",
+        "n|ck|public.response.response_origin_check",
+        "e|ck|public.response.response_origin_check",
+        "n|con|public.response.response_origin_check"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|col|public.response.added_by_host",
+        "n|col|public.response.edit_token_hash",
+        "n|col|public.response.entry_key"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "added_by_host",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "changed_by_host_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "entry_key",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "response_event_id_entry_key_unique",
+        "nameExplicit": false,
+        "columns": [
+          "event_id",
+          "entry_key"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "response_origin_check",
+        "value": "\"added_by_host\" or (\"edit_token_hash\" is not null and \"entry_key\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"response\",\"edit_token_hash\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

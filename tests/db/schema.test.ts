@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -123,6 +124,24 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     test.each([-1, 11])('%i companions', (maxCompanions) =>
       rejects(newEvent({ maxCompanions }), CHECK, 'event_max_companions_check')
     );
+
+    test('a response that belongs neither to a guest nor to the host', async () => {
+      const { id } = await newEvent();
+      const [entryKey, constraint] = [randomUUID(), 'response_origin_check'];
+      await rejects(newResponse(id, { editTokenHash: null }), CHECK, constraint);
+      await rejects(newResponse(id, { editTokenHash: null, entryKey }), CHECK, constraint);
+      await rejects(newResponse(id, { entryKey }), CHECK, constraint);
+    });
+
+    test('two entries of a host from the same form, but only for one event', async () => {
+      const [one, two] = [await newEvent(), await newEvent()];
+      const entry = { editTokenHash: null, addedByHost: true, entryKey: randomUUID() };
+      await newResponse(one.id, entry);
+      await rejects(newResponse(one.id, entry), UNIQUE);
+      await newResponse(two.id, entry);
+      // Nobody has a link for them, so there can be many without a hash.
+      await newResponse(one.id, { ...entry, entryKey: randomUUID() });
+    });
 
     test('an unknown response status', async () => {
       const { id } = await newEvent();

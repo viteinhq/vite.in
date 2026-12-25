@@ -49,6 +49,15 @@ export function parseCount(text: string): number | null {
   return /^\d{1,3}$/.test(text) ? Number(text) : null;
 }
 
+type CompanionValues = Pick<ResponseValues, 'companionAdults' | 'companionChildren'>;
+
+/** Whether a form contains two whole numbers that are not too large together. */
+export function fitsCompanions(values: CompanionValues, max: number): boolean {
+  const adults = parseCount(values.companionAdults);
+  const children = parseCount(values.companionChildren);
+  return adults !== null && children !== null && adults + children <= max;
+}
+
 /** A number of persons. */
 export interface People {
   adults: number;

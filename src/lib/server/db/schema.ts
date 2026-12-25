@@ -112,9 +112,15 @@ export const response = snakeCase.table(
     isChild: boolean().notNull().default(false),
     status: text({ enum: RESPONSE_STATUS }).notNull(),
     note: varchar({ length: 500 }),
-    editTokenHash: text().notNull().unique(),
+    /** Missing for guests that the host has added. Nobody has a link for them. */
+    editTokenHash: text().unique(),
     /** When the guest has last changed `status`. A change by anybody else does not count. */
     guestStatusAt: createdAt(),
+    addedByHost: boolean().notNull().default(false),
+    /** When the host has corrected the response. Empty again once the guest has changed it. */
+    changedByHostAt: instant(),
+    /** The form that the host has added the guest with. So sending it twice adds nobody twice. */
+    entryKey: uuid(),
     createdAt: createdAt(),
     updatedAt: updatedAt()
   },
@@ -122,7 +128,12 @@ export const response = snakeCase.table(
     index().on(table.eventId),
     // Only so that an answer can refer to both.
     unique().on(table.eventId, table.id),
-    check('response_status_check', oneOf(table.status, RESPONSE_STATUS))
+    unique().on(table.eventId, table.entryKey),
+    check('response_status_check', oneOf(table.status, RESPONSE_STATUS)),
+    check(
+      'response_origin_check',
+      sql`${table.addedByHost} or (${table.editTokenHash} is not null and ${table.entryKey} is null)`
+    )
   ]
 );
 

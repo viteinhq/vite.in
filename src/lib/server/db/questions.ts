@@ -34,6 +34,9 @@ export async function findQuestions(db: NodePgDatabase, publicId: string): Promi
     .orderBy(asc(question.position));
 }
 
+export const countQuestions = (db: NodePgDatabase, eventId: string) =>
+  db.$count(question, eq(question.eventId, eventId));
+
 export const countAnswers = (db: NodePgDatabase, questionId: string) =>
   db.$count(answer, eq(answer.questionId, questionId));
 
