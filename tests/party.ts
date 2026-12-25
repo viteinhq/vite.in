@@ -40,8 +40,11 @@ export interface Guest {
 }
 type Fields = Record<string, string>;
 
-/** Starts everything before the tests of a file or a group, and ends it afterwards. */
-export function useParty(version: Parameters<typeof usePostgres>[0]) {
+/**
+ * Starts everything before the tests of a file or a group, and ends it afterwards. Node loads the
+ * module `probe` before the app.
+ */
+export function useParty(version: Parameters<typeof usePostgres>[0], probe?: URL) {
   const postgres = usePostgres(version);
   let app: ReturnType<typeof startApp>;
   let port: number;
@@ -55,7 +58,7 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
     try {
       // Nothing may depend on the time zone of the server.
       process.env.TZ = 'Pacific/Kiritimati';
-      app = startApp({ ORIGIN, PORT: String(port), DATABASE_URL: url });
+      app = startApp({ ORIGIN, PORT: String(port), DATABASE_URL: url }, probe);
     } finally {
       if (TZ === undefined) delete process.env.TZ;
       else process.env.TZ = TZ;

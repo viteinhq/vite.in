@@ -6,6 +6,7 @@ import { useParty, type Party } from '../party.ts';
 // Downloads of the guest list: how many there can be at once, and that they do not disturb others.
 
 const app = useParty(19);
+const impatient = useParty(19, new URL('short-limits-probe.ts', import.meta.url));
 const QUESTIONS = Array.from({ length: 5 }, () => ({ label: 'How?' }));
 
 const open = new Set<http.ClientRequest>();
@@ -18,14 +19,17 @@ const addressOf = (party: Party) => `${party.address}/host/guests/export`;
 interface Download {
   status: number | undefined;
   stop: () => void;
+  /** Sends an empty line, which means nothing, but fails once the app has closed the connection. */
+  knock: () => void;
+  isClosed: () => boolean;
   /** Reads what is left. True when the whole file has arrived. */
   finish: () => Promise<boolean>;
 }
 /** Starts a download and reads nothing of it. */
-const start = (party: Party) =>
+const start = (party: Party, port = app.port()) =>
   new Promise<Download>((resolve, reject) => {
     const request = http.get({
-      ...{ host: '127.0.0.1', port: app.port(), path: addressOf(party), agent: false },
+      ...{ host: '127.0.0.1', port, path: addressOf(party), agent: false },
       headers: { cookie: party.cookie }
     });
     open.add(request);
@@ -34,6 +38,8 @@ const start = (party: Party) =>
       resolve({
         status: response.statusCode,
         stop: () => request.destroy(),
+        knock: () => request.socket?.write('\r\n'),
+        isClosed: () => request.socket?.destroyed ?? true,
         finish: () =>
           new Promise((done) => {
             response.on('close', () => done(response.complete));
@@ -111,6 +117,7 @@ test('simultaneous downloads ask the database one after the other', async () => 
     await app.respond(party.address);
     parties.push(party);
   }
+  const before = app.output();
   const client = await app.connect();
   try {
     await client.query('begin');
@@ -130,6 +137,13 @@ test('simultaneous downloads ask the database one after the other', async () => 
     expect(most).toBe(1);
     // A file that ends too early never looks like a whole one: its connection breaks off.
     expect((await answers).map(({ status }) => status)).toEqual(Array(4).fill('rejected'));
+    // The log names the reason, and nothing of what was asked.
+    const lines = app.output().slice(before.length);
+    expect(lines).toContain('A guest list was not sent completely: ');
+    expect(lines).toContain('code 55P03');
+    expect(lines).not.toMatch(/select |params|companion/i);
+    for (const { id, publicId } of parties)
+      expect([lines.includes(id), lines.includes(publicId)]).toEqual([false, false]);
   } finally {
     await client.query('rollback');
     client.release();
@@ -194,4 +208,45 @@ test('a response that is removed in the middle is missing, and the file is compl
     [party.id]
   );
   expect(await download.finish()).toBe(true);
+});
+
+test('a download that fails before it begins gives its place back', async () => {
+  const party = await app.invite();
+  const client = await app.connect();
+  try {
+    await client.query('begin');
+    await client.query('lock table question in access exclusive mode');
+    // As many as an event has places.
+    for (let index = 0; index < 2; index++) expect((await read(party)).status).toBe(500);
+  } finally {
+    await client.query('rollback');
+    client.release();
+  }
+  expect((await read(party)).status).toBe(200);
+});
+
+test('the app disconnects a receiver who takes nothing, and the log says so', async () => {
+  const party = await impatient.invite({}, QUESTIONS);
+  await impatient.crowd(party);
+  const download = await start(party, impatient.port());
+  expect(download.status).toBe(200);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  download.knock();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(download.isClosed()).toBe(false);
+  // Nothing is read, so only the connection itself can tell.
+  await expect
+    .poll(
+      () => {
+        download.knock();
+        return download.isClosed();
+      },
+      { timeout: 10_000, interval: 100 }
+    )
+    .toBe(true);
+  expect(impatient.output()).toMatch(
+    /^A guest list was not sent completely: the download stood still for too long$/m
+  );
+  for (const secret of [party.id, party.publicId, party.token])
+    expect(impatient.output().includes(secret)).toBe(false);
 });
