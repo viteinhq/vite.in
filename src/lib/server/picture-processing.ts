@@ -23,6 +23,9 @@ export const processArguments = (format: PictureFormat, code: string): string[] 
   ...[format, ...[...LIMITS, ...PICTURE_WIDTHS].map(String)]
 ];
 
+/** All settings of this process. Fewer areas of memory, for the same work. */
+export const PROCESS_ENV = { MALLOC_ARENA_MAX: '2' };
+
 /** The exit codes of `picture-process.ts`. */
 const REASONS: Record<number, 'unreadable' | 'pixels'> = { 10: 'unreadable', 11: 'pixels' };
 
@@ -67,12 +70,10 @@ export function processPicture(
   };
   let child: ChildProcess;
   try {
-    child = spawn(
-      process.execPath,
-      processArguments(format, code),
-      // Fewer areas of memory, for the same work.
-      { env: { MALLOC_ARENA_MAX: '2' }, stdio: ['pipe', 'pipe', 'ignore'] }
-    );
+    child = spawn(process.execPath, processArguments(format, code), {
+      env: PROCESS_ENV,
+      stdio: ['pipe', 'pipe', 'ignore']
+    });
   } catch (error) {
     fail(`code ${(error as NodeJS.ErrnoException).code}`);
     return promise;

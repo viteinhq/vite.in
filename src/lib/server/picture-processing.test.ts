@@ -32,7 +32,7 @@ import {
 } from '../../../tests/pictures.ts';
 import type { PictureFormat } from './picture-format.ts';
 import code from './picture-process.ts?raw';
-import { processArguments, processPicture } from './picture-processing.ts';
+import { PROCESS_ENV, processArguments, processPicture } from './picture-processing.ts';
 
 vi.mock('node:child_process', { spy: true });
 afterEach(() => {
@@ -247,6 +247,16 @@ describe('what is no picture of its format', { timeout: 60_000 }, () => {
   });
 });
 
+/**
+ * Prints the most memory that a process has used, in MiB. On Linux, `maxRSS` begins with the memory
+ * of the process that has started it, here the one of the tests. `VmHWM` only counts its own.
+ */
+const MEASURE = `
+const { readFileSync } = await import('node:fs');
+const own = () => readFileSync('/proc/self/status', 'utf8').match(/VmHWM:\\s+(\\d+)/)[1];
+const peak = process.platform === 'linux' ? Number(own()) : process.resourceUsage().maxRSS;
+console.error(peak / 1024);`;
+
 describe('the process', { timeout: 60_000 }, () => {
   test.each([
     ['a panorama as PNG', 'png', demanding.png, 560],
@@ -256,11 +266,10 @@ describe('the process', { timeout: 60_000 }, () => {
   ] as const)('needs a limited amount of memory for %s', async (_, format, create, limit) => {
     const input = await create();
     expect(await processPicture(input, format, stays())).toHaveLength(2);
-    const measure = '\nconsole.error(process.resourceUsage().maxRSS / 1024);';
     const { stderr, status } = spawnSync(
       process.execPath,
-      processArguments(format, code + measure),
-      { input, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }
+      processArguments(format, code + MEASURE),
+      { env: PROCESS_ENV, input, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }
     );
     expect(status).toBe(0);
     expect(Number(stderr)).toBeGreaterThan(20);
