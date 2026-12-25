@@ -1,11 +1,13 @@
 import { isHttpError } from '@sveltejs/kit';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { encode, photo } from '../../../tests/pictures.ts';
+import { MAX_FIELDS } from './body-limits.ts';
 import { readPictureForm } from './picture-form.ts';
 
 const LIMIT = 64 * 1024;
 const MULTIPART = 'multipart/form-data; boundary=';
 const B = '----WebKitFormBoundary0123456789abcdef';
+const OTHER = '----another0123456789abcdef';
 const ALT = 'Content-Disposition: form-data; name="alt"';
 const FILE = 'Content-Disposition: form-data; name="picture"; filename="a.jpg"';
 
@@ -35,7 +37,9 @@ describe('the form with a picture', () => {
     ['older versions of Firefox', '-----------------------------41184676334', undefined],
     ['Node', '----formdata-undici-012345678901', undefined],
     ['the longest one', 'x'.repeat(70), undefined],
-    ['all characters that need quotes', "a'()+_,-./:=? b", `"a'()+_,-./:=? b"`]
+    ['the shortest one', 'x'.repeat(16), undefined],
+    ['the shortest one in quotes', 'x'.repeat(16), `"${'x'.repeat(16)}"`],
+    ['all characters that need quotes', "aa'()+_,-./:=? b", `"aa'()+_,-./:=? b"`]
   ])('is read with the boundary of %s', async (_, boundary, written = boundary) => {
     const body = form(
       [
@@ -61,16 +65,18 @@ describe('the form with a picture', () => {
     'multipart/form-data',
     MULTIPART,
     `${MULTIPART}""`,
+    MULTIPART + 'x'.repeat(15),
+    `${MULTIPART}"${'x'.repeat(15)}"`,
     MULTIPART + 'x'.repeat(71),
-    `${MULTIPART}"x "`,
-    `${MULTIPART}ä`,
-    `${MULTIPART}a:b`,
+    `${MULTIPART}"${B} "`,
+    `${MULTIPART}${B}ä`,
+    `${MULTIPART}${B}:b`,
     `${MULTIPART}"a\\"${B}"`,
     `${MULTIPART}"${B}`,
-    `multipart/form-data; xboundary=other; boundary=${B}`,
-    `${MULTIPART}other; boundary=${B}`,
-    `${MULTIPART}other, ${MULTIPART}${B}`,
-    `${MULTIPART}${B}; boundary=other`,
+    `multipart/form-data; xboundary=${OTHER}; boundary=${B}`,
+    `${MULTIPART}${OTHER}; boundary=${B}`,
+    `${MULTIPART}${OTHER}, ${MULTIPART}${B}`,
+    `${MULTIPART}${B}; boundary=${OTHER}`,
     `${MULTIPART}${B}; charset=utf-8`
   ])('is not parsed unless its type names one boundary only: %s', async (type) => {
     expect(await read(form([[ALT, 'Lena']]), type)).toEqual([400, 'not parsed']);
@@ -93,6 +99,14 @@ describe('the form with a picture', () => {
     // Whatever stands before the first part.
     const longer = Buffer.concat([Buffer.from('--other\r\n\r\n\r\n'), form(parts)]);
     expect(await read(longer, type)).toEqual([413, 'not parsed']);
+  });
+
+  test('is not parsed when it has many parts, also without the name of a field', async () => {
+    const parts = (count: number) => form(Array(count).fill(['a: b', long]));
+    // Within the number of fields, each of them has a value that does not count here.
+    expect((await read(parts(MAX_FIELDS), MULTIPART + B))[1]).toBe('parsed');
+    parser.mockClear();
+    expect(await read(parts(MAX_FIELDS + 2), MULTIPART + B)).toEqual([413, 'not parsed']);
   });
 
   test('has 64 KB for everything but the picture', async () => {

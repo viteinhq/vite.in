@@ -2,9 +2,12 @@ import { error } from '@sveltejs/kit';
 import { BODY_LIMIT, MAX_FIELDS } from './body-limits.ts';
 import { readForm } from './body.ts';
 
-/** A boundary as RFC 2046 allows it. Some of its characters need quotes in the header. */
+/**
+ * A boundary as RFC 2046 allows it, with at least 16 characters as browsers send it. This keeps the
+ * search for it fast. Some of its characters need quotes in the header.
+ */
 const BOUNDARY =
-  /^multipart\/form-data *; *boundary=(?:([\w'+.-]{1,70})|"([\w'()+,./:=? -]{0,69}[\w'()+,./:=?-])")$/i;
+  /^multipart\/form-data *; *boundary=(?:([\w'+.-]{16,70})|"([\w'()+,./:=? -]{15,69}[\w'()+,./:=?-])")$/i;
 
 /**
  * True when everything around the values of a form is small. Looks at the bytes, before anything
