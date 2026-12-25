@@ -9,21 +9,45 @@ const CONTROL = /^[\t\r\n]/;
 
 /**
  * Somebody may open a file with commas where semicolons are usual, or the other way round. A text
- * is cut into several cells then. So this also covers the places where a new cell could begin, but
- * only for what a spreadsheet would run there: one of the signs above, and later the name of a
- * function directly in front of a bracket, or `|` and later `!`. After `=`, any bracket counts,
- * because usual text does not begin like that. A list with `- Bread (dark)` stays as it is.
+ * is cut into several cells then. So this also covers the places where a new cell could begin.
  */
 const BREAK = /([\t\r\n;,])/;
-const ACTIVE =
-  /^[\s\p{Cf}"]*(?:[=＝].*\(|[+\-@＋－＠].*[\p{L}\p{N}_.]\(|[=+\-@＝＋－＠][^|]*\|.*!)/su;
+/** Usual text does not begin with `=` there, so it is always taken for a formula. */
+const EQUALS = /^[\s\p{Cf}"]*[=＝]/u;
+/** Many lists and greetings begin with these. They only count when a sign of `NEEDED` follows. */
+const SIGN = /^[\s\p{Cf}"]*[+\-@＋－＠]/u;
+/**
+ * What a formula needs to call something: a bracket after a name, a sheet or file as in `'…'!`,
+ * `]…!` or `'…'#$`, or `|`. A bracket with a space in front of it and only words or whole numbers
+ * inside, like the one in `- Bread (dark)`, is usual text. Each match is one character long, so
+ * that none hides another one.
+ */
+const NEEDED = new RegExp(
+  [
+    String.raw`[\p{L}\p{N}_.](?=[(（])`,
+    String.raw`[\p{L}\p{N}_.](?=[\s\p{Cf}]+[(（](?!(?:\d+ )*[\p{L}\p{M}]+(?: (?:[\p{L}\p{M}]+|\d+))*\)))`,
+    String.raw`'(?=[!！])`,
+    String.raw`\](?=[^\]]*[!！])`,
+    String.raw`#(?=\$)`,
+    String.raw`[|｜]`
+  ].join('|'),
+  'gu'
+);
 
 /** One cell. A text that looks like a formula gets an apostrophe, so that it stays a text. */
 export function csvCell(value: string): string {
-  const [first = '', ...rest] = value.split(BREAK);
-  const inside = rest.map((part) => (ACTIVE.test(part) ? `'${part}` : part)).join('');
+  // The whole rest of the text counts, because not every separator ends a cell.
+  let lastNeeded = -1;
+  for (const { index } of value.matchAll(NEEDED)) lastNeeded = index;
+  let position = 0;
+  const parts = value.split(BREAK).map((part, index) => {
+    const isFormula =
+      index > 0 && (EQUALS.test(part) || (SIGN.test(part) && lastNeeded > position));
+    position += part.length;
+    return isFormula ? `'${part}` : part;
+  });
   const isText = FORMULA.test(value) || CONTROL.test(value);
-  return `"${(isText ? "'" : '') + (first + inside).replaceAll('"', '""')}"`;
+  return `"${(isText ? "'" : '') + parts.join('').replaceAll('"', '""')}"`;
 }
 
 /** Stands at the beginning of a file and tells Excel that it is UTF-8. */
