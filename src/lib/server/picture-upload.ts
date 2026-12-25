@@ -1,4 +1,4 @@
-import { error, isHttpError, type RequestEvent } from '@sveltejs/kit';
+import { isHttpError, type RequestEvent } from '@sveltejs/kit';
 import { characters, cut, isVisible, readLine } from '#lib/form-text.ts';
 import {
   DEFAULT_FOCUS,
@@ -10,8 +10,8 @@ import {
   type PictureValues
 } from '#lib/picture.ts';
 import { hostToken } from './access.ts';
-import { BODY_LIMIT, MAX_FIELDS } from './body-limits.ts';
-import { limitBody, readForm, refuseBody } from './body.ts';
+import { BODY_LIMIT } from './body-limits.ts';
+import { limitBody, refuseBody } from './body.ts';
 import { readConfig } from './config.ts';
 import { getDatabase } from './db/client.ts';
 import type { Event } from './db/events.ts';
@@ -26,6 +26,7 @@ import {
   reportStorage,
   writeFiles
 } from './picture-files.ts';
+import { readPictureForm } from './picture-form.ts';
 import { detectFormat } from './picture-format.ts';
 import { processPicture } from './picture-processing.ts';
 import { createPlaces, type Leave } from './places.ts';
@@ -101,25 +102,6 @@ export async function admitUpload(
 
 const PROBLEMS: Record<number, PictureProblem> = { 408: 'slow', 413: 'large', 503: 'busy' };
 
-/**
- * True when everything around the values of a form is small. Looks at the bytes, before anything
- * parses them: names and headers of any size would take the parser far longer than a file.
- */
-function hasSmallHeaders(body: Buffer, contentType: string): boolean {
-  const [, quoted, plain] = /boundary=(?:"([^"]+)"|([^\s;]+))/i.exec(contentType) ?? [];
-  const delimiter = `--${quoted ?? plain}`;
-  let values = 0;
-  let at = body.indexOf(delimiter);
-  for (let parts = 0; at !== -1 && parts <= MAX_FIELDS; parts++) {
-    const next = body.indexOf(delimiter, at + delimiter.length);
-    const part = body.subarray(at, next === -1 ? body.length : next);
-    const headers = part.indexOf('\r\n\r\n');
-    if (headers !== -1) values += part.length - headers;
-    at = next;
-  }
-  return body.length - values <= BODY_LIMIT;
-}
-
 /** The form of an upload, or why it was not read. Every other reason ends the request. */
 export async function readUpload(request: Request): Promise<FormData | PictureProblem | 'closed'> {
   let body: Buffer<ArrayBuffer>;
@@ -131,14 +113,7 @@ export async function readUpload(request: Request): Promise<FormData | PicturePr
     if (reason) return reason;
     throw cause;
   }
-  const headers = { 'content-type': request.headers.get('content-type') ?? '' };
-  if (!hasSmallHeaders(body, headers['content-type'])) error(413);
-  const form = await readForm(new Request(request.url, { method: 'POST', headers, body }));
-  // Only the picture itself may be larger than any other form.
-  const pictures = form.getAll('picture').filter((value) => value instanceof File);
-  const size = pictures.reduce((sum, picture) => sum + picture.size, 0);
-  if (body.length - size > BODY_LIMIT) error(413);
-  return form;
+  return readPictureForm(body, request.headers.get('content-type') ?? '');
 }
 
 /** The file of the form. Browsers send an empty one without a name when nothing is chosen. */

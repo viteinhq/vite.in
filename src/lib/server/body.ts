@@ -120,12 +120,14 @@ export const refuseBody = (request: Request, reason: number | Error): Request =>
 };
 
 /**
- * Returns the same request with its body in memory. If the body is larger than the limit, or a form
- * with too many fields, reading it fails with status 413. So nothing ever processes such a body,
- * whatever the route does.
+ * Reads the body of a request into the memory, or returns the status that explains why not. It is
+ * 413 when the body is larger than the limit, or a form with too many fields.
  */
-export async function limitBody(request: Request, limit: number): Promise<Request> {
-  if (!request.body) return request;
+export async function readLimited(
+  request: Request,
+  limit: number
+): Promise<Uint8Array<ArrayBuffer> | number> {
+  if (!request.body) return new Uint8Array();
   // The announced size may be missing or wrong, so it can only reject.
   const announced = Number(request.headers.get('content-length'));
   const read = await readBody(request.body, limit, announced).catch((cause: unknown) =>
@@ -133,14 +135,23 @@ export async function limitBody(request: Request, limit: number): Promise<Reques
     (Object(cause) as { status?: number }).status === 413 ? 413 : 400
   );
   const contentType = request.headers.get('content-type') ?? '';
-  const result = typeof read !== 'number' && hasTooManyFields(read, contentType) ? 413 : read;
+  return typeof read !== 'number' && hasTooManyFields(read, contentType) ? 413 : read;
+}
+
+/**
+ * Returns the same request with its body in memory. If `readLimited` refuses the body, reading it
+ * fails with that status. So nothing ever processes such a body, whatever the route does.
+ */
+export async function limitBody(request: Request, limit: number): Promise<Request> {
+  if (!request.body) return request;
+  const result = await readLimited(request, limit);
   return typeof result === 'number' ? refuseBody(request, result) : withBody(request, result);
 }
 
-/** Reads the form of a request. Ends with status 413, 408 or, if it is unreadable, 400. */
-export async function readForm(request: Request): Promise<FormData> {
+/** Reads the form of a body. Ends with status 413, 408 or, if it is unreadable, 400. */
+export async function readForm(from: Request | Response): Promise<FormData> {
   try {
-    return await request.formData();
+    return await from.formData();
   } catch (cause) {
     if (isHttpError(cause)) throw cause;
     error(400);

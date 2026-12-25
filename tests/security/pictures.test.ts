@@ -383,6 +383,21 @@ describe('everything except the file', () => {
     expect(await count('asset')).toBe(0);
   });
 
+  test('belongs to a form whose type names one boundary', async () => {
+    const party = await app.invite();
+    const body = `--${BOUNDARY}\r\nContent-Disposition: form-data; name="alt"\r\n\r\nx\r\n--${BOUNDARY}--\r\n`;
+    for (const [type, isRead] of [
+      [FORM + BOUNDARY, true],
+      [`${FORM}other; boundary=${BOUNDARY}`, false],
+      [`${FORM}other, ${FORM}${BOUNDARY}`, false],
+      ['multipart/form-data', false]
+    ] as const) {
+      const answer = await post(party, body, type);
+      expect(answer.status, type).toBe(400);
+      expect(answer.body.includes('Choose exactly one picture'), type).toBe(isRead);
+    }
+  });
+
   test('may have 64 KB beside a large picture', async () => {
     const party = await app.invite();
     const alt = 'x'.repeat(LIMIT - 1000);
