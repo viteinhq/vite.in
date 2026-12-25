@@ -75,3 +75,11 @@
 - When the host has changed what is possible since a guest opened the form, the form always says why it came back. It names companions that are left out before anything is stored, and the answers that are left when the chosen one is no longer possible.
 - The page of an invitation is compressed, so that the first visit stays below 300 KB with questions and a long description, too. All other pages stay uncompressed, because they can contain secret links. `docs/betrieb.md` advises against compression in the proxy.
 - The page with all responses works without scripts and is smaller.
+- Hosts have a guest list on a page of its own: for how many adults and children to plan, all responses with their time, filters by reply, and a summary of the answers to each question. Long lists are split into pages, the numbers always count everybody. The page of the event shows the numbers and leads there.
+- Hosts add guests who have told them in person, and correct reply and companions of any response, for example after a call. The limit for companions and a disabled "Maybe" only apply to guests. An added guest has no link. The same form never adds anybody twice.
+- A guest sees when the host has made the last change, and can change it again. A correction never makes a response late.
+- Nobody overwrites what somebody else has changed in the meantime. The form comes back with the new state and keeps what was entered.
+- Hosts remove a response after a page that asks first.
+- Hosts download the list as a CSV file with one line for each person, which spreadsheets open directly. Every value arrives as text, also one that looks like a formula.
+- A migration allows responses without a link and stores who has added or corrected them. Stored responses stay as they are.
+- When a form has too many companions and the chosen answer is no longer possible, the page names both at once. A guest can then decline without JavaScript, too.
