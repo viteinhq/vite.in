@@ -9,11 +9,12 @@ const CONTROL = /^[\t\r\n]/;
 
 /**
  * Somebody may open a file with commas where semicolons are usual, or the other way round. A text
- * is cut into several cells then. So this also covers the places where a new cell could begin, but
- * only for what could do more than calculate. A list with `- Bread` in each line stays as it is.
+ * is cut into several cells then. So this also covers the places where a new cell could begin. The
+ * signs that also begin usual text only count before a function or a reference. So a list with
+ * `- Bread` in each line stays as it is.
  */
 const BREAK = /([\t\r\n;,])/;
-const ACTIVE = /^[\s\p{Cf}"]*[=+\-@＝＋－＠].*[(|!]/u;
+const ACTIVE = /^[\s\p{Cf}"]*(?:[=＝]|[+\-@＋－＠].*[(|!])/su;
 
 /** One cell. A text that looks like a formula gets an apostrophe, so that it stays a text. */
 export function csvCell(value: string): string {

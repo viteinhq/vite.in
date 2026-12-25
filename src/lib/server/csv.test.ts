@@ -24,7 +24,7 @@ test('every text arrives as it is', () => {
 });
 
 test.each([
-  ...['=1+1', '+41 79 123', '-1', '@name', '\tx', '\nx', '\rx', '\r\n=1'],
+  ...['=1+1', '+41 79 123', '-1', '@name', '\tx', '\nx', '\rx', '\r\nx'],
   ...['  =1+1', '\u00A0=1', '\u200B=1', '\uFEFF=1', '\u202E=1', ' \n +1', '＝1', '＠x', '\u3000－1']
 ])('a text that looks like a formula gets an apostrophe: %j', (text) => {
   expect(read(csvCell(text) + '\r\n')).toEqual([[`'${text}`]]);
