@@ -5,7 +5,17 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { formatEventTime } from '#lib/event-time.ts';
 import { createEvent, updateEvent, type NewEvent } from '#lib/server/db/events.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
-import { answer, companion, event, hostLink, question, response } from '#lib/server/db/schema.ts';
+import {
+  answer,
+  asset,
+  companion,
+  event,
+  fileDeletion,
+  hostLink,
+  question,
+  response
+} from '#lib/server/db/schema.ts';
+import { newStorageKey } from '#lib/server/picture-files.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -74,6 +84,9 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     return row;
   };
 
+  const newPicture = (eventId: string, values: Partial<typeof asset.$inferInsert> = {}) =>
+    db.insert(asset).values({ eventId, kind: 'picture', storageKey: newStorageKey(), ...values });
+
   const CHECK = '23514';
   const TOO_LONG = '22001';
   const NOT_NULL = '23502';
@@ -85,6 +98,21 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     });
 
   describe('the database rejects', () => {
+    test('a second picture, and one with unknown values', async () => {
+      const { id } = await newEvent();
+      await rejects(newPicture(id, { kind: 'film' as 'picture' }), CHECK, 'asset_kind_check');
+      await rejects(newPicture(id, { focus: 'left' as 'top' }), CHECK, 'asset_focus_check');
+      await rejects(newPicture(id, { alt: 'x'.repeat(201) }), TOO_LONG);
+      for (const storageKey of ['', '../secret', 'A'.repeat(32), `${'a'.repeat(32)}\n`]) {
+        await rejects(newPicture(id, { storageKey }), CHECK, 'asset_storage_key_check');
+      }
+      const storageKey = newStorageKey();
+      await newPicture(id, { storageKey });
+      await rejects(newPicture(id), UNIQUE, 'asset_event_id_kind_unique');
+      const other = await newEvent();
+      await rejects(newPicture(other.id, { storageKey }), UNIQUE, 'asset_storage_key_key');
+    });
+
     test('an unknown event status', () =>
       rejects(newEvent({ status: 'open' as 'draft' }), CHECK, 'event_status_check'));
 
@@ -288,6 +316,7 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       await db.insert(companion).values({ responseId, name: 'Bob' });
       const { id: questionId } = await newQuestion(id);
       await db.insert(answer).values({ eventId: id, responseId, questionId, value: 'By train' });
+      await newPicture(id);
       return id;
     };
     // Counts every table of the schema, so that a new table cannot be forgotten here.
@@ -299,18 +328,22 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     };
 
     await db.delete(event);
+    await db.delete(fileDeletion);
     const kept = await fill();
     const one = await count();
     expect(one).toEqual({
-      ...{ answer: 1, companion: 1, event: 1, host_link: 1, question: 1, response: 1 }
+      ...{ answer: 1, asset: 1, companion: 1, event: 1, host_link: 1, question: 1, response: 1 },
+      file_deletion: 0
     });
 
     const removed = await fill();
     expect(await count()).toEqual({
-      ...{ answer: 2, companion: 2, event: 2, host_link: 2, question: 2, response: 2 }
+      ...{ answer: 2, asset: 2, companion: 2, event: 2, host_link: 2, question: 2, response: 2 },
+      file_deletion: 0
     });
     await db.delete(event).where(eq(event.id, removed));
-    expect(await count()).toEqual(one);
+    // Only the names of the two files stay, until the files are deleted. They tell nothing else.
+    expect(await count()).toEqual({ ...one, file_deletion: 2 });
     expect(await db.select({ id: event.id }).from(event)).toEqual([{ id: kept }]);
   });
 
