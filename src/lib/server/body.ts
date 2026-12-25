@@ -90,6 +90,19 @@ function hasTooManyFields(body: Uint8Array<ArrayBuffer>, contentType: string): b
   return countUpTo(lower, 'content-disposition', MAX_FIELDS + 1) > MAX_FIELDS;
 }
 
+const withBody = (
+  { method, headers, signal, url }: Request,
+  body: ReadableStream | Uint8Array<ArrayBuffer>
+) => {
+  // Node needs `duplex` for a stream. The types do not know it yet.
+  const init: RequestInit & { duplex: 'half' } = { method, headers, signal, body, duplex: 'half' };
+  return new Request(url, init);
+};
+
+/** Returns the same request, but reading its body fails with this status. */
+export const refuseBody = (request: Request, status: number): Request =>
+  request.body ? withBody(request, new ReadableStream({ pull: () => error(status) })) : request;
+
 /**
  * Returns the same request with its body in memory. If the body is larger than the limit, or a form
  * with too many fields, reading it fails with status 413. So nothing ever processes such a body,
@@ -105,12 +118,7 @@ export async function limitBody(request: Request, limit: number): Promise<Reques
   );
   const contentType = request.headers.get('content-type') ?? '';
   const result = typeof read !== 'number' && hasTooManyFields(read, contentType) ? 413 : read;
-  const body =
-    typeof result === 'number' ? new ReadableStream({ pull: () => error(result) }) : result;
-  const { method, headers, signal, url } = request;
-  // Node needs `duplex` for a stream. The types do not know it yet.
-  const init: RequestInit & { duplex: 'half' } = { method, headers, signal, body, duplex: 'half' };
-  return new Request(url, init);
+  return typeof result === 'number' ? refuseBody(request, result) : withBody(request, result);
 }
 
 /** Reads the form of a request. Ends with status 413, 408 or, if it is unreadable, 400. */

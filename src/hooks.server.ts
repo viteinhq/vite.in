@@ -8,6 +8,8 @@ import { readConfig } from '#lib/server/config.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { startJobs } from '#lib/server/jobs.ts';
+import { folderProblem, reportStorage } from '#lib/server/picture-files.ts';
+import { admitUpload, isUpload } from '#lib/server/picture-upload.ts';
 import { addMissingPolicy } from '#lib/server/headers.ts';
 import { resolveLocale } from '#lib/server/locale.ts';
 import { describeError, stopApp } from '#lib/server/log.ts';
@@ -22,7 +24,7 @@ let ownOrigin: string;
 
 /** Runs before the server accepts requests. An error here keeps the app from starting. */
 export const init: ServerInit = async () => {
-  const { databaseUrl, origin } = readConfig();
+  const { databaseUrl, dataDir, origin } = readConfig();
   ownOrigin = origin;
   try {
     await migrateDatabase(databaseUrl);
@@ -31,7 +33,8 @@ export const init: ServerInit = async () => {
     stopApp(error instanceof Error ? error.message : 'The database could not be migrated');
   }
   openDatabase(databaseUrl);
-  startJobs(databaseUrl);
+  startJobs(databaseUrl, dataDir);
+  reportStorage(await folderProblem(dataDir));
 };
 
 // Every request has its own language. Code without a request has to name one for each text.
@@ -47,10 +50,27 @@ export const handle: Handle = async ({ event, resolve }) => {
     return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
   }
 
-  // Before anything else can read it, and for every route that does not say otherwise.
-  const larger = event.route.id === null ? undefined : LARGER_BODY_LIMITS[event.route.id];
+  if (!isUpload(event)) {
+    // Before anything else can read it, and for every route that does not say otherwise.
+    const larger = event.route.id === null ? undefined : LARGER_BODY_LIMITS[event.route.id];
+    return answer({ event, resolve }, await limitBody(event.request, larger ?? BODY_LIMIT));
+  }
+  // The only larger body. Its place is free again once nothing needs the picture any more.
+  const { request, leave } = await admitUpload(event);
+  try {
+    return await answer({ event, resolve }, request);
+  } finally {
+    leave();
+  }
+};
+
+/** Answers a request whose body has been checked. */
+async function answer(
+  { event, resolve }: Parameters<Handle>[0],
+  request: Request
+): Promise<Response> {
   // SvelteKit hands this same object to every route. Only the type calls the field read-only.
-  Object.assign(event, { request: await limitBody(event.request, larger ?? BODY_LIMIT) });
+  Object.assign(event, { request });
 
   const locale = await resolveLocale(event);
   event.locals.locale = locale;
@@ -67,7 +87,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   return event.route.id === COMPRESSED && isVisit && !event.isDataRequest
     ? compressPage(response, event.request.headers.get('accept-encoding'))
     : response;
-};
+}
 
 /** Replaces the default of SvelteKit, which logs errors with all their data. */
 export const handleError: HandleServerError = ({ kind, error, event }) => {
