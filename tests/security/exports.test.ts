@@ -22,8 +22,8 @@ interface Download {
   /** Sends an empty line, which means nothing, but fails once the app has closed the connection. */
   knock: () => void;
   isClosed: () => boolean;
-  /** Reads what is left. True when the whole file has arrived. */
-  finish: () => Promise<boolean>;
+  /** Reads the file, and whether all of it has arrived. */
+  finish: () => Promise<{ isWhole: boolean; body: string }>;
 }
 /** Starts a download and reads nothing of it. */
 const start = (party: Party, port = app.port()) =>
@@ -42,8 +42,11 @@ const start = (party: Party, port = app.port()) =>
         isClosed: () => request.socket?.destroyed ?? true,
         finish: () =>
           new Promise((done) => {
-            response.on('close', () => done(response.complete));
-            response.resume();
+            const chunks: Buffer[] = [];
+            response.on('data', (chunk: Buffer) => chunks.push(chunk));
+            response.on('close', () =>
+              done({ isWhole: response.complete, body: Buffer.concat(chunks).toString() })
+            );
           })
       });
     });
@@ -161,7 +164,7 @@ test.each([
   const download = await start(party);
   expect(download.status).toBe(200);
   await app.query(change, [party.id]);
-  expect(await download.finish()).toBe(false);
+  expect((await download.finish()).isWhole).toBe(false);
   expect(app.output()).toContain('A guest list was not sent completely: no longer allowed');
   for (const secret of [party.id, party.publicId, party.token])
     expect(app.output().includes(secret)).toBe(false);
@@ -199,15 +202,32 @@ test('a file is never complete when the link is revoked during its last piece', 
   }
 });
 
-test('a response that is removed in the middle is missing, and the file is complete', async () => {
+test('changes in the middle show in what is still to be written', async () => {
   const party = await crowded();
   const download = await start(party);
-  await app.query(
-    `delete from response where id = (select id from response where event_id = $1
-     order by created_at desc, id desc limit 1)`,
+  // Everybody here has responded at the same moment, so their order follows the id.
+  const [removed, changed] = await app.query<{ id: string }>(
+    'select id from response where event_id = $1 order by created_at desc, id desc limit 2',
     [party.id]
   );
-  expect(await download.finish()).toBe(true);
+  await app.query('delete from response where id = $1', [removed?.id]);
+  await app.query("update response set guest_name = 'Changed' where id = $1", [changed?.id]);
+  await app.query('delete from question where id = $1', [party.questions[0]?.id]);
+  expect((await app.respond(party.address, { name: 'Late' })).status).toBe(303);
+  const { isWhole, body } = await download.finish();
+  expect(isWhole).toBe(true);
+  const rows = parse(body, { bom: true, record_delimiter: '\r\n' });
+  // The number of the removed response stays free. The new one is only in the next file.
+  expect(new Set(rows.slice(1).map(([number]) => number)).size).toBe(499);
+  const last = rows.at(-11) ?? [];
+  expect(last[0]).toBe('499');
+  expect(last).toContain('Changed');
+  expect(body).not.toContain('Late');
+  // The deleted question keeps its column, without answers from here on.
+  expect(rows[0]?.filter((heading) => heading === 'How?')).toHaveLength(5);
+  const column = rows[0]?.indexOf('How?') ?? -1;
+  expect(rows[1]?.[column]).not.toBe('');
+  expect(last.slice(column, column + 2).map((value) => value === '')).toEqual([true, false]);
 });
 
 test('a download that fails before it begins gives its place back', async () => {
