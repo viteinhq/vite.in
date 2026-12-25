@@ -1,13 +1,27 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { PICTURE_WIDTHS } from '#lib/picture.ts';
 import type { PictureFormat } from './picture-format.ts';
 import code from './picture-process.ts?raw';
 
 /** More would need too much memory. A photo of a phone has 12 to 50 million. */
-export const MAX_PIXELS = 50_000_000;
+const MAX_PIXELS = 50_000_000;
+/** The longest side. Panoramas of phones have up to about 17,000 pixels. */
+const MAX_SIDE = 30_000;
+/**
+ * All pixels as the library holds them, in bytes: 50 million with four colours of 8 bits. With 16
+ * bits, a photo of that size would not fit into the largest file anyway.
+ */
+const MAX_BYTES = 200_000_000;
+const LIMITS = [MAX_PIXELS, MAX_SIDE, MAX_BYTES];
 const TIME_LIMIT = 15_000;
 /** No result comes near this. It limits what a process could send that does not behave. */
 const MAX_RESULT = 32 * 1024 * 1024;
+
+/** What Node gets to run `picture-process.ts`. */
+export const processArguments = (format: PictureFormat, code: string): string[] => [
+  ...['--input-type=module-typescript', '--eval', code, '--'],
+  ...[format, ...[...LIMITS, ...PICTURE_WIDTHS].map(String)]
+];
 
 /** The exit codes of `picture-process.ts`. */
 const REASONS: Record<number, 'unreadable' | 'pixels'> = { 10: 'unreadable', 11: 'pixels' };
@@ -42,15 +56,28 @@ export function processPicture(
   timeLimit = TIME_LIMIT
 ): Promise<Processed> {
   if (signal.aborted) return Promise.resolve('gone');
-  const child = spawn(
-    process.execPath,
-    [
-      ...['--input-type=module-typescript', '--eval', code, '--'],
-      ...[format, String(MAX_PIXELS), ...PICTURE_WIDTHS.map(String)]
-    ],
-    // Fewer areas of memory, for the same work.
-    { env: { MALLOC_ARENA_MAX: '2' }, stdio: ['pipe', 'pipe', 'ignore'] }
-  );
+  const { promise, resolve } = Promise.withResolvers<Processed>();
+  const fail = (reason: string) => {
+    console.error(`A picture could not be processed (${reason})`);
+    resolve('failed');
+  };
+  let child: ChildProcess;
+  try {
+    child = spawn(
+      process.execPath,
+      processArguments(format, code),
+      // Fewer areas of memory, for the same work.
+      { env: { MALLOC_ARENA_MAX: '2' }, stdio: ['pipe', 'pipe', 'ignore'] }
+    );
+  } catch (error) {
+    fail(`code ${(error as NodeJS.ErrnoException).code}`);
+    return promise;
+  }
+  // Before everything else: without it, a process that cannot start would end the app.
+  child.once('error', (error: NodeJS.ErrnoException) => fail(`code ${error.code}`));
+  // Missing when the system has nothing left for them.
+  const { stdin, stdout } = child;
+  if (!stdin || !stdout) return promise;
   let ended: 'slow' | 'gone' | 'failed' | undefined;
   const end = (reason: typeof ended) => {
     ended ??= reason;
@@ -59,24 +86,18 @@ export function processPicture(
   };
   const chunks: Buffer[] = [];
   let size = 0;
-  child.stdout.on('data', (chunk: Buffer) => {
+  stdout.on('data', (chunk: Buffer) => {
     size += chunk.length;
     if (size > MAX_RESULT) end('failed');
     else chunks.push(chunk);
   });
   // The process may end before it has read everything.
-  child.stdin.on('error', () => {});
-  child.stdin.end(input);
+  stdin.on('error', () => {});
+  stdin.end(input);
 
   const timer = setTimeout(() => end('slow'), timeLimit);
   const leave = () => end('gone');
   signal.addEventListener('abort', leave);
-  const { promise, resolve } = Promise.withResolvers<Processed>();
-  const fail = (reason: string) => {
-    console.error(`A picture could not be processed (${reason})`);
-    resolve('failed');
-  };
-  child.once('error', (error: NodeJS.ErrnoException) => fail(`code ${error.code}`));
   child.once('close', (exitCode, killedBy) => {
     if (ended) return resolve(ended);
     const result = exitCode === 0 ? split(Buffer.concat(chunks)) : REASONS[exitCode ?? -1];

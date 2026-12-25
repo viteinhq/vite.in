@@ -400,9 +400,9 @@
   "image_large": "The picture is too large. It can have at most {size}.",
   "image_format": "This format does not work. Use a picture as JPEG, PNG or WebP.",
   "image_heic": "The picture is in the HEIC format. Save it as JPEG first, or take a screenshot of it.",
-  "image_pixels": "The picture has too many pixels. The limit is 50 million. Make it smaller first.",
+  "image_pixels": "The picture has too many pixels. The limits are 50 million and 30,000 for each side. Make it smaller first, or save it as JPEG.",
   "image_unreadable": "The picture cannot be read. The file may be damaged. Use another one.",
   "image_slow": "That took too long. Try again or use a smaller picture.",
-  "image_busy": "Many others are uploading pictures right now. Try again in a moment.",
+  "image_busy": "A lot is being uploaded at the same time. Nothing was changed. Try again in a moment.",
   "image_storage": "Pictures cannot be stored at the moment. Everything else works. Try again later."
 }

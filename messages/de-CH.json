@@ -400,9 +400,9 @@
   "image_large": "Das Bild ist zu gross. Es darf höchstens {size} haben.",
   "image_format": "Dieses Format geht nicht. Nimm ein Bild als JPEG, PNG oder WebP.",
   "image_heic": "Das Bild hat das Format HEIC. Speichere es zuerst als JPEG, oder nimm ein Bildschirmfoto davon.",
-  "image_pixels": "Das Bild hat zu viele Bildpunkte. Erlaubt sind 50 Millionen. Verkleinere es zuerst.",
+  "image_pixels": "Das Bild hat zu viele Bildpunkte. Erlaubt sind höchstens 50 Millionen und 30'000 pro Seite. Verkleinere es zuerst, oder speichere es als JPEG.",
   "image_unreadable": "Das Bild lässt sich nicht lesen. Vielleicht ist die Datei beschädigt. Nimm ein anderes.",
   "image_slow": "Das hat zu lange gedauert. Versuche es nochmals oder nimm ein kleineres Bild.",
-  "image_busy": "Gerade laden viele andere Bilder hoch. Versuche es gleich nochmals.",
+  "image_busy": "Gerade wird sehr viel gleichzeitig hochgeladen. Es wurde nichts geändert. Versuche es gleich nochmals.",
   "image_storage": "Im Moment lassen sich keine Bilder speichern. Alles andere funktioniert. Versuche es später nochmals."
 }

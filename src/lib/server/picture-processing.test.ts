@@ -1,12 +1,14 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import sharp from 'sharp';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   animatedPng,
   animatedWebp,
   cmyk,
   CORNERS,
   cutOff,
+  demanding,
   huge,
   photo,
   polyglot,
@@ -16,12 +18,22 @@ import {
   SECRETS,
   svg,
   tiff,
+  tooDeep,
+  tooLong,
   transparent,
   turned,
-  wideColours
+  wideColours,
+  withLongTexts
 } from '../../../tests/pictures.ts';
 import type { PictureFormat } from './picture-format.ts';
-import { processPicture } from './picture-processing.ts';
+import code from './picture-process.ts?raw';
+import { processArguments, processPicture } from './picture-processing.ts';
+
+vi.mock('node:child_process', { spy: true });
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 const stays = () => new AbortController().signal;
 const convert = async (input: Buffer, format: PictureFormat = 'jpeg') => {
@@ -178,6 +190,8 @@ describe('what is no picture of its format', { timeout: 60_000 }, () => {
       'unreadable'
     ],
     ['more than 50 million pixels', 'png', huge, 'pixels'],
+    ['a side of more than 30,000 pixels', 'png', tooLong, 'pixels'],
+    ['more than 200 million bytes', 'png', tooDeep, 'pixels'],
     ['nothing', 'jpeg', () => Buffer.alloc(0), 'unreadable'],
     // Even if the check of the first bytes let them through.
     ['SVG', 'png', svg, 'unreadable'],
@@ -189,6 +203,50 @@ describe('what is no picture of its format', { timeout: 60_000 }, () => {
 });
 
 describe('the process', { timeout: 60_000 }, () => {
+  test.each([
+    ['a panorama as PNG', 'png', demanding.png, 560],
+    ['a panorama as JPEG', 'jpeg', demanding.jpeg, 560],
+    // About as much as without them.
+    ['long texts', 'png', withLongTexts, 250]
+  ] as const)('needs a limited amount of memory for %s', async (_, format, create, limit) => {
+    const input = await create();
+    expect(await processPicture(input, format, stays())).toHaveLength(2);
+    const measure = '\nconsole.error(process.resourceUsage().maxRSS / 1024);';
+    const { stderr, status } = spawnSync(
+      process.execPath,
+      processArguments(format, code + measure),
+      { input, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }
+    );
+    expect(status).toBe(0);
+    expect(Number(stderr)).toBeGreaterThan(20);
+    expect(Number(stderr)).toBeLessThan(limit);
+  });
+
+  test('gets none of the settings of the app', async () => {
+    // Node would end at once with this setting.
+    vi.stubEnv('NODE_OPTIONS', '--import=data:text/javascript,process.exit(3)');
+    expect(await processPicture(await photo(), 'jpeg', stays())).toHaveLength(2);
+  });
+
+  test('may be impossible to start, which only the log learns', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // What Node does when the system has no more files to open: no streams, and an error later.
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      const child = new EventEmitter();
+      process.nextTick(() => child.emit('error', Object.assign(new Error(), { code: 'EMFILE' })));
+      return Object.assign(child, { stdin: null, stdout: null, kill: () => false }) as never;
+    });
+    expect(await processPicture(await photo(), 'jpeg', stays())).toBe('failed');
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      throw Object.assign(new Error('Secret text'), { code: 'ENOMEM' });
+    });
+    expect(await processPicture(await photo(), 'jpeg', stays())).toBe('failed');
+    expect(log.mock.calls).toEqual([
+      ['A picture could not be processed (code EMFILE)'],
+      ['A picture could not be processed (code ENOMEM)']
+    ]);
+  });
+
   test('ends when the time is over', async () => {
     expect(await processPicture(await photo(), 'jpeg', stays(), 1)).toBe('slow');
     expect(children()).toEqual([]);

@@ -1,4 +1,4 @@
-import { crc32 } from 'node:zlib';
+import { crc32, deflateSync } from 'node:zlib';
 import sharp, { type Sharp } from 'sharp';
 import { request } from './http.ts';
 
@@ -175,6 +175,50 @@ export async function animatedPng(): Promise<Buffer> {
     chunk('IEND', Buffer.alloc(0))
   ]);
 }
+
+/** Puts further parts into a PNG, behind its first one. */
+const addChunks = (png: Buffer, chunks: Buffer[]) =>
+  Buffer.concat([png.subarray(0, 33), ...chunks, png.subarray(33)]);
+
+/** A small PNG with many texts that would take 1.5 GB when somebody unpacks them. */
+export async function withLongTexts(): Promise<Buffer> {
+  const text = deflateSync(Buffer.alloc(7_500_000, 'x'));
+  const chunks = Array.from({ length: 200 }, (_, index) =>
+    chunk('zTXt', Buffer.concat([Buffer.from(`Text ${index}\0\0`), text]))
+  );
+  return addChunks(await corners(), chunks);
+}
+
+/** Fills a picture up to the largest file, with bytes that mean nothing. */
+const filled = async (picture: Promise<Buffer>) => {
+  const content = await picture;
+  return Buffer.concat([content, Buffer.alloc(10 * MEGABYTE - content.length)]);
+};
+/** Pictures within all limits that need the most memory. */
+export const demanding = {
+  png: () =>
+    filled(
+      sharp({ create: { width: 30_000, height: 1666, channels: 4, background: '#ff000080' } })
+        .withMetadata({ orientation: 6 })
+        .png({ progressive: true })
+        .toBuffer()
+    ),
+  jpeg: () =>
+    filled(
+      plain(30_000, 1666)
+        .withMetadata({ orientation: 6 })
+        .jpeg({ progressive: true, chromaSubsampling: '4:4:4' })
+        .toBuffer()
+    )
+};
+
+/** Fewer than 50 million pixels, but more than the app takes: too long, and with 16 bits. */
+export const tooLong = () => plain(30_001, 10).png().toBuffer();
+export const tooDeep = () =>
+  sharp({ create: { width: 5100, height: 5000, channels: 4, background: '#ff000080' } })
+    .toColourspace('rgb16')
+    .png({ compressionLevel: 9 })
+    .toBuffer();
 
 /** 56 million pixels of one colour, in a few kilobytes. */
 export const huge = () => plain(8000, 7000).png({ compressionLevel: 9 }).toBuffer();

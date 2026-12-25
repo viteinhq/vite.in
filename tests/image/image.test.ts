@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { freePort } from '../app.ts';
 import { request, submit } from '../http.ts';
 import { LOCALES, travel } from '../journey.ts';
-import { CORNERS, readCorners, turned, upload } from '../pictures.ts';
+import { CORNERS, demanding, readCorners, turned, upload } from '../pictures.ts';
 import { docker, waitFor } from './docker.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -32,7 +32,11 @@ const health = async (port: number) => {
   return { status, body };
 };
 
-async function start(name: string, retentionDays: number): Promise<Instance> {
+async function start(
+  name: string,
+  retentionDays: number,
+  options: string[] = []
+): Promise<Instance> {
   const port = await freePort();
   const container = `${id}-${name}`;
   const origin = `http://${name}.localhost:${port}`;
@@ -46,6 +50,7 @@ async function start(name: string, retentionDays: number): Promise<Instance> {
     ...['--env', 'NODE_OPTIONS=--import=/trace.mts'],
     ...['--env', `ORIGIN=${origin}`, '--env', `RETENTION_DAYS=${retentionDays}`],
     ...['--env', `DATABASE_URL=postgres://postgres:test@db:5432/${name}`],
+    ...options,
     id
   ]);
   return { container, port, origin };
@@ -102,7 +107,7 @@ beforeAll(async () => {
       ]);
       const psql = ['exec', db, 'psql', '--host=127.0.0.1', '--username=postgres', '--command'];
       await waitFor('Postgres starts', async () => Boolean(await docker([...psql, 'select 1'])));
-      for (const name of ['a', 'b']) await docker([...psql, `create database ${name}`]);
+      for (const name of ['a', 'b', 'c']) await docker([...psql, `create database ${name}`]);
     })(),
     (async () => {
       browser = await chromium.launch();
@@ -121,7 +126,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close();
   rmSync(context, { recursive: true, force: true });
-  await docker(['rm', '--force', '--volumes', db, `${id}-a`, `${id}-b`]).catch(() => {});
+  await docker(['rm', '--force', '--volumes', db, `${id}-a`, `${id}-b`, `${id}-c`]).catch(() => {});
   await docker(['network', 'rm', id]).catch(() => {});
   await docker(['image', 'rm', '--force', id]).catch(() => {});
 }, 60_000);
@@ -227,6 +232,23 @@ describe('one image on two domains', () => {
   });
 });
 
+/** Creates an event with the form of the app. */
+const createDraft = async ({ port, origin }: Instance) => {
+  const token = randomBytes(32).toString('base64url');
+  const event = await submit(
+    port,
+    '/new',
+    {
+      ...{ token, title: 'Party', host_name: 'Ada', time_zone: 'Europe/Zurich', locale: 'en-GB' },
+      ...{ start_date: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10) },
+      ...{ start_time: '18:00', max_companions: '2' }
+    },
+    { origin, accept: 'text/html' }
+  );
+  const address = (event.headers.location ?? '').replace('/host/preview', '');
+  return { address, cookie: `host_token=${token}` };
+};
+
 describe('a picture', () => {
   test('is processed, shown, kept over a restart and deleted, with a file system to read only', async () => {
     const { container, port, origin } = instance(0);
@@ -244,19 +266,7 @@ describe('a picture', () => {
           "JSON.stringify(fs.readdirSync('/data'))"
         ])
       ) as string[];
-    const token = randomBytes(32).toString('base64url');
-    const event = await submit(
-      port,
-      '/new',
-      {
-        ...{ token, title: 'Party', host_name: 'Ada', time_zone: 'Europe/Zurich', locale: 'en-GB' },
-        ...{ start_date: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10) },
-        ...{ start_time: '18:00', max_companions: '2' }
-      },
-      { origin, accept: 'text/html' }
-    );
-    const address = (event.headers.location ?? '').replace('/host/preview', '');
-    const cookie = `host_token=${token}`;
+    const { address, cookie } = await createDraft(instance(0));
     const get = (path: string) => request(port, { path, headers: { cookie } });
 
     const sent = await upload(port, address, { cookie, origin, picture: await turned(6) });
@@ -288,6 +298,28 @@ describe('a picture', () => {
     expect((await get(`${source}/800`)).status).toBe(404);
   });
 });
+
+test('when memory is short, a picture fails and the app stays', async () => {
+  // Enough for the app, but not for the picture.
+  const memory = ['--memory', '400m', '--memory-swap', '400m'];
+  const small = await start('c', 30, memory);
+  const { container, port, origin } = small;
+  await waitFor('the app starts', async () => (await health(port)).status === 200);
+  const startedAt = await inspect(container, '{{.State.StartedAt}}');
+  const { address, cookie } = await createDraft(small);
+  const send = (picture: Buffer) => upload(port, address, { cookie, origin, picture });
+
+  const answer = await send(await demanding.png());
+  expect(answer.status).toBe(503);
+  expect(answer.body).toContain('Pictures cannot be stored at the moment');
+  expect(await docker(['logs', container])).toContain(
+    'A picture could not be processed (signal SIGKILL)'
+  );
+  expect((await send(await turned(1))).status).toBe(303);
+  expect(await inspect(container, '{{.State.StartedAt}} {{.State.Running}}')).toBe(
+    `${startedAt} true`
+  );
+}, 120_000);
 
 describe('the language of an invitation', () => {
   const EVENTS = { german: 'de', english: 'en', french: 'fr' };
