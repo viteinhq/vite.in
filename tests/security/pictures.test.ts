@@ -112,10 +112,9 @@ describe('only the host', () => {
     expect(await pictureOf(party)).toEqual(picture);
   });
 
-  test('makes the app read a picture', async () => {
-    const party = await app.invite();
-    // Announces ten megabytes and sends none of them.
-    const answer = await new Promise<string>((resolve, reject) => {
+  /** Announces ten megabytes, sends none of them, and returns the beginning of the answer. */
+  const announce = (party: Party, cookie = party.cookie) =>
+    new Promise<string>((resolve, reject) => {
       const socket = connect(app.port(), '127.0.0.1');
       let text = '';
       socket.on('data', (chunk: Buffer) => {
@@ -126,9 +125,16 @@ describe('only the host', () => {
         }
       });
       socket.on('error', reject);
-      socket.write(headOf(party, 10 * MEGABYTE, 'x', `host_token=${newToken()}`));
-    });
-    expect(answer.split('\r\n')[0]).toBe('HTTP/1.1 404 Not Found');
+      socket.write(headOf(party, 10 * MEGABYTE, 'x', cookie));
+    }).then((answer) => answer.split('\r\n')[0]);
+
+  test('makes the app read a picture, and only while it can be changed', async () => {
+    const party = await app.invite();
+    expect(await announce(party, `host_token=${newToken()}`)).toBe('HTTP/1.1 404 Not Found');
+    await app.set(party, { status: 'cancelled' });
+    expect(await announce(party)).toBe('HTTP/1.1 409 Conflict');
+    await app.set(party, { status: 'published', startsAt: new Date(Date.now() - 1000) });
+    expect(await announce(party)).toBe('HTTP/1.1 409 Conflict');
   });
 });
 
@@ -327,6 +333,111 @@ describe('a file', { timeout: 120_000 }, () => {
   });
 });
 
+describe('everything except the file', () => {
+  const LIMIT = 64 * 1024;
+  const BOUNDARY = '----WebKitFormBoundary0123456789abcdef';
+  const post = (party: Party, body: Buffer | string, type: string) =>
+    request(app.port(), {
+      ...{ method: 'POST', path: `${party.address}/host/image?/upload`, body },
+      headers: {
+        ...{ origin: ORIGIN, accept: 'text/html', 'accept-language': 'en' },
+        ...{ cookie: party.cookie, 'content-type': type }
+      }
+    });
+
+  test('is as small as in every other form, wherever it stands', async () => {
+    const party = await app.invite();
+    const picture = await photo();
+    const long = 'x'.repeat(9 * MEGABYTE);
+    const file = (name: string, headers = '') =>
+      `Content-Disposition: form-data; name="picture"; filename="${name}"\r\n${headers}`;
+    const forms: Record<string, [string, Buffer | string][]> = {
+      'a text': [['Content-Disposition: form-data; name="alt"', long]],
+      'a text beside a file': [
+        ['Content-Disposition: form-data; name="alt"', 'x'.repeat(LIMIT)],
+        [file('a.jpg'), picture]
+      ],
+      'the name of a field': [[`Content-Disposition: form-data; name="${long}"`, 'x']],
+      'the name of a file': [[file(long), picture]],
+      'the type of a file': [[file('a.jpg', `Content-Type: ${long}`), picture]],
+      'other lines': [[`${'X-A: b\r\n'.repeat(MEGABYTE)}${file('a.jpg')}`, picture]],
+      'a file of another field': [
+        [file('a.jpg').replace('"picture"', '"other"'), await ofSize(MEGABYTE)]
+      ]
+    };
+    for (const [what, parts] of Object.entries(forms)) {
+      const body = Buffer.concat([
+        ...parts.flatMap(([head, content]) => [
+          Buffer.from(`--${BOUNDARY}\r\n${head.trimEnd()}\r\n\r\n`),
+          ...[Buffer.from(content), Buffer.from('\r\n')]
+        ]),
+        Buffer.from(`--${BOUNDARY}--\r\n`)
+      ]);
+      const answer = await post(party, body, `multipart/form-data; boundary=${BOUNDARY}`);
+      expect(answer.status, what).toBe(413);
+      expect(answer.body, what).toContain('That was too much text');
+      expect(answer.body.length, what).toBeLessThan(20_000);
+    }
+    expect(await count('asset')).toBe(0);
+  });
+
+  test('may have 64 KB beside a large picture', async () => {
+    const party = await app.invite();
+    const alt = 'x'.repeat(LIMIT - 1000);
+    const answer = await send(party, await ofSize(9 * MEGABYTE), { fields: { alt } });
+    expect(answer.status).toBe(400);
+    expect(answer.body).toContain('can have at most 200 characters');
+  });
+
+  test('a form of another kind has the usual limit', async () => {
+    const party = await app.invite();
+    const type = 'application/x-www-form-urlencoded';
+    expect((await post(party, `alt=${'x'.repeat(LIMIT - 4)}`, type)).status).toBe(400);
+    expect((await post(party, `alt=${'x'.repeat(LIMIT - 3)}`, type)).status).toBe(413);
+  });
+});
+
+test('an error of the database before an upload shows the usual page', async () => {
+  const party = await app.invite();
+  await app.query('alter table host_link rename to host_link_away');
+  try {
+    const answer = await send(party, await photo());
+    expect(answer.status).toBe(500);
+    expect(answer.body).toContain('<html lang="en-GB">');
+    expect(answer.headers).toMatchObject({
+      ...{ 'cache-control': 'no-store', 'referrer-policy': 'origin', 'x-robots-tag': 'noindex' },
+      'content-security-policy': expect.stringContaining("script-src 'self'") as string
+    });
+    // Its place is free again, also after many of them.
+    await Promise.all(Array.from({ length: 10 }, async () => send(party, await photo())));
+  } finally {
+    await app.query('alter table host_link_away rename to host_link');
+  }
+  expect((await send(party, await photo())).status).toBe(303);
+});
+
+test('an upload that waits too long for others asks to try again, and leaves nothing', async () => {
+  const { party, picture } = await withPicture();
+  const before = folder.files();
+  const other = await app.connect();
+  try {
+    await other.query('begin');
+    await other.query('select 1 from event where id = $1 for update', [party.id]);
+    for (const answer of [
+      await send(party, await photo()),
+      await send(party, [], { fields: { id: picture.id, alt: 'Other' } })
+    ]) {
+      expect(answer.status).toBe(503);
+      expect(answer.body).toContain('Nothing was changed. Try again in a moment');
+    }
+  } finally {
+    await other.query('rollback');
+    other.release();
+  }
+  expect(await pictureOf(party)).toEqual(picture);
+  await expect.poll(folder.files).toEqual(before);
+});
+
 describe('the text about a picture', () => {
   test('is only ever text', async () => {
     const party = await app.invite();
@@ -434,14 +545,16 @@ describe('many uploads at once', { timeout: 120_000 }, () => {
       socket.write(body);
       return socket;
     });
-    let most = 0;
-    await expect
-      .poll(() => (most = Math.max(most, processes().length)), { interval: 20, timeout: 30_000 })
-      .toBe(2);
-    const stopped = processes();
-    for (const pid of stopped) process.kill(pid, 'SIGSTOP');
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(processes().sort()).toEqual(stopped.sort());
+    // None of them ends any more, so a third one would be seen.
+    let running: number[] = [];
+    const end = performance.now() + 3_000;
+    while (running.length < 2 || performance.now() < end) {
+      if (performance.now() > end + 30_000) throw new Error('No picture is processed');
+      running = processes();
+      for (const pid of running) process.kill(pid, 'SIGSTOP');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(running).toHaveLength(2);
     for (const socket of sockets) socket.destroy();
     // Also those that do nothing any more.
     await expect.poll(processes, { timeout: 5_000 }).toEqual([]);

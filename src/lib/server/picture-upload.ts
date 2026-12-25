@@ -1,4 +1,4 @@
-import { isHttpError, type RequestEvent } from '@sveltejs/kit';
+import { error, isHttpError, type RequestEvent } from '@sveltejs/kit';
 import { characters, cut, isVisible, readLine } from '#lib/form-text.ts';
 import {
   DEFAULT_FOCUS,
@@ -10,7 +10,7 @@ import {
   type PictureValues
 } from '#lib/picture.ts';
 import { hostToken } from './access.ts';
-import { BODY_LIMIT } from './body-limits.ts';
+import { BODY_LIMIT, MAX_FIELDS } from './body-limits.ts';
 import { limitBody, readForm, refuseBody } from './body.ts';
 import { readConfig } from './config.ts';
 import { getDatabase } from './db/client.ts';
@@ -63,15 +63,25 @@ export const isUpload = ({ request, route, url }: RequestEvent): boolean =>
  * Reads the body of an upload, if a host sends it and there is room for it. Otherwise, nothing is
  * read, and reading the body fails with the status that explains why: 404 without the right to the
  * event, 409 when it can no longer be changed, 413 when the body is too large, 503 when too many
- * others upload something. `leave` frees the place. The caller does so once the answer is ready.
+ * others upload something. If the database fails, reading the body fails in the same way, so that
+ * the visitor sees the usual page for errors. `leave` frees the place. The caller does so once the
+ * answer is ready.
  */
 export async function admitUpload(
   event: RequestEvent
 ): Promise<{ request: Request; leave: Leave }> {
   const { params, request } = event;
-  const refuse = (status: number) => ({ request: refuseBody(request, status), leave: () => {} });
+  const refuse = (reason: number | Error) => ({
+    request: refuseBody(request, reason),
+    leave: () => {}
+  });
   const token = hostToken(event);
-  const hosted = token && (await findHostedEvent(getDatabase(), params.public_id ?? '', token));
+  let hosted;
+  try {
+    hosted = token && (await findHostedEvent(getDatabase(), params.public_id ?? '', token));
+  } catch (cause) {
+    return refuse(cause as Error);
+  }
   if (!hosted) return refuse(404);
   if (!hosted.editable) return refuse(409);
   const limit = MAX_PICTURE + BODY_LIMIT;
@@ -91,16 +101,44 @@ export async function admitUpload(
 
 const PROBLEMS: Record<number, PictureProblem> = { 408: 'slow', 413: 'large', 503: 'busy' };
 
+/**
+ * True when everything around the values of a form is small. Looks at the bytes, before anything
+ * parses them: names and headers of any size would take the parser far longer than a file.
+ */
+function hasSmallHeaders(body: Buffer, contentType: string): boolean {
+  const [, quoted, plain] = /boundary=(?:"([^"]+)"|([^\s;]+))/i.exec(contentType) ?? [];
+  const delimiter = `--${quoted ?? plain}`;
+  let values = 0;
+  let at = body.indexOf(delimiter);
+  for (let parts = 0; at !== -1 && parts <= MAX_FIELDS; parts++) {
+    const next = body.indexOf(delimiter, at + delimiter.length);
+    const part = body.subarray(at, next === -1 ? body.length : next);
+    const headers = part.indexOf('\r\n\r\n');
+    if (headers !== -1) values += part.length - headers;
+    at = next;
+  }
+  return body.length - values <= BODY_LIMIT;
+}
+
 /** The form of an upload, or why it was not read. Every other reason ends the request. */
 export async function readUpload(request: Request): Promise<FormData | PictureProblem | 'closed'> {
+  let body: Buffer<ArrayBuffer>;
   try {
-    return await readForm(request);
-  } catch (error) {
-    const status = isHttpError(error) ? error.status : 0;
+    body = Buffer.from(await request.arrayBuffer());
+  } catch (cause) {
+    const status = isHttpError(cause) ? cause.status : 0;
     const reason = status === 409 ? 'closed' : PROBLEMS[status];
     if (reason) return reason;
-    throw error;
+    throw cause;
   }
+  const headers = { 'content-type': request.headers.get('content-type') ?? '' };
+  if (!hasSmallHeaders(body, headers['content-type'])) error(413);
+  const form = await readForm(new Request(request.url, { method: 'POST', headers, body }));
+  // Only the picture itself may be larger than any other form.
+  const pictures = form.getAll('picture').filter((value) => value instanceof File);
+  const size = pictures.reduce((sum, picture) => sum + picture.size, 0);
+  if (body.length - size > BODY_LIMIT) error(413);
+  return form;
 }
 
 /** The file of the form. Browsers send an empty one without a name when nothing is chosen. */
@@ -126,6 +164,21 @@ export function readDetails(form: FormData): {
   if (!isFocus(focus)) problems.focus = true;
   if (problems.alt || !isFocus(focus)) return { values, problems };
   return { details: { alt: isVisible(alt) ? alt : null, focus }, values, problems };
+}
+
+/** The codes of Postgres for a query that had to wait too long, see `client.ts`. */
+const WAITED = ['55P03', '57014'];
+
+/** Runs a change. `busy` when others were changing the same event for too long. */
+export async function orBusy<Result>(change: Promise<Result>): Promise<Result | 'busy'> {
+  try {
+    return await change;
+  } catch (cause) {
+    // Drizzle wraps the error of the driver.
+    const { code } = Object((cause as Error).cause ?? cause) as { code?: string };
+    if (code && WAITED.includes(code)) return 'busy';
+    throw cause;
+  }
 }
 
 /** Checks the file and makes the pictures for the invitation out of it. */
@@ -178,7 +231,7 @@ export async function savePicture(
     );
     reportStorage(problem);
     if (problem) return 'storage';
-    const stored = await storePicture(db, right, { storageKey, fileNames, ...details });
+    const stored = await orBusy(storePicture(db, right, { storageKey, fileNames, ...details }));
     isStored = typeof stored === 'object';
     return stored === 'late' ? 'slow' : stored;
   } finally {

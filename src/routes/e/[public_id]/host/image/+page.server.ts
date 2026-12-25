@@ -14,6 +14,7 @@ import { changePicture, findOwnPicture, removePicture } from '#lib/server/db/pic
 import { deleteFilesSoon } from '#lib/server/jobs.ts';
 import {
   maxPictureSize,
+  orBusy,
   readDetails,
   readFile,
   readUpload,
@@ -82,7 +83,7 @@ export const actions: Actions = {
     const right = { publicId, token, retentionDays };
     const saved =
       typeof subject === 'string'
-        ? await changePicture(getDatabase(), right, subject, details)
+        ? await orBusy(changePicture(getDatabase(), right, subject, details))
         : await savePicture(subject, right, details, event.request.signal);
     if (!saved) error(404);
     if (saved === 'closed') return reject(409, { closed: true });

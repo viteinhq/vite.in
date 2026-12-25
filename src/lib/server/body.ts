@@ -109,9 +109,15 @@ const withBody = (
   return new Request(url, init);
 };
 
-/** Returns the same request, but reading its body fails with this status. */
-export const refuseBody = (request: Request, status: number): Request =>
-  request.body ? withBody(request, new ReadableStream({ pull: () => error(status) })) : request;
+/** Returns the same request, but reading its body fails with this status or error. */
+export const refuseBody = (request: Request, reason: number | Error): Request => {
+  if (!request.body) return request;
+  const pull = () => {
+    if (typeof reason === 'number') error(reason);
+    throw reason;
+  };
+  return withBody(request, new ReadableStream({ pull }));
+};
 
 /**
  * Returns the same request with its body in memory. If the body is larger than the limit, or a form
