@@ -106,16 +106,10 @@
   <div class="state" bind:this={area}>
     {#if form?.ended && !data.open}
       <Notice focused>{m.host_ended()}</Notice>
-    {:else}
+    {:else if !data.cancelled}
       <!-- After closing or opening, the address leads here. `tabindex` lets the line take the focus. -->
       <p id="state" tabindex="-1">
-        {data.cancelled
-          ? m.host_cancelled()
-          : data.open
-            ? paused
-              ? m.host_closed()
-              : m.host_open()
-            : m.host_ended()}
+        {data.open ? (paused ? m.host_closed() : m.host_open()) : m.host_ended()}
       </p>
     {/if}
     {#if !data.cancelled}<Deadline deadline={data.deadline} />{/if}

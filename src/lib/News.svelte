@@ -65,11 +65,13 @@
   dl,
   dl > div {
     display: grid;
+    align-content: start;
     gap: var(--space-1);
   }
 
   dl {
-    gap: var(--space-3);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(2 * var(--column-row))), 1fr));
+    gap: var(--space-3) var(--space-8);
   }
 
   dd {

@@ -44,20 +44,22 @@
   }
 
   .row {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--column-row)), 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1) var(--space-5);
     padding-block-start: var(--space-3);
     border-block-start: var(--border) solid var(--color-line);
   }
 
   dt {
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
     font-weight: var(--weight-strong);
   }
 
   dd {
+    flex: 1 1 var(--column-row);
     display: grid;
+    min-inline-size: 0;
     align-content: start;
   }
 

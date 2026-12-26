@@ -565,6 +565,7 @@
   "host_cancel_message": "Deine Nachricht an die Gäste",
   "tell_title": "Sag es deinen Gästen",
   "tell_nobody": "vite.in benachrichtigt niemanden. Schick diesen Text selbst.",
+  "tell_nobody_yet": "vite.in benachrichtigt niemanden. Danach findest du einen fertigen Text zum Verschicken.",
   "tell_message": "Text zum Verschicken",
   "tell_copy": "Text kopieren",
   "tell_copied": "Text kopiert.",

@@ -392,6 +392,15 @@
 
   /* On wide screens, the invitation and the form stand beside each other. */
   @container invitation (inline-size >= 64rem) {
+    /* Starts where the invitation below does. */
+    .news {
+      padding-inline: var(--invite-wide-news-side);
+    }
+
+    .news > .column {
+      max-inline-size: none;
+    }
+
     .both {
       display: grid;
       grid-template-columns: var(--invite-wide-columns);

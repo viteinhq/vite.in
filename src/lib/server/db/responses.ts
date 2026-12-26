@@ -234,11 +234,6 @@ export async function findResponseLink(db: NodePgDatabase, token: string) {
   return found;
 }
 
-/** Whether the token belongs to a response of this event. */
-export async function hasResponse(db: NodePgDatabase, publicId: string, token: string) {
-  return (await findResponseLink(db, token))?.publicId === publicId;
-}
-
 /** Returns the response only if the token belongs to it and it belongs to this event. */
 export async function findOwnResponse(db: NodePgDatabase, publicId: string, token: string) {
   if (!isPublicId(publicId)) return undefined;

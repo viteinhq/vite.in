@@ -38,7 +38,7 @@
   <Facts facts={data.facts} />
   {#if data.canCancel}
     <p>{m.cancel_text()}</p>
-    <p><strong>{m.tell_nobody()}</strong></p>
+    <p><strong>{m.tell_nobody_yet()}</strong></p>
     <form method="POST" action="?/cancel" autocomplete="off" {@attach showProblem}>
       <!-- Without `maxlength`: it would cut off the text while somebody pastes it. -->
       <TextArea
@@ -54,7 +54,7 @@
     </form>
   {:else if data.canReinstate}
     <p>{m.reinstate_text()}</p>
-    <p><strong>{m.tell_nobody()}</strong></p>
+    <p><strong>{m.tell_nobody_yet()}</strong></p>
     <form method="POST" action="?/reinstate">
       <Button>{m.reinstate_button()}</Button>
     </form>
@@ -79,7 +79,7 @@
     justify-items: start;
   }
 
-  form > :global(:first-child) {
+  form > :global(.field) {
     inline-size: 100%;
   }
 

@@ -565,6 +565,7 @@
   "host_cancel_message": "Your message to the guests",
   "tell_title": "Tell your guests",
   "tell_nobody": "vite.in notifies nobody. Send this text yourself.",
+  "tell_nobody_yet": "vite.in notifies nobody. Afterwards, you find a finished text to send.",
   "tell_message": "Text to send",
   "tell_copy": "Copy the text",
   "tell_copied": "Text copied.",
