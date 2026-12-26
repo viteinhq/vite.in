@@ -604,5 +604,10 @@
   "edit_stored": "Jetzt gespeichert",
   "edit_entered": "Deine Eingabe",
   "edit_same": "Gespeichert ist dasselbe, was du eingegeben hast.",
-  "edit_empty": "leer"
+  "edit_empty": "leer",
+  "calendar_untitled": "Einladung",
+  "calendar_add": "In den Kalender",
+  "calendar_add_new": "Neuen Termin in den Kalender",
+  "calendar_add_cancelled": "Absage in den Kalender",
+  "calendar_outdated": "Ein früherer Eintrag in deinem Kalender ist veraltet."
 }
