@@ -114,6 +114,7 @@ const pages = () => [
   `${invitation}/host/questions?/save`,
   `${invitation}/host/questions?/move`,
   `${invitation}/host/questions/delete`,
+  `${invitation}/host/image?/remove`,
   `${invitation}/host/guests/new`,
   `${invitation}/host/guests/change`,
   `${invitation}/host/guests/remove`,

@@ -1,16 +1,19 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { pictureOf } from '#lib/picture.ts';
 import { rememberToken, requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { readClock } from '#lib/server/db/clock.ts';
 import { changeHostedEvent } from '#lib/server/db/host-links.ts';
+import { findOwnPicture } from '#lib/server/db/pictures.ts';
 import { eventValues, readEvent, timeZones } from '#lib/server/event-form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Shows a draft or, until it starts, a published event as a form. */
 export const load: PageServerLoad = async (event) => {
-  const { hosted } = await requireHost(event, event.params.public_id);
+  const publicId = event.params.public_id;
+  const { hosted } = await requireHost(event, publicId);
   const values = eventValues(hosted);
   return {
     editable: hosted.editable,
@@ -18,6 +21,7 @@ export const load: PageServerLoad = async (event) => {
     of: hosted.status === 'draft' ? ('draft' as const) : ('published' as const),
     values,
     timeZones: timeZones(values.timeZone),
+    picture: pictureOf(publicId, await findOwnPicture(getDatabase(), hosted.id)),
     retentionDays: readConfig().retentionDays
   };
 };

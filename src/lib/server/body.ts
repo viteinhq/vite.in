@@ -27,7 +27,7 @@ async function readBody(
   body: ReadableStream<Uint8Array<ArrayBuffer>>,
   limit: number,
   announced: number
-): Promise<Uint8Array<ArrayBuffer> | 408 | 413> {
+): Promise<Buffer<ArrayBuffer> | 408 | 413> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   const late = Promise.withResolvers<'late'>();
@@ -73,6 +73,10 @@ function countUpTo(body: Buffer, text: string, enough: number): number {
   return count;
 }
 
+const FIELD_HEADER = 'content-disposition';
+/** How much of a body is compared at once, in bytes. */
+const SLICE = 64 * 1024;
+
 /**
  * True for a form with more fields than `MAX_FIELDS`. Looks at the bytes, before anything parses
  * them. In a value, browsers write the separator `&` as `%26`. Every part of a multipart form names
@@ -86,17 +90,44 @@ function hasTooManyFields(body: Uint8Array<ArrayBuffer>, contentType: string): b
     return true;
   }
   if (!type.includes('multipart/form-data')) return false;
-  const lower = Buffer.from(bytes.toString('latin1').toLowerCase(), 'latin1');
-  return countUpTo(lower, 'content-disposition', MAX_FIELDS + 1) > MAX_FIELDS;
+  let count = 0;
+  // In slices, because a body with a picture is large. Each name begins in exactly one of them.
+  for (let start = 0; start < bytes.length && count <= MAX_FIELDS; start += SLICE) {
+    const slice = bytes.toString('latin1', start, start + SLICE + FIELD_HEADER.length - 1);
+    const lower = Buffer.from(slice.toLowerCase(), 'latin1');
+    count += countUpTo(lower, FIELD_HEADER, MAX_FIELDS + 1 - count);
+  }
+  return count > MAX_FIELDS;
 }
 
-/**
- * Returns the same request with its body in memory. If the body is larger than the limit, or a form
- * with too many fields, reading it fails with status 413. So nothing ever processes such a body,
- * whatever the route does.
- */
-export async function limitBody(request: Request, limit: number): Promise<Request> {
+const withBody = (
+  { method, headers, signal, url }: Request,
+  body: ReadableStream | Uint8Array<ArrayBuffer>
+) => {
+  // Node needs `duplex` for a stream. The types do not know it yet.
+  const init: RequestInit & { duplex: 'half' } = { method, headers, signal, body, duplex: 'half' };
+  return new Request(url, init);
+};
+
+/** Returns the same request, but reading its body fails with this status or error. */
+export const refuseBody = (request: Request, reason: number | Error): Request => {
   if (!request.body) return request;
+  const pull = () => {
+    if (typeof reason === 'number') error(reason);
+    throw reason;
+  };
+  return withBody(request, new ReadableStream({ pull }));
+};
+
+/**
+ * Reads the body of a request into the memory, or returns the status that explains why not. It is
+ * 413 when the body is larger than the limit, or a form with too many fields.
+ */
+export async function readLimited(
+  request: Request,
+  limit: number
+): Promise<Buffer<ArrayBuffer> | number> {
+  if (!request.body) return Buffer.alloc(0);
   // The announced size may be missing or wrong, so it can only reject.
   const announced = Number(request.headers.get('content-length'));
   const read = await readBody(request.body, limit, announced).catch((cause: unknown) =>
@@ -104,19 +135,23 @@ export async function limitBody(request: Request, limit: number): Promise<Reques
     (Object(cause) as { status?: number }).status === 413 ? 413 : 400
   );
   const contentType = request.headers.get('content-type') ?? '';
-  const result = typeof read !== 'number' && hasTooManyFields(read, contentType) ? 413 : read;
-  const body =
-    typeof result === 'number' ? new ReadableStream({ pull: () => error(result) }) : result;
-  const { method, headers, signal, url } = request;
-  // Node needs `duplex` for a stream. The types do not know it yet.
-  const init: RequestInit & { duplex: 'half' } = { method, headers, signal, body, duplex: 'half' };
-  return new Request(url, init);
+  return typeof read !== 'number' && hasTooManyFields(read, contentType) ? 413 : read;
 }
 
-/** Reads the form of a request. Ends with status 413, 408 or, if it is unreadable, 400. */
-export async function readForm(request: Request): Promise<FormData> {
+/**
+ * Returns the same request with its body in memory. If `readLimited` refuses the body, reading it
+ * fails with that status. So nothing ever processes such a body, whatever the route does.
+ */
+export async function limitBody(request: Request, limit: number): Promise<Request> {
+  if (!request.body) return request;
+  const result = await readLimited(request, limit);
+  return typeof result === 'number' ? refuseBody(request, result) : withBody(request, result);
+}
+
+/** Reads the form of a body. Ends with status 413, 408 or, if it is unreadable, 400. */
+export async function readForm(from: Request | Response): Promise<FormData> {
   try {
-    return await request.formData();
+    return await from.formData();
   } catch (cause) {
     if (isHttpError(cause)) throw cause;
     error(400);

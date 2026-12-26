@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { freePort } from '../app.ts';
 import { request, submit } from '../http.ts';
 import { LOCALES, travel } from '../journey.ts';
+import { CORNERS, demanding, readCorners, turned, upload } from '../pictures.ts';
 import { docker, waitFor } from './docker.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -31,19 +32,25 @@ const health = async (port: number) => {
   return { status, body };
 };
 
-async function start(name: string, retentionDays: number): Promise<Instance> {
+async function start(
+  name: string,
+  retentionDays: number,
+  options: string[] = []
+): Promise<Instance> {
   const port = await freePort();
   const container = `${id}-${name}`;
   const origin = `http://${name}.localhost:${port}`;
   await docker([
     ...['run', '--detach', '--name', container, '--network', id],
     // The same limits as in compose.yaml.
+    ...['--volume', '/data'],
     ...['--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true'],
     ...['--publish', `127.0.0.1:${port}:3000`],
     ...['--volume', `${path.join(import.meta.dirname, 'trace-connections.mts')}:/trace.mts:ro`],
     ...['--env', 'NODE_OPTIONS=--import=/trace.mts'],
     ...['--env', `ORIGIN=${origin}`, '--env', `RETENTION_DAYS=${retentionDays}`],
     ...['--env', `DATABASE_URL=postgres://postgres:test@db:5432/${name}`],
+    ...options,
     id
   ]);
   return { container, port, origin };
@@ -84,7 +91,7 @@ beforeAll(async () => {
     );
   }
 
-  // One of them receives files, as a page for pictures will.
+  // One of them receives as much as the page for pictures.
   cpSync(
     path.join(import.meta.dirname, 'probe/body-limits.ts'),
     path.join(context, 'src/lib/server/body-limits.ts')
@@ -100,7 +107,7 @@ beforeAll(async () => {
       ]);
       const psql = ['exec', db, 'psql', '--host=127.0.0.1', '--username=postgres', '--command'];
       await waitFor('Postgres starts', async () => Boolean(await docker([...psql, 'select 1'])));
-      for (const name of ['a', 'b']) await docker([...psql, `create database ${name}`]);
+      for (const name of ['a', 'b', 'c']) await docker([...psql, `create database ${name}`]);
     })(),
     (async () => {
       browser = await chromium.launch();
@@ -119,7 +126,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close();
   rmSync(context, { recursive: true, force: true });
-  await docker(['rm', '--force', '--volumes', db, `${id}-a`, `${id}-b`]).catch(() => {});
+  await docker(['rm', '--force', '--volumes', db, `${id}-a`, `${id}-b`, `${id}-c`]).catch(() => {});
   await docker(['network', 'rm', id]).catch(() => {});
   await docker(['image', 'rm', '--force', id]).catch(() => {});
 }, 60_000);
@@ -224,6 +231,95 @@ describe('one image on two domains', () => {
     expect((await send(12 * 1024 * 1024)).status).toBe(413);
   });
 });
+
+/** Creates an event with the form of the app. */
+const createDraft = async ({ port, origin }: Instance) => {
+  const token = randomBytes(32).toString('base64url');
+  const event = await submit(
+    port,
+    '/new',
+    {
+      ...{ token, title: 'Party', host_name: 'Ada', time_zone: 'Europe/Zurich', locale: 'en-GB' },
+      ...{ start_date: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10) },
+      ...{ start_time: '18:00', max_companions: '2' }
+    },
+    { origin, accept: 'text/html' }
+  );
+  const address = (event.headers.location ?? '').replace('/host/preview', '');
+  return { address, cookie: `host_token=${token}` };
+};
+
+describe('a picture', () => {
+  test('is processed, shown, kept over a restart and deleted, with a file system to read only', async () => {
+    const { container, port, origin } = instance(0);
+    expect(await inspect(container, '{{.HostConfig.ReadonlyRootfs}} {{.Config.User}}')).toBe(
+      'true 65532:65532'
+    );
+    // The volume of `/data` belongs to the container, as the one of compose.yaml.
+    expect(await inspect(container, '{{range .Mounts}}{{.Destination}} {{end}}')).toContain(
+      '/data'
+    );
+    const files = async () =>
+      JSON.parse(
+        await docker([
+          ...['exec', '--env', 'NODE_OPTIONS=', container, NODE, '--print'],
+          "JSON.stringify(fs.readdirSync('/data'))"
+        ])
+      ) as string[];
+    const { address, cookie } = await createDraft(instance(0));
+    const get = (path: string) => request(port, { path, headers: { cookie } });
+
+    const sent = await upload(port, address, { cookie, origin, picture: await turned(6) });
+    expect(sent.status).toBe(303);
+    expect(await files()).toHaveLength(2);
+    const { body } = await get(`${address}/host/image`);
+    const source = `${address}/image/${body.split(`${address}/image/`)[1]?.slice(0, 36)}`;
+    const show = async () => {
+      for (const width of [1600, 800]) {
+        const { status, headers, bytes } = await get(`${source}/${width}`);
+        expect([status, headers['content-type']]).toEqual([200, 'image/webp']);
+        expect(await readCorners(bytes)).toEqual(Object.keys(CORNERS));
+      }
+    };
+    await show();
+
+    await docker(['restart', container]);
+    await waitFor('the app starts again', async () => (await health(port)).status === 200);
+    await show();
+
+    const deleted = await submit(
+      port,
+      `${address}/host/delete`,
+      {},
+      { origin, cookie, accept: 'text/html' }
+    );
+    expect(deleted.status).toBe(303);
+    await waitFor('the files are deleted', async () => (await files()).length === 0);
+    expect((await get(`${source}/800`)).status).toBe(404);
+  });
+});
+
+test('when memory is short, a picture fails and the app stays', async () => {
+  // Enough for the app, but not for the picture.
+  const memory = ['--memory', '400m', '--memory-swap', '400m'];
+  const small = await start('c', 30, memory);
+  const { container, port, origin } = small;
+  await waitFor('the app starts', async () => (await health(port)).status === 200);
+  const startedAt = await inspect(container, '{{.State.StartedAt}}');
+  const { address, cookie } = await createDraft(small);
+  const send = (picture: Buffer) => upload(port, address, { cookie, origin, picture });
+
+  const answer = await send(await demanding.png());
+  expect(answer.status).toBe(503);
+  expect(answer.body).toContain('Pictures cannot be stored at the moment');
+  expect(await docker(['logs', container])).toContain(
+    'A picture could not be processed (signal SIGKILL)'
+  );
+  expect((await send(await turned(1))).status).toBe(303);
+  expect(await inspect(container, '{{.State.StartedAt}} {{.State.Running}}')).toBe(
+    `${startedAt} true`
+  );
+}, 120_000);
 
 describe('the language of an invitation', () => {
   const EVENTS = { german: 'de', english: 'en', french: 'fr' };
@@ -391,25 +487,44 @@ describe('the container', () => {
     }
   });
 
-  test('contains the license of every font', async () => {
-    const { fonts, licenses } = JSON.parse(
+  const licenses = async () =>
+    JSON.parse(
       await evaluate(
-        `JSON.stringify({
-          fonts: fs.readdirSync('/app/build/client', { recursive: true })
-            .filter((file) => file.endsWith('.woff2')).map((file) => path.basename(file)),
-          licenses: fs.readdirSync('/app/licenses')
-            .map((file) => [file, fs.readFileSync('/app/licenses/' + file, 'utf8')])
-        })`
+        `JSON.stringify(fs.readdirSync('/app/licenses')
+          .map((file) => [file, fs.readFileSync('/app/licenses/' + file, 'utf8')]))`
       )
-    ) as { fonts: string[]; licenses: [string, string][] };
-    const names = licenses.map(([file]) => file.replace(/\.txt$/, ''));
+    ) as [string, string][];
+  /** The libraries that process pictures. All others are fonts. */
+  const LIBRARIES = {
+    'sharp.txt': 'Apache License',
+    'libvips.txt': 'LGPLv3',
+    'LGPL-3.txt': 'GNU LESSER GENERAL PUBLIC LICENSE',
+    'GPL-3.txt': 'GNU GENERAL PUBLIC LICENSE'
+  };
+
+  test('contains the licenses of the libraries for pictures', async () => {
+    const texts = new Map(await licenses());
+    for (const [file, text] of Object.entries(LIBRARIES)) {
+      expect(texts.get(file), file).toContain(text);
+    }
+  });
+
+  test('contains the license of every font', async () => {
+    const fonts = JSON.parse(
+      await evaluate(
+        `JSON.stringify(fs.readdirSync('/app/build/client', { recursive: true })
+          .filter((file) => file.endsWith('.woff2')).map((file) => path.basename(file)))`
+      )
+    ) as string[];
+    const texts = (await licenses()).filter(([file]) => !(file in LIBRARIES));
+    const names = texts.map(([file]) => file.replace(/\.txt$/, ''));
     expect(names.sort()).toEqual([
       'archivo',
       'bodoni-moda',
       'bricolage-grotesque',
       'instrument-sans'
     ]);
-    for (const [file, text] of licenses) {
+    for (const [file, text] of texts) {
       expect(text, file).toMatch(/^Copyright \d{4} The /);
       expect(text, file).toContain('SIL OPEN FONT LICENSE Version 1.1');
     }

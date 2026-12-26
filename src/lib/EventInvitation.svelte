@@ -4,6 +4,7 @@
   import MapLinks from './MapLinks.svelte';
   import { m } from './paraglide/messages.js';
   import type { Locale } from './paraglide/runtime.js';
+  import type { Picture } from './picture.ts';
   import Invitation from './ui/Invitation.svelte';
   import type { Design } from './ui/themes.ts';
 
@@ -14,6 +15,8 @@
   interface Props {
     facts: EventFacts;
     design: Design;
+    /** Without one, nothing stands in its place. */
+    picture: Picture | undefined;
     /** The language of the invitation. A host may use the app in another one. */
     locale: Locale;
     level?: 1 | 2;
@@ -22,7 +25,7 @@
     /** The form for the response. In a preview, a note stands in its place. */
     children?: Snippet;
   }
-  let { facts, design, locale, level, open = true, children }: Props = $props();
+  let { facts, design, picture, locale, level, open = true, children }: Props = $props();
 </script>
 
 <div lang={locale}>
@@ -39,6 +42,7 @@
     highlight={facts.highlight ?? undefined}
     day={facts.day}
     initial={facts.initial}
+    {picture}
     {level}
     links={facts.address ? links : undefined}
   >

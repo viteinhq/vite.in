@@ -66,9 +66,10 @@ test('every other page and every answer to a form stays uncompressed', async () 
   const draft = await app.invite({ status: 'draft' });
   const both = `${guest.cookie}; ${party.cookie}`;
   const pages = [
-    ...['/reply', '/reply/delete', '/host', '/host/edit', '/host/questions', '/host/delete'].map(
-      (page) => [party.address + page, both]
-    ),
+    ...[
+      ...['/reply', '/reply/delete', '/host', '/host/edit', '/host/questions', '/host/delete'],
+      ...['/host/image', '/host/guests', '/host/guests/export']
+    ].map((page) => [party.address + page, both]),
     [`${party.address}/__data.json`, both],
     [`${draft.address}/host/preview`, draft.cookie],
     ['/', ''],

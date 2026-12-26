@@ -24,6 +24,7 @@
       timeZones={form?.timeZones ?? data.timeZones}
       locale={data.locale}
       retentionDays={data.retentionDays}
+      picture={data.picture}
       submitLabel={data.of === 'draft' ? m.new_preview() : m.edit_save()}
       changes
     >

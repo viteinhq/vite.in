@@ -54,7 +54,10 @@ test.each([
   ...["x;+'file:///a'#$b.A1", 'x;+1,2;SUM(1)', 'x;+Brot (dunkel)+SUM (A1)', 'x;+1;]+SUM(1)!'],
   ...['x;-SUM\u200B (1)', 'x;-RAND ()', 'x;＝1', 'x, =) y'],
   ...["x;+'C:\\b.xls'!N", 'x;+Käse | Wurst', 'x;- Stühle (12)', 'x;\u200B=1', 'x; "+SUM(1)'],
-  ...['x;\u3164=1', 'x,\u2800+SUM(1)', 'x;\u{E0100}=1', 'x;﹦1', 'x;﹣SUM(1)']
+  ...['x;\u3164=1', 'x,\u2800+SUM(1)', 'x;\u{E0100}=1', 'x;﹦1', 'x;﹣SUM(1)'],
+  // What a formula needs may also stand in front of the separator, but then it does not count.
+  ...['Anna(nett);-SUM(1)', 'x|y;+cmd|1', 'x;﹢SUM(1)', 'x;﹫SUM(1)'],
+  ...['x;-SUM\u2800(1)', 'x;-SUM\u034F (1)', 'x;-SUM\u3164 \uFE0F(1)']
 ])('nothing after a separator inside of a text is a formula: %j', (text) => {
   // The same as a spreadsheet that expects the other separator.
   const [[value = ''] = []] = read(csvCell(text) + '\r\n');
@@ -70,7 +73,8 @@ test.each([
   'Ich bringe:\n- Brot (dunkel)\n- Käse und Wurst',
   'Ich bringe:\n- Kuchen (12 Stück)\n- Salat (ohne Ei)\n\nBis bald (um 8)!',
   'a@b.ch, @anna (Insta)',
-  'Schade ;-( Alles Gute, -Mia!'
+  'Schade ;-( Alles Gute, -Mia!',
+  'Anna(nett);- Brot'
 ])('a usual note stays as it is: %j', (text) => {
   expect(csvCell(text)).toBe(`"${text}"`);
 });
@@ -95,7 +99,12 @@ test('a long text takes no time', () => {
     'a (',
     '(a ',
     ';+',
-    ';+a('
+    ';+a(',
+    '\u3164',
+    'a\u3164',
+    'a\u3164(',
+    '\u2800(',
+    'a\uFE0F'
   ]) {
     csvCell(text.repeat(100_000));
     csvCell(`x;-${text.repeat(100_000)}`);

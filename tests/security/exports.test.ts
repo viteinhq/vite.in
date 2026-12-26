@@ -6,7 +6,7 @@ import { useParty, type Party } from '../party.ts';
 // Downloads of the guest list: how many there can be at once, and that they do not disturb others.
 
 const app = useParty(19);
-const impatient = useParty(19, new URL('short-limits-probe.ts', import.meta.url));
+const impatient = useParty(19, undefined, new URL('short-limits-probe.ts', import.meta.url));
 const QUESTIONS = Array.from({ length: 5 }, () => ({ label: 'How?' }));
 
 const open = new Set<http.ClientRequest>();

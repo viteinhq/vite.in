@@ -11,7 +11,7 @@ import { listQuestions } from '#lib/server/db/questions.ts';
 import { event, question, response } from '#lib/server/db/schema.ts';
 import { stateOf } from '#lib/server/response-state.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
-import { freePort, startApp } from './app.ts';
+import { freePort, startApp, type Settings } from './app.ts';
 import { usePostgres } from './db/postgres.ts';
 import { request, submit } from './http.ts';
 
@@ -44,7 +44,11 @@ type Fields = Record<string, string>;
  * Starts everything before the tests of a file or a group, and ends it afterwards. Node loads the
  * module `probe` before the app.
  */
-export function useParty(version: Parameters<typeof usePostgres>[0], probe?: URL) {
+export function useParty(
+  version: Parameters<typeof usePostgres>[0],
+  settings: () => Settings = () => ({}),
+  probe?: URL
+) {
   const postgres = usePostgres(version);
   let app: ReturnType<typeof startApp>;
   let port: number;
@@ -58,7 +62,7 @@ export function useParty(version: Parameters<typeof usePostgres>[0], probe?: URL
     try {
       // Nothing may depend on the time zone of the server.
       process.env.TZ = 'Pacific/Kiritimati';
-      app = startApp({ ORIGIN, PORT: String(port), DATABASE_URL: url }, probe);
+      app = startApp({ ORIGIN, PORT: String(port), DATABASE_URL: url, ...settings() }, probe);
     } finally {
       if (TZ === undefined) delete process.env.TZ;
       else process.env.TZ = TZ;
@@ -209,6 +213,7 @@ export function useParty(version: Parameters<typeof usePostgres>[0], probe?: URL
       (await pool.query<Row>(text, values)).rows,
     connect: () => pool.connect(),
     output: () => app.output(),
+    pid: () => app.pid,
     port: () => port
   };
 }

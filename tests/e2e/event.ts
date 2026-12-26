@@ -58,6 +58,19 @@ export async function openGuests(page: Page, hostLink: string): Promise<void> {
 export const responses = (page: Page) =>
   page.getByRole('listitem').filter({ has: page.locator('strong') });
 
+/** Lets the event begin an hour ago. */
+export async function start(invitation: string): Promise<void> {
+  const pool = new Pool({ connectionString: databaseUrl() });
+  try {
+    await pool.query(
+      "update event set starts_at = now() - interval '1 hour' where public_id = $1",
+      [invitation.slice('/e/'.length)]
+    );
+  } finally {
+    await pool.end();
+  }
+}
+
 /** What a row of the host says. The time and the links below it are left out. */
 export async function expectRow(row: Locator, name: string, detail: string, status: string) {
   await expect(row.locator('strong')).toHaveText(name);

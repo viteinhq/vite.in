@@ -75,6 +75,14 @@
 - When the host has changed what is possible since a guest opened the form, the form always says why it came back. It names companions that are left out before anything is stored, and the answers that are left when the chosen one is no longer possible.
 - The page of an invitation is compressed, so that the first visit stays below 300 KB with questions and a long description, too. All other pages stay uncompressed, because they can contain secret links. `docs/betrieb.md` advises against compression in the proxy.
 - The page with all responses works without scripts and is smaller.
+- Hosts give their invitation a picture of their own, on a page of its own that also shows how guests see it. It takes JPEG, PNG and WebP up to 10 MB, 50 million pixels, 30,000 pixels for each side, 200 million bytes without compression and 4 MB for its profile of colours, works without JavaScript, and explains what to do with every other file. A description and the part that stays visible can be changed without another upload. With JavaScript, the page keeps what the host has entered when a picture is not accepted, the connection breaks or a proxy refuses it.
+- Every template has a fixed place for the picture. Without one, invitations look as before.
+- The app turns a picture as it was taken, stores it in two sizes as WebP and keeps neither the original nor its metadata, such as the place or the camera. A process of its own does the work and ends after 15 seconds at the latest.
+- Only the host sees the picture of a draft. The address of a picture ends when it is replaced or removed.
+- Hosts can replace a picture until the event starts and remove it at any time. Its files are deleted right after that, and together with the event. What could not be deleted is tried again every day and at every start.
+- New setting `DATA_DIR`, the folder for pictures, by default `/data`. If the app cannot use it, only the upload does not work. Back up this folder and the database together, see `docs/betrieb.md`.
+- Two migrations add pictures and the list of files to delete.
+- The image contains `sharp` for processing pictures, together with its licenses, and is about 30 MB larger.
 - Hosts have a guest list on a page of its own: for how many adults and children to plan, all responses with their time, filters by reply, and a summary of the answers to each question. Long lists are split into pages, the numbers always count everybody. The page of the event shows the numbers and leads there.
 - Hosts add guests who have told them in person, and correct reply and companions of any response, for example after a call. The limit for companions and a disabled "Maybe" only apply to guests. An added guest has no link. The same form never adds anybody twice.
 - A guest sees when the host has made the last change, and can change it again. A correction never makes a response late.

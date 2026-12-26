@@ -33,6 +33,8 @@ const EVENT_STATUS = ['draft', 'published', 'cancelled'] as const;
 const RESPONSE_STATUS = ['yes', 'no', 'maybe'] as const;
 const SILENCE_MEANS = ['open', 'no'] as const;
 const QUESTION_TYPE = ['text', 'choice', 'yes_no', 'diet'] as const;
+const ASSET_KIND = ['picture'] as const;
+const FOCUS = ['top', 'center', 'bottom'] as const;
 
 /** 128 random bits, so that nobody can guess the address of an invitation. */
 const newPublicId = () => randomBytes(16).toString('base64url');
@@ -206,3 +208,36 @@ export const answer = snakeCase.table(
     }).onDelete('cascade')
   ]
 );
+
+/** A file that belongs to an event. A trigger adds its files to `file_deletion` when it is deleted. */
+export const asset = snakeCase.table(
+  'asset',
+  {
+    /** Part of its address. A new picture has a new one. */
+    id: id(),
+    eventId: uuid()
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    kind: text({ enum: ASSET_KIND }).notNull(),
+    /** Random. The names of its files begin with it, see `picture-files.ts`. */
+    storageKey: text().notNull().unique(),
+    /** What the picture shows. Without it, the picture is decoration. */
+    alt: varchar({ length: 200 }),
+    /** The part that stays visible when the picture is higher than its place. */
+    focus: text({ enum: FOCUS }).notNull().default('center'),
+    createdAt: createdAt()
+  },
+  (table) => [
+    unique().on(table.eventId, table.kind),
+    check('asset_kind_check', oneOf(table.kind, ASSET_KIND)),
+    check('asset_focus_check', oneOf(table.focus, FOCUS)),
+    check('asset_storage_key_check', sql`${table.storageKey} ~ '^[0-9a-f]{32}$'`)
+  ]
+);
+
+/** Files that must go. Names nothing but the file, so that it can stay after the event. */
+export const fileDeletion = snakeCase.table('file_deletion', {
+  fileName: text().primaryKey(),
+  /** A file that is still being written has an hour until it counts as left behind. */
+  notBefore: instant().notNull().defaultNow()
+});

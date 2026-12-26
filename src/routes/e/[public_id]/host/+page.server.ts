@@ -5,6 +5,7 @@ import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { readNumbers } from '#lib/server/db/guests.ts';
 import { pauseResponses } from '#lib/server/db/host-links.ts';
+import { findOwnPicture } from '#lib/server/db/pictures.ts';
 import { deadlineOfHost } from '#lib/server/host-page.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -20,6 +21,8 @@ export const load: PageServerLoad = async (event) => {
   return {
     facts: eventFacts(hosted, locale),
     editable: hosted.editable,
+    /** Its page leads to the form while there is something to change or to remove. */
+    hasImagePage: hosted.editable || !!(await findOwnPicture(getDatabase(), hosted.id)),
     open: hosted.open,
     paused: hosted.paused,
     deadline: deadlineOfHost(hosted, locale),

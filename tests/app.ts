@@ -13,9 +13,10 @@ const SETTINGS = [
   'PORT',
   'RETENTION_DAYS',
   'BODY_SIZE_LIMIT',
+  'DATA_DIR',
   'KEEP_ALIVE_TIMEOUT'
 ] as const;
-type Settings = Partial<Record<(typeof SETTINGS)[number], string>>;
+export type Settings = Partial<Record<(typeof SETTINGS)[number], string>>;
 
 /** Longer than any start or end takes, but shorter than the time limit of the tests. */
 const END_LIMIT_MS = 20_000;
@@ -77,6 +78,7 @@ export function startApp(settings: Settings, probe?: URL) {
   return {
     listening,
     ended,
+    pid: child.pid,
     output: () => output,
     signal: (name: NodeJS.Signals) => child.kill(name),
     async stop() {

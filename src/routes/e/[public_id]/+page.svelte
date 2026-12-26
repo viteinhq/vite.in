@@ -20,7 +20,13 @@
 </svelte:head>
 
 <main>
-  <EventInvitation facts={data.facts} design={data.design} locale={data.locale} open={isOpen}>
+  <EventInvitation
+    facts={data.facts}
+    design={data.design}
+    picture={data.picture}
+    locale={data.locale}
+    open={isOpen}
+  >
     {#if data.responded}
       <p class="own">
         {m.response_exists()}

@@ -4,6 +4,7 @@ import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { deleteHostedEvent } from '#lib/server/db/host-links.ts';
 import { countResponses } from '#lib/server/db/responses.ts';
+import { deleteFilesSoon } from '#lib/server/jobs.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Only asks. Nothing is deleted before the host sends the form. */
@@ -20,6 +21,7 @@ export const actions: Actions = {
     const publicId = event.params.public_id;
     const token = hostToken(event);
     if (!token || !(await deleteHostedEvent(getDatabase(), publicId, token))) error(404);
+    deleteFilesSoon();
     forgetToken(event, 'host', publicId);
     redirect(303, '/deleted');
   }

@@ -35,9 +35,11 @@
     facts={data.facts}
     locale={data.invitationLocale}
     design={data.invitationDesign}
+    picture={data.picture}
   />
 
   <div class="more">
+    <a class="standalone" href={resolve('/e/[public_id]/host/image', params)}>{m.image_title()}</a>
     <a class="standalone" href={resolve('/e/[public_id]/host/questions', params)}>
       {m.questions_title()}
     </a>

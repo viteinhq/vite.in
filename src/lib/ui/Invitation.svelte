@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { DatePart } from '#lib/event-time.ts';
+  import type { Picture as PictureData } from '#lib/picture.ts';
   import Figure from './Figure.svelte';
   import GardenHills from './GardenHills.svelte';
   import GardenSky from './GardenSky.svelte';
+  import Picture from './Picture.svelte';
   import type { Design } from './themes.ts';
 
   /**
@@ -29,6 +31,8 @@
     highlight?: string;
     day?: string;
     initial?: string;
+    /** The host's own. */
+    picture?: PictureData;
     /** 1, except where several invitations stand on one page. */
     level?: 1 | 2 | 3;
     /** Links below the place, such as the one to a map. */
@@ -49,6 +53,7 @@
     highlight,
     day,
     initial,
+    picture,
     level = 1,
     links,
     children
@@ -75,6 +80,7 @@
         <div class="hills"><GardenHills /></div>
       </div>
       <div class="details">
+        {#if picture}<Picture {picture} />{/if}
         <div class="facts">
           <div class="time">
             {#if date}
