@@ -96,6 +96,6 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
   if (kind !== 'unknown') return;
   // The route is a pattern such as `/h/[token]`. The address could contain a secret link.
   console.error(`Unexpected error in ${event.route.id ?? 'no route'}: ${describeError(error)}`);
-  // Others were changing the same event for too long. The next attempt can succeed.
-  if (isLockTimeout(error)) return { status: 503, message: 'Service Unavailable' };
+  // Others were changing the same event for too long. The same form can succeed a moment later.
+  if (event.request.method === 'POST' && isLockTimeout(error)) return { status: 503, message: 'Service Unavailable' };
 };

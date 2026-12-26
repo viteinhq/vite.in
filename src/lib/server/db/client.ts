@@ -102,7 +102,7 @@ export const openJobPool = (databaseUrl: string) =>
   openPool(databaseUrl, { ...JOBS, application_name: 'vitein-jobs' });
 
 /**
- * The database for one request. Its transactions run again when they have waited too long for a
+ * The database for one request. Its transactions that write run again when they have waited too long for a
  * lock, so nothing in them may have an effect outside of the database.
  */
 export function getDatabase(): NodePgDatabase {
@@ -110,7 +110,11 @@ export function getDatabase(): NodePgDatabase {
   const db = drizzle({ client: pool });
   const transaction = db.transaction.bind(db);
   const patient = patiently();
-  db.transaction = (...values) => patient(() => transaction(...values));
+  // Reading waits for no event, only while somebody changes a whole table.
+  db.transaction = (action, config) =>
+    config?.accessMode === 'read only'
+      ? transaction(action, config)
+      : patient(() => transaction(action, config));
   return db;
 }
 
