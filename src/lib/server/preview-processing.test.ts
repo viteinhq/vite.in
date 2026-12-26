@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { eventDateParts, formatEventDate, formatEventDay } from '#lib/event-time.ts';
 import { THEMES, VARIANTS } from '#lib/ui/themes.ts';
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH, drawPreview, type Drawing } from './preview-drawing.ts';
-import { MAX_PREVIEW, processPreview } from './preview-processing.ts';
+import { processPreview } from './preview-processing.ts';
 
 vi.mock('node:child_process', { spy: true });
 afterEach(() => {
@@ -59,7 +59,7 @@ describe.each(THEMES.flatMap((theme) => VARIANTS.map((variant) => ({ theme, vari
         ...{ format: 'jpeg', width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT }
       });
       expect([isProgressive, exif]).toEqual([true, undefined]);
-      expect(made.length).toBeLessThanOrEqual(MAX_PREVIEW);
+      expect(made.length).toBeLessThanOrEqual(300_000);
     });
   }
 );

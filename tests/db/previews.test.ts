@@ -176,6 +176,32 @@ describe.each(POSTGRES_VERSIONS)('pictures for chats on Postgres %i', (version) 
     expect(await list()).toEqual([]);
   });
 
+  test('any saving asks for one that is missing, until the event starts', async () => {
+    expect(await change({})).toMatchObject({ previewDue: true });
+    expect(await change({ hostName: 'Ada' })).toMatchObject({ previewDue: true });
+    await addPicture();
+    const { id = '' } = (await findOwnPicture(db, event.id)) ?? {};
+    const details = { alt: 'Cake', focus: 'center' as const };
+    expect(await changePicture(db, right, id, details)).toMatchObject({ previewDue: true });
+    await make();
+    expect(await change({})).toMatchObject({ previewDue: false });
+    for (const over of ["starts_at = now() - interval '1 hour'", "status = 'cancelled'"]) {
+      await create();
+      await pool.query(`update event set ${over} where id = $1`, [event.id]);
+      expect(await change({})).toMatchObject({ previewDue: false });
+    }
+  });
+
+  test('a title that looks the same in it leaves it as it is', async () => {
+    await make();
+    const before = await findPreview(db, event.publicId);
+    for (const title of ['Party \u{1F389}', ' Party\u200b', '\u{1F382}\u{1F382} Party ❤️']) {
+      expect(await change({ title })).toMatchObject({ previewDue: false });
+    }
+    expect(await findPreview(db, event.publicId)).toEqual(before);
+    expect(await change({ title: 'Party ©' })).toMatchObject({ previewDue: true });
+  });
+
   test('the form of the host says the same', async () => {
     await make();
     const { title, hostName } = eventValues(event);

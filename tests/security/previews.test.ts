@@ -118,7 +118,9 @@ describe('what chats read', () => {
     ] as const) {
       const party = await draftOf({ locale, hostName: 'Ada' });
       expect((await publish(party, language)).status).toBe(303);
-      const cookie = `locale=${language}`;
+      // What a visitor has chosen, for the app and for this invitation.
+      const other = locale === 'en-GB' ? 'de-CH' : 'en-GB';
+      const cookie = `locale=${other}; invitation_locale=${other}`;
       for (const answer of [
         await app.get(party.address, '', language),
         await app.get(party.address, cookie, language)
@@ -195,17 +197,18 @@ describe('the picture', () => {
 
   test('is the one of the template for an event that was published before', async () => {
     const party = await app.invite({ theme: 'briefkarte', themeVariant: 2, startsAt: START });
-    const before = starts();
     const image = await imageOf(party);
     expect(image).toMatch(/^\/_app\/immutable\/assets\/briefkarte-2\./);
     expect((await app.get(image)).headers['content-type']).toBe('image/jpeg');
-    // A change that it does not show makes none. The first one that is visible does.
-    const values = { theme: 'briefkarte', theme_variant: '2' };
-    expect((await edit(party, { ...values, host_name: 'Ada' })).status).toBe(303);
-    expect(await imageOf(party)).toBe(image);
+    // Whatever the host saves next, it gets its own. After that, the same content makes no other.
+    const values = { theme: 'briefkarte', theme_variant: '2', host_name: 'Ada' };
+    expect((await edit(party, values)).status).toBe(303);
+    const own = await imageOf(party);
+    expect(own).toMatch(OWN);
+    const before = starts();
+    expect((await edit(party, values)).status).toBe(303);
+    expect(await imageOf(party)).toBe(own);
     expect(starts()).toBe(before);
-    expect((await edit(party, { ...values, title: 'Other' })).status).toBe(303);
-    expect(await imageOf(party)).toMatch(OWN);
   });
 
   test('is made once, however often it is asked for', async () => {
@@ -339,9 +342,9 @@ describe('when it cannot be made at once', () => {
     expect(app.output()).not.toContain('Quiet summer');
     expect(app.output()).not.toContain(party.publicId);
     expect(files()).toEqual([]);
-    // The next visible change makes up for it.
+    // The next saving makes up for it, also with the same content.
     wish('');
-    await edit(party, { title: 'Loud summer' });
+    await edit(party);
     expect(await imageOf(party)).toMatch(OWN);
   });
 
@@ -355,6 +358,39 @@ describe('when it cannot be made at once', () => {
     expect(await imageOf(party)).toMatch(READY);
     await expect.poll(() => imageOf(party), { timeout: 20_000 }).toMatch(OWN);
   });
+
+  test('an upload that is stored leaves its place before the picture for chats is made', async () => {
+    const send = ({ address, cookie }: Party, fields: Record<string, string>, picture?: Buffer) =>
+      upload(app.port(), address, {
+        ...{ cookie, origin: ORIGIN, fields },
+        ...(picture && { picture })
+      });
+    const picture = await photo();
+    const parties: Party[] = [];
+    for (let index = 0; index < 4; index++) {
+      const party = await app.invite();
+      expect((await send(party, {}, picture)).status).toBe(303);
+      parties.push(party);
+    }
+    const last = await app.invite();
+    const idOf = async ({ id }: Party) =>
+      (
+        await app.query<{ id: string }>(
+          `select id from asset where event_id = $1 and kind = 'picture'`,
+          [id]
+        )
+      )[0]?.id ?? '';
+    wish('8000');
+    const answers = parties.map(async (party) =>
+      send(party, { id: await idOf(party), focus: 'top' })
+    );
+    await expect.poll(() => app.query(`select 1 from asset where focus = 'top'`)).toHaveLength(4);
+    // There are four places. The next form is read at once, and says that no picture is chosen.
+    const before = performance.now();
+    expect((await send(last, {})).status).toBe(400);
+    expect(performance.now() - before).toBeLessThan(2_000);
+    for (const { status } of await Promise.all(answers)) expect(status).toBe(303);
+  }, 60_000);
 
   test('changes at the same moment end with one picture of the last state', async () => {
     const party = await published();
@@ -398,3 +434,19 @@ describe('when it cannot be made at once', () => {
     }
   });
 });
+
+// The last test of this file, because it ends the app.
+test('an app that stops in the meantime says so once, without data', async () => {
+  const parties = [await draftOf({ title: 'Quiet end' }), await draftOf({ title: 'Quiet end' })];
+  wish('60000');
+  const from = app.output().length;
+  const answers = await Promise.all(parties.map((party) => publish(party)));
+  for (const { status } of answers) expect(status).toBe(303);
+  await app.stop();
+  const output = app.output().slice(from);
+  expect(output.split('A picture for chats could not be made').length - 1).toBe(1);
+  expect(output).toContain('A picture for chats could not be made (the app stopped)');
+  expect(output).not.toContain('Quiet end');
+  for (const { publicId } of parties) expect(output).not.toContain(publicId);
+  expect(files()).toEqual([]);
+}, 60_000);

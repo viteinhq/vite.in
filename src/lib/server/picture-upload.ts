@@ -46,6 +46,13 @@ const bodies = createPlaces(4, PATIENCE);
  * packing and unpacking it would need its memory several times.
  */
 const contents = new WeakMap<Request, Buffer<ArrayBuffer>>();
+const taken = new WeakMap<Request, Leave>();
+
+/**
+ * Frees the place of an upload before its answer is ready. Only for a caller that has nothing of
+ * the content left.
+ */
+export const leaveUpload = (request: Request): void => taken.get(request)?.();
 
 /** The only form that may be larger, see `body-limits.ts` for all others. */
 const ROUTE = '/e/[public_id]/host/image';
@@ -100,6 +107,7 @@ export async function admitUpload(
     const { method, headers, signal, url } = request;
     const admitted = new Request(url, { method, headers, signal });
     contents.set(admitted, content);
+    taken.set(admitted, leave);
     return { request: admitted, leave };
   } catch (cause) {
     leave();

@@ -5,8 +5,8 @@ import { isUuid } from '#lib/uuid.ts';
 import { isPublicId, seenInPreview, visibleToGuests } from './events.ts';
 import { asset, event, fileDeletion } from './schema.ts';
 
-// The pictures that chats show for an invitation. One that exists always shows the event as it is,
-// see `dropPreview` in `events.ts`.
+// The pictures that chats show for an invitation. Every change that is visible in one
+// removes it, see `dropPreview` in `events.ts`, except those by an older version of the app.
 
 const isPreview = eq(asset.kind, 'preview');
 const picture = alias(asset, 'picture');

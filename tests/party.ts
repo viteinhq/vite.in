@@ -213,6 +213,8 @@ export function useParty(
       (await pool.query<Row>(text, values)).rows,
     connect: () => pool.connect(),
     output: () => app.output(),
+    /** Ends the app before the tests are over. */
+    stop: () => app.stop(),
     pid: () => app.pid,
     port: () => port
   };

@@ -23,9 +23,10 @@ import {
 } from './picture-files.ts';
 import { drawPreview } from './preview-drawing.ts';
 import { processPreview } from './preview-processing.ts';
+import { drawableText } from './preview-text.ts';
 
-// Makes the pictures that chats show for an invitation: when it is published and after a change
-// that is visible in them. Never when somebody asks for one.
+// Makes the pictures that chats show for an invitation: when it is published, after a change that is
+// visible in them, and when the host saves an event that has none. Never when somebody asks for one.
 
 /** How long an answer waits. The host copies the link at once, and chats keep what they see first. */
 const PATIENCE = 5_000;
@@ -46,6 +47,10 @@ function stopSignal(): AbortSignal {
   return stopping.signal;
 }
 
+/** True when the font of the template has all letters of the title. Otherwise, no attempt helps. */
+export const canShow = ({ title, theme }: Pick<PreviewSource, 'title' | 'theme'>): boolean =>
+  drawableText(designOf(theme, 1).theme, title) !== undefined;
+
 /** Draws the picture in the language of the event. Undefined when its font lacks letters. */
 export function drawingOf(source: PreviewSource, focus: PreviewSource['focus']) {
   const { title, startsAt, timezone } = source;
@@ -62,12 +67,17 @@ export function drawingOf(source: PreviewSource, focus: PreviewSource['focus']) 
   );
 }
 
-/** Makes one attempt. `again` when another one can succeed, and otherwise nothing is left to do. */
+/**
+ * Makes one attempt. `again` when another one can succeed, also when the app stops, and otherwise
+ * nothing is left to do.
+ */
 async function attempt(eventId: string, signal: AbortSignal): Promise<'again' | void> {
   const db = getDatabase();
   const { dataDir } = readConfig();
   const source = await findPreviewSource(db, eventId);
   if (!source) return;
+  // Before anything else is needed for it. The picture without text applies.
+  if (!canShow(source)) return;
   const problem = await folderProblem(dataDir);
   if (problem) return reportStorage(problem);
 
@@ -81,13 +91,12 @@ async function attempt(eventId: string, signal: AbortSignal): Promise<'again' | 
         ? undefined
         : await readStoredFile(dataDir, fileNameOf(source.storageKey, 1600));
     const drawing = drawingOf(source, photo ? source.focus : null);
-    // The picture without text applies.
     if (!drawing) return;
     result = await processPreview(drawing, photo, signal);
   } finally {
     leave();
   }
-  if (signal.aborted) return;
+  if (signal.aborted) return 'again';
   if (!Buffer.isBuffer(result)) return report(result.problem);
 
   const storageKey = newStorageKey();
@@ -107,6 +116,8 @@ async function attempt(eventId: string, signal: AbortSignal): Promise<'again' | 
   }
 }
 
+let hasReportedStop = false;
+
 /** Names neither the event nor its title. */
 const report = (reason: string) =>
   console.error(`A picture for chats could not be made (${reason})`);
@@ -120,13 +131,18 @@ async function make(eventId: string, state: { again: boolean }, signal: AbortSig
       try {
         result = await attempt(eventId, signal);
       } catch (error) {
-        if (!signal.aborted) report(describeDatabaseError(error));
+        // The database is closed at the same time.
+        if (signal.aborted) result = 'again' as const;
+        else report(describeDatabaseError(error));
       }
       if (state.again) left = ATTEMPTS;
       else if (result !== 'again') return;
       else if (--left === 0) return report('too busy');
       else await sleep(PAUSE, undefined, { signal }).catch(() => {});
     }
+    // Once for all events. The next saving of each makes up for it.
+    if (!hasReportedStop) report('the app stopped');
+    hasReportedStop = true;
   } finally {
     // In the same step as the decision to end, so that no change is overlooked.
     running.delete(eventId);
@@ -135,7 +151,7 @@ async function make(eventId: string, state: { again: boolean }, signal: AbortSig
 }
 
 /**
- * Makes a new picture for chats if a change of an event asks for it. Returns when it is stored, or
+ * Makes a picture for chats if a change of an event asks for it. Returns when it is stored, or
  * after some seconds, while the work goes on. Never fails: until there is a picture, the one of the
  * template without text applies.
  */
