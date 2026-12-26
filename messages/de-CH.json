@@ -57,6 +57,7 @@
   ],
   "language_label": "Sprache",
   "invitation_from": "Es lädt ein: {host}",
+  "preview_description": "{date}. Es lädt ein: {host}",
   "response_name": "Dein Name",
   "response_name_problem": "Gib deinen Namen an, höchstens 80 Zeichen.",
   "response_status": "Kommst du?",

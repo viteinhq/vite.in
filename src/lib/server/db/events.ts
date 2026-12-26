@@ -40,6 +40,7 @@ export const invitationFields = {
   title: event.title,
   hostName: event.hostName,
   description: event.description,
+  locale: event.locale,
   theme: event.theme,
   themeVariant: event.themeVariant,
   highlight: event.highlight,

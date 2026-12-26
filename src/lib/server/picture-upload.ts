@@ -14,7 +14,7 @@ import { BODY_LIMIT } from './body-limits.ts';
 import { readLimited, refuseBody } from './body.ts';
 import { readConfig } from './config.ts';
 import { getDatabase } from './db/client.ts';
-import type { Event } from './db/events.ts';
+import type { Changed } from './db/events.ts';
 import { findHostedEvent } from './db/host-links.ts';
 import { announceFiles, dropFiles, storePicture } from './db/pictures.ts';
 import type { Right } from './db/questions.ts';
@@ -201,7 +201,7 @@ export async function savePicture(
   right: Right,
   details: PictureDetails,
   signal: AbortSignal
-): Promise<Event | PictureProblem | 'closed' | undefined> {
+): Promise<Changed | PictureProblem | 'closed' | undefined> {
   const pictures = await convert(file, signal);
   if (typeof pictures === 'string') return pictures;
 

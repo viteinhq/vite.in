@@ -20,6 +20,7 @@ import {
   readUpload,
   savePicture
 } from '#lib/server/picture-upload.ts';
+import { renewPreview } from '#lib/server/previews.ts';
 import { designOf } from '#lib/ui/themes.ts';
 import { isUuid } from '#lib/uuid.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -90,6 +91,7 @@ export const actions: Actions = {
     if (saved === 'gone') return reject(409, { values, gone: true });
     if (typeof saved === 'string') return rejectPicture(saved, values);
     rememberToken(event, 'host', token, saved);
+    await renewPreview(saved);
     // The browser moves to the picture and focuses it.
     redirect(303, `/e/${publicId}/host/image#picture`);
   },
@@ -108,6 +110,7 @@ export const actions: Actions = {
     if (removed === 'busy') return rejectPicture(removed);
     deleteFilesSoon();
     rememberToken(event, 'host', token, removed);
+    await renewPreview(removed);
     redirect(303, `/e/${publicId}/host/image#picture`);
   }
 };

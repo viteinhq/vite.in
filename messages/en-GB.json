@@ -57,6 +57,7 @@
   ],
   "language_label": "Language",
   "invitation_from": "Hosted by {host}",
+  "preview_description": "{date}. Hosted by {host}",
   "response_name": "Your name",
   "response_name_problem": "Enter your name, 80 characters at most.",
   "response_status": "Will you come?",

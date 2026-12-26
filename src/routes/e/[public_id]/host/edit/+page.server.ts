@@ -8,6 +8,7 @@ import { readClock } from '#lib/server/db/clock.ts';
 import { changeHostedEvent } from '#lib/server/db/host-links.ts';
 import { findOwnPicture } from '#lib/server/db/pictures.ts';
 import { eventValues, readEvent, timeZones } from '#lib/server/event-form.ts';
+import { renewPreview } from '#lib/server/previews.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Shows a draft or, until it starts, a published event as a form. */
@@ -73,6 +74,7 @@ export const actions: Actions = {
     if (changed === 'published') redirect(303, hostPage);
     if (changed === 'closed') return fail(409, NOTHING);
     rememberToken(event, 'host', token, changed);
+    await renewPreview(changed);
     redirect(303, changed.status === 'draft' ? `${hostPage}/preview` : hostPage);
   }
 };

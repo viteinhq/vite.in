@@ -1,5 +1,9 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eventFacts } from '#lib/event-facts.ts';
+import { formatEventDate } from '#lib/event-time.ts';
+import { matchLocale } from '#lib/locale.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { baseLocale } from '#lib/paraglide/runtime.js';
 import { pictureOf } from '#lib/picture.ts';
 import { companionLimit, statusChoices } from '#lib/response-rules.ts';
 import { guestToken, hostToken, rememberToken, renewAccess } from '#lib/server/access.ts';
@@ -8,12 +12,38 @@ import { getDatabase } from '#lib/server/db/client.ts';
 import { findInvitation } from '#lib/server/db/events.ts';
 import { findHostedEvent } from '#lib/server/db/host-links.ts';
 import { findPicture } from '#lib/server/db/pictures.ts';
+import { findPreview } from '#lib/server/db/previews.ts';
 import { findQuestions } from '#lib/server/db/questions.ts';
 import { createResponse, hasResponse } from '#lib/server/db/responses.ts';
+import { readyPreview } from '#lib/server/ready-previews.ts';
 import { readResponse } from '#lib/server/response-form.ts';
 import { isToken, newToken } from '#lib/server/token.ts';
 import { designOf } from '#lib/ui/themes.ts';
-import type { Actions, PageServerLoad } from './$types';
+import type { Actions, PageServerLoad, RequestEvent } from './$types';
+
+/**
+ * What chats show for the link. Everybody in the chat sees it, also after somebody has passed the
+ * link on. So it says when the event is and who invites, but nothing about the place, and nothing of
+ * the description. It has the language of the event, whoever asks for it.
+ */
+async function previewOf(
+  { url }: RequestEvent,
+  publicId: string,
+  event: NonNullable<Awaited<ReturnType<typeof findInvitation>>>
+) {
+  const locale = matchLocale(event.locale) ?? baseLocale;
+  const date = formatEventDate(event.startsAt, event.timezone, locale);
+  const stored = await findPreview(getDatabase(), publicId);
+  const image = stored
+    ? `/e/${publicId}/preview/${stored.id}.jpg`
+    : readyPreview(designOf(event.theme, event.themeVariant));
+  return {
+    title: event.title,
+    description: m.preview_description({ date, host: event.hostName }, { locale }),
+    url: `${url.origin}/e/${publicId}`,
+    image: new URL(image, url.origin).href
+  };
+}
 
 /** Shows the view of the guests, also to the host. */
 export const load: PageServerLoad = async (event) => {
@@ -31,6 +61,7 @@ export const load: PageServerLoad = async (event) => {
   return {
     facts: eventFacts(found, event.locals.locale),
     design: designOf(found.theme, found.themeVariant),
+    preview: await previewOf(event, publicId, found),
     picture: pictureOf(publicId, await findPicture(getDatabase(), publicId)),
     maxCompanions: companionLimit(found),
     choices: statusChoices(found),
