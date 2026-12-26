@@ -1,6 +1,25 @@
-import { describe, expect, test } from 'vitest';
+import { Buffer as TextBuffer } from 'harfbuzzjs';
+import { describe, expect, test, vi } from 'vitest';
 import { THEMES } from '#lib/ui/themes.ts';
 import { drawableText, drawText, layOut } from './preview-text.ts';
+
+/** The memory of HarfBuzz, which is outside of the one that Node counts. */
+const { fontMemory } = vi.hoisted(() => {
+  const memories: WebAssembly.Memory[] = [];
+  const { instantiate } = WebAssembly;
+  WebAssembly.instantiate = (async (...values: Parameters<typeof instantiate>) => {
+    const made = (await instantiate(
+      ...values
+    )) as unknown as WebAssembly.WebAssemblyInstantiatedSource;
+    for (const value of Object.values((made.instance ?? made).exports)) {
+      if (value instanceof WebAssembly.Memory) memories.push(value);
+    }
+    return made;
+  }) as unknown as typeof instantiate;
+  return {
+    fontMemory: () => memories.reduce((sum, { buffer }) => sum + buffer.byteLength, 0)
+  };
+});
 
 describe.each(THEMES)('the font of %s', (theme) => {
   test.each([
@@ -69,4 +88,37 @@ describe.each(THEMES)('the font of %s', (theme) => {
       /^<g fill="black">(<path transform="[^"<>]+" d="[MLQCZ\d., -]+"\/>)+<\/g>$/
     );
   });
+});
+
+test('needs the same memory, however many texts there are', () => {
+  const run = (count: number) => {
+    for (let index = 0; index < count; index++) {
+      for (const theme of THEMES) {
+        // One that the font lacks, and one with half of a character, which it reports as well.
+        expect(drawableText(theme, `Sommerfest ${index} мit`)).toBeUndefined();
+        expect(drawableText(theme, `${index}\ud83c`)).toBeUndefined();
+        expect(drawableText(theme, `Fest ${index}`)).toBe(`Fest ${index}`);
+      }
+    }
+  };
+  run(10);
+  const before = fontMemory();
+  expect(before).toBeGreaterThan(0);
+  run(1500);
+  expect(fontMemory() - before).toBeLessThan(1024 * 1024);
+}, 60_000);
+
+test('stays usable after an error', () => {
+  const spy = vi.spyOn(TextBuffer.prototype, 'getGlyphInfosAndPositions');
+  spy.mockImplementationOnce(() => {
+    throw new Error('No glyphs');
+  });
+  expect(() => drawableText('plakat', 'Sommerfest')).toThrow('No glyphs');
+  spy.mockRestore();
+  const [line] = layOut({ theme: 'plakat' }, 'Fest', {
+    width: 900,
+    height: 300,
+    largest: 100
+  }).lines;
+  expect(line?.run.glyphs).toHaveLength(4);
 });

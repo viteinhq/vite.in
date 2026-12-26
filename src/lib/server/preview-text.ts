@@ -3,6 +3,7 @@ import archivo from './fonts/archivo-900-78.ttf?inline';
 import bodoni from './fonts/bodoni-moda-italic-500.ttf?inline';
 import bricolage from './fonts/bricolage-grotesque-800.ttf?inline';
 import type { Theme } from '#lib/ui/themes.ts';
+import { EMOJI, plainTitle, segments } from './preview-title.ts';
 
 // Turns text into outlines. So a picture contains no text of anybody, only shapes, and looks the same
 // on every system. Nothing here looks for a font anywhere else, neither on the system nor in the
@@ -39,15 +40,27 @@ interface Run {
   width: number;
 }
 
-function shapeText(theme: Theme, text: string, tracking: number): Run {
-  const font = fontOf(theme);
-  const { upem } = font.face;
-  const buffer = new TextBuffer();
+/**
+ * One for all texts, because the memory of a buffer is only free again when Node cleans up. Nothing
+ * waits between filling and reading it.
+ */
+let buffer: TextBuffer | undefined;
+
+function shapeGlyphs(font: Font, text: string) {
+  buffer ??= new TextBuffer();
+  // Also removes what an error has left behind.
+  buffer.reset();
   buffer.addText(text);
   buffer.guessSegmentProperties();
   shape(font, buffer, FEATURES);
+  return buffer.getGlyphInfosAndPositions();
+}
+
+function shapeText(theme: Theme, text: string, tracking: number): Run {
+  const font = fontOf(theme);
+  const { upem } = font.face;
   let at = 0;
-  const glyphs = buffer.getGlyphInfosAndPositions().map((glyph): Glyph => {
+  const glyphs = shapeGlyphs(font, text).map((glyph): Glyph => {
     const { codepoint: id, xAdvance = 0, xOffset = 0, yOffset = 0 } = glyph;
     const x = at + xOffset / upem;
     // A mark stands on its letter and takes no room of its own.
@@ -57,11 +70,6 @@ function shapeText(theme: Theme, text: string, tracking: number): Run {
   return { glyphs, width: Math.max(at - tracking, 0) };
 }
 
-const segments = (text: string) =>
-  Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment);
-
-const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u20e3/u;
-const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}]/gu;
 /** Ornaments, which can be missing without changing what the text says. */
 const ORNAMENT = /^\p{So}/u;
 
@@ -72,12 +80,9 @@ const ORNAMENT = /^\p{So}/u;
 export function drawableText(theme: Theme, text: string): string | undefined {
   const isKnown = (part: string) => shapeText(theme, part, 0).glyphs.every(({ id }) => id !== 0);
   let result = '';
-  for (const segment of segments(text.replace(/\s/g, ' ').normalize('NFC'))) {
-    const plain = segment.replace(INVISIBLE, '');
-    // Some signs, such as ©, count as an emoji, but are part of the fonts.
-    if (EMOJI.test(segment) && (plain !== segment || !isKnown(plain))) continue;
-    if (isKnown(plain)) result += plain;
-    else if (!ORNAMENT.test(plain)) return undefined;
+  for (const segment of segments(plainTitle(text))) {
+    if (isKnown(segment)) result += segment;
+    else if (!EMOJI.test(segment) && !ORNAMENT.test(segment)) return undefined;
   }
   result = result.replace(/ +/g, ' ').trim();
   return result === '' ? undefined : result;
