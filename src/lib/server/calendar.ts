@@ -17,6 +17,12 @@ const MAX_LINE = 75;
 /** Characters that turn the direction of everything after them, also outside of their own text. */
 const TURNING = /[\u202a-\u202e\u2066-\u2069]/g;
 
+type Shown = Pick<
+  Event,
+  | ('publicId' | 'title' | 'hostName' | 'locale' | 'startsAt' | 'endsAt' | 'locationName')
+  | ('address' | 'status' | 'calendarSequence' | 'updatedAt')
+>;
+
 /** The lines of a text as a calendar can show them, without the empty ones. */
 function readableLines(text: string): string[] {
   return text
@@ -40,13 +46,27 @@ function ownText(text: string | null, separator = ' '): string | undefined {
   return line && !hasSecretLink(text) && !hasSecretLink(line) ? line : undefined;
 }
 
-/** The place and its address in one line. */
-function placeOf({ locationName, address }: Pick<Event, 'locationName' | 'address'>) {
-  const parts = [ownText(locationName), ownText(address, ', ')].filter(
-    (part) => part !== undefined
-  );
-  // A link can begin in one field and end in the other.
-  return ownText(parts.join('\n'), ', ');
+/** True when a secret link begins in one of the texts and ends in the other. */
+const shareLink = (one: string | null, other: string | null) =>
+  !!one && !!other && (hasSecretLink(`${one}\n${other}`) || hasSecretLink(`${other}\n${one}`));
+
+/**
+ * The texts of the host as the file shows them, each in one line. Without those that contain a
+ * secret link, and without a place or a name that completes one of another text.
+ */
+function textsOf(event: Shown) {
+  /** Whoever contains a whole link is missing already, and says nothing about the others. */
+  const safe = (text: string | null) => (ownText(text) === undefined ? null : text);
+  const [title, host] = [safe(event.title), safe(event.hostName)];
+  const [name, address] = [safe(event.locationName), safe(event.address)];
+  const completes = (one: string | null, ...others: (string | null)[]) =>
+    others.some((other) => shareLink(one, other));
+  const place = [ownText(name), ownText(address, ', ')].filter((part) => part !== undefined);
+  return {
+    title: ownText(title),
+    host: completes(host, title, name, address) ? undefined : ownText(host),
+    place: completes(name, address) || completes(title, name, address) ? '' : place.join(', ')
+  };
 }
 
 /** Such as `20270612T160000Z`. */
@@ -71,12 +91,6 @@ function property(name: string, value: string): string {
   return `${result}\r\n`;
 }
 
-type Shown = Pick<
-  Event,
-  | ('publicId' | 'title' | 'hostName' | 'locale' | 'startsAt' | 'endsAt' | 'locationName')
-  | ('address' | 'status' | 'calendarSequence' | 'updatedAt')
->;
-
 /**
  * The file for one event. It has the language of the event and is the same for everybody.
  *
@@ -89,9 +103,8 @@ export function calendarFile(event: Shown, origin: string): string {
   const link = `${origin}/e/${publicId}`;
   const isCancelled = event.status === 'cancelled';
 
-  const title = ownText(event.title) ?? m.calendar_untitled({}, { locale });
-  const host = ownText(event.hostName);
-  const place = placeOf(event);
+  const { host, place, ...texts } = textsOf(event);
+  const title = texts.title ?? m.calendar_untitled({}, { locale });
   const about = [...(host ? [m.invitation_from({ host }, { locale })] : []), link].join('\n');
 
   const start = utc(startsAt);

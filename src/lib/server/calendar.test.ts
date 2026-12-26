@@ -194,3 +194,34 @@ test('a link in one part of the place leaves the other part', () => {
   const [first, second] = [link.slice(0, 40), link.slice(40)];
   expect(read({ locationName: first, address: second }).location).toBeUndefined();
 });
+
+describe.each([
+  ['title', 'hostName'],
+  ['title', 'locationName'],
+  ['title', 'address'],
+  ['hostName', 'locationName'],
+  ['hostName', 'address'],
+  ['locationName', 'address']
+] as const)('a link over %s and %s', (one, other) => {
+  const link = `https://party.example/h/${'Ab3_-'.repeat(8)}xyz`;
+  test.each([
+    [one, other],
+    [other, one]
+  ])('that begins in %s is not in the file as a whole', (first, second) => {
+    const [begin, end] = [link.slice(0, 44), link.slice(44)];
+    const found = Object.values(read({ [first]: begin, [second]: end })).join(' ');
+    expect([begin, end].filter((part) => found.includes(part)).length).toBeLessThan(2);
+    expect(read({ [first]: begin, [second]: end }).url).toBe(read().url);
+  });
+});
+
+test('usual texts stay in the file, also with an address in each', () => {
+  const found = read({
+    title: 'Fest, siehe https://maps.example/r/short',
+    hostName: 'Lena',
+    locationName: 'https://maps.example/a/garden'
+  });
+  expect(found.title).toBe('Fest, siehe https://maps.example/r/short');
+  expect(found.description).toContain('Lena');
+  expect(found.location).toBe('https://maps.example/a/garden, Beispielweg 1, 8000 Musterstadt');
+});
