@@ -1,6 +1,6 @@
 import { parse } from 'csv-parse/sync';
 import { describe, expect, test } from 'vitest';
-import { toLocal } from '#lib/event-time.ts';
+import { toInstant, toLocal } from '#lib/event-time.ts';
 import type { event } from '#lib/server/db/schema.ts';
 import { DAY, inDays, useParty, type Guest, type Party } from '../party.ts';
 import { formFields, visibleText } from '../text.ts';
@@ -9,6 +9,7 @@ import { POSTGRES_VERSIONS } from './postgres.ts';
 // What a new date and a cancellation mean for the guests, through the forms of the app.
 
 const ZONE = 'Europe/Zurich';
+const NEXT_DAY = toLocal(inDays(21), ZONE).date;
 type Fields = Record<string, string>;
 type Changes = Partial<typeof event.$inferInsert>;
 
@@ -141,26 +142,34 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
     expect((await app.read(ada))?.companionAdults).toBe(3);
   });
 
-  test.each<[string, Changes, Fields, boolean]>([
-    ['another title', {}, { title: 'Partly' }, false],
-    ['another description', {}, { description: 'Bring cake' }, false],
-    ['fewer companions', {}, { max_companions: '0' }, false],
-    ['another place', {}, { location: 'Barn' }, true],
-    ['no place any more', { locationName: 'Barn' }, { location: '' }, true],
-    ['another end', {}, { end_date: toLocal(inDays(21), ZONE).date, end_time: '02:00' }, true],
+  test.each<[string, Changes, Fields, Changes, boolean]>([
+    ['another title', {}, { title: 'Partly' }, { title: 'Partly' }, false],
+    ['another description', {}, { description: 'Cake' }, { description: 'Cake' }, false],
+    ['fewer companions', {}, { max_companions: '0' }, { maxCompanions: 0 }, false],
+    ['another place', {}, { location: 'Barn' }, { locationName: 'Barn' }, true],
+    ['no place any more', { locationName: 'Barn' }, { location: '' }, { locationName: null }, true],
+    [
+      'another end',
+      {},
+      { end_date: NEXT_DAY, end_time: '02:00' },
+      { endsAt: toInstant(NEXT_DAY, '02:00', ZONE) as Date },
+      true
+    ],
     [
       'no end any more',
       { endsAt: new Date(inDays(20.2).setSeconds(0, 0)) },
       { end_date: '', end_time: '' },
+      { endsAt: null },
       true
     ]
-  ])('%s needs no confirmation', async (_, before, fields, isShown) => {
+  ])('%s needs no confirmation', async (_, before, fields, after, isShown) => {
     const party = await invite();
     await app.set(party, before);
     const guest = await app.respond(party.address);
-    const { updatedAt } = await app.readEvent(party);
+    // The value itself. The clock of the app writes one time here, and the one of Postgres the other.
+    expect(await app.readEvent(party)).not.toMatchObject(after);
     expect((await save(party, fields)).status).toBe(303);
-    expect((await app.readEvent(party)).updatedAt).not.toEqual(updatedAt);
+    expect(await app.readEvent(party)).toMatchObject(after);
     expect(await numbers(party)).toEqual([]);
     expect(await asks(guest)).toEqual([]);
     expect((await textOf(party.address)).includes('Changed on')).toBe(isShown);
