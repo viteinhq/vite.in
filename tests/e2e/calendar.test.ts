@@ -115,6 +115,49 @@ test('a new date makes an earlier entry outdated, until the guest confirms', asy
   expect(distance).toBeLessThan(60);
 });
 
+test('a form for the date before says once that an earlier entry is outdated', async ({
+  page,
+  browser
+}) => {
+  const { invitation, hostLink } = await createParty();
+  const other = await browser.newContext({
+    locale: 'de-CH',
+    javaScriptEnabled: hasScripts()
+  });
+  try {
+    const host = await other.newPage();
+    await host.goto(hostLink);
+    await respond(page, invitation);
+    await settle(page);
+    // The page of the response is open while the start moves.
+    await edit(host, invitation, MOVE);
+    await button(page, DE.response_change).click();
+    await expect(page.getByRole('alert')).toBeFocused();
+    await expect(page.getByText(DE.calendar_outdated)).toHaveCount(1);
+    await expect(link(page, DE.calendar_add_new)).toHaveCount(1);
+    await expect(files(page)).toHaveCount(1);
+    expect(await load(page, DE.calendar_add_new)).toContain(`DTSTART:${YEAR}0612T`);
+    // With it, the guest agrees to the new date.
+    await button(page, DE.response_change).click();
+    await expect(page).toHaveURL(/\/reply$/);
+    await expect(page.getByText(DE.calendar_outdated)).toHaveCount(0);
+    await expect(link(page, DE.calendar_add)).toHaveCount(1);
+
+    // The same with the form of the invitation, for somebody else on the same device.
+    await page.goto(invitation);
+    await settle(page);
+    await edit(host, invitation, { start_date: `${YEAR}-06-19` });
+    await page.locator('.status').getByLabel('Ja', { exact: true }).check();
+    await page.getByLabel('Dein Name').fill('Noah');
+    await button(page, 'Antwort senden').click();
+    await expect(page.getByRole('alert')).toBeFocused();
+    await expect(page.getByText(DE.calendar_outdated)).toHaveCount(1);
+    await expect(link(page, DE.calendar_add_new)).toHaveCount(1);
+  } finally {
+    await other.close();
+  }
+});
+
 test('an event that takes place after all keeps its entry, unless it has moved', async ({
   page
 }) => {
@@ -161,11 +204,31 @@ test('a cancelled event offers its cancellation, and one that has begun nothing'
   expect((await page.request.get(`${invitation}/calendar.ics`)).status()).toBe(200);
 });
 
-test('the preview of the host offers no file, because a draft has none', async ({ page }) => {
-  const { hostLink } = await createParty({ status: 'draft' });
+test('previews show the entry, but nobody can use it, because a draft has no file', async ({
+  page
+}) => {
+  const { invitation, hostLink } = await createParty({ status: 'draft' });
   await page.goto(hostLink);
   await expect(page).toHaveURL(/\/host\/preview$/);
-  await expect(files(page)).toHaveCount(0);
+  const check = async () => {
+    const entry = page.locator('article').getByText(DE.calendar_add, { exact: true });
+    await expect(entry).toBeVisible();
+    await expect(entry).toHaveRole('link');
+    await expect(entry).toBeDisabled();
+    await expect(entry).not.toHaveAttribute('href');
+    const takesFocus = await entry.evaluate((element) => {
+      (element as HTMLElement).focus();
+      return document.activeElement === element;
+    });
+    expect(takesFocus).toBe(false);
+    await expect(files(page)).toHaveCount(0);
+  };
+  await check();
+  if (!hasScripts()) return;
+  await page.goto(`${invitation}/host/edit`);
+  await settle(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await check();
 });
 
 test('an English invitation offers it in English', async ({ page }) => {

@@ -55,7 +55,8 @@
     <p>{m.confirm_done()}</p>
   {/if}
   {#if data.offersCalendar && !asksForDate}
-    <Calendar cancelled={data.cancelled} button />
+    <!-- After a form for the date before, nothing else says that an earlier entry is outdated. -->
+    <Calendar cancelled={data.cancelled} outdated={data.outdated && !data.cancelled} button />
   {/if}
   {#if data.changedByHost}
     <p>{m.response_changed_by_host()}</p>
