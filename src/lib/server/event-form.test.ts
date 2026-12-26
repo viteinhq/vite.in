@@ -276,20 +276,21 @@ test('a deadline on the day of the start moves with it, and only that one', () =
   const stored = {
     ...{ startsAt: new Date('2027-06-12T16:00:00Z'), timezone: 'Europe/Zurich' }
   };
-  const move = (rsvp_date: string, start_date: string, storedDate = rsvp_date) => {
+  const move = (rsvp_date: string, start_date: string, moving_deadline = '') => {
     const form = new FormData();
-    const fields = { ...VALID, end_date: '', end_time: '', rsvp_date, start_date };
+    const fields = { ...VALID, end_date: '', end_time: '', rsvp_date, start_date, moving_deadline };
     for (const [name, value] of Object.entries(fields)) form.set(name, value);
-    const { input, problems } = readEvent(form, NOW, { ...stored, rsvpDate: storedDate });
+    const { input, problems } = readEvent(form, NOW, { ...stored, rsvpDate: '2027-06-12' });
     return input?.rsvpDate ?? problems.rsvpDate;
   };
-  expect(move('2027-06-12', '2027-06-19')).toBe('2027-06-19');
-  expect(move('2027-06-12', '2027-06-05')).toBe('2027-06-05');
+  expect(move('2027-06-12', '2027-06-19', '2027-06-12')).toBe('2027-06-19');
+  expect(move('2027-06-12', '2027-06-05', '2027-06-12')).toBe('2027-06-05');
   expect(move('2027-06-01', '2027-06-19')).toBe('2027-06-01');
   // An earlier one that now lies after the start needs another date.
   expect(move('2027-06-10', '2027-06-05')).toBe('late');
-  // The host has just chosen it.
-  expect(move('2027-06-12', '2027-06-19', '2027-06-01')).toBe('2027-06-12');
+  // Only the form says that it moves, and not that the same day is stored.
+  expect(move('2027-06-12', '2027-06-19')).toBe('2027-06-12');
+  expect(move('2027-06-12', '2027-06-05')).toBe('late');
 });
 
 test('a deadline that was on the day of the start follows it, whatever is stored by now', () => {
@@ -308,7 +309,11 @@ test('a deadline that was on the day of the start follows it, whatever is stored
   expect(read('2027-06-05', '2027-06-12', '2027-06-12')).toEqual(['2027-06-05', '2027-06-05']);
   expect(read('2027-06-19', '2027-06-12', '2027-06-12')).toEqual(['2027-06-19', '2027-06-19']);
   // The host has chosen another one.
-  expect(read('2027-06-19', '2027-06-08', '2027-06-12')).toEqual(['2027-06-08', '2027-06-12']);
+  expect(read('2027-06-19', '2027-06-08', '2027-06-12')).toEqual(['2027-06-08', '']);
+  // With another problem, the corrected form moves it, but only if it did so before.
+  expect(read('', '2027-06-12', '2027-06-12')[1]).toBe('2027-06-12');
+  expect(read('', '2027-06-08', '2027-06-12')[1]).toBe('');
+  expect(read('', '', '2027-06-12')[1]).toBe('');
   // Without a valid value, it stands for itself.
   for (const moving of [undefined, '', '2027-06-31', '<b>', '2027-06-11']) {
     expect(read('2027-06-05', '2027-06-12', moving)[0]).toBe('late');

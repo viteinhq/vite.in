@@ -241,11 +241,12 @@ export async function updateEvent(
 
     const now = await readClock(tx);
     const { startsAt = before.startsAt, timezone = before.timezone } = changes;
-    const { rsvpDate: chosen = before.rsvpDate, silenceMeans = before.silenceMeans } = changes;
+    const { silenceMeans = before.silenceMeans } = changes;
+    // Whoever names a deadline has decided about it. Without one, the stored one follows the start.
     const rsvpDate =
-      chosen && chosen === before.rsvpDate
-        ? followStart(chosen, before, { startsAt, timezone })
-        : chosen;
+      changes.rsvpDate === undefined && before.rsvpDate
+        ? followStart(before.rsvpDate, before, { startsAt, timezone })
+        : (changes.rsvpDate ?? null);
     const [after] = await tx
       .update(event)
       .set({

@@ -231,7 +231,7 @@ describe.each(POSTGRES_VERSIONS)('pictures for chats on Postgres %i', (version) 
         { ...later, rsvpDate, silenceMeans: 'no' },
         ...(['published', state, 30] as const)
       );
-    const { previewDue, ...first } = (await send('2099-06-12')) as Changed;
+    const { previewDue, ...first } = (await send('2099-06-19')) as Changed;
     expect(previewDue).toBe(true);
     expect(first.rsvpDate).toBe('2099-06-19');
     expect(await send('2099-06-19')).toEqual({ ...first, previewDue: true });

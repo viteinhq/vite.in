@@ -144,9 +144,7 @@ describe.each(POSTGRES_VERSIONS)('changes on Postgres %i', (version) => {
     test('on the day of the beginning moves with it to another day', async () => {
       const { id } = await create({ rsvpDate: '2027-06-05' });
       for (const day of ['12', '03']) {
-        // Also when the form still contains the day that was stored.
-        const { rsvpDate } = (await db.select().from(event).where(eq(event.id, id)))[0] ?? {};
-        expect(await update(id, { ...start(at(day)), rsvpDate })).toMatchObject({
+        expect(await update(id, start(at(day)))).toMatchObject({
           ...{ rsvpDate: `2027-06-${day}`, rsvpDeadline: at(day) }
         });
       }
@@ -164,6 +162,12 @@ describe.each(POSTGRES_VERSIONS)('changes on Postgres %i', (version) => {
       const { id } = await create({ rsvpDate: '2027-06-05' });
       const moved = await update(id, { ...start(at('12')), rsvpDate: '2027-06-08' });
       expect(moved.rsvpDate).toBe('2027-06-08');
+      // Also the day that was stored before.
+      const again = await update(id, { ...start(at('19')), rsvpDate: '2027-06-08' });
+      expect(again.rsvpDate).toBe('2027-06-08');
+      const other = await create({ rsvpDate: '2027-06-05' });
+      const kept = await update(other.id, { ...start(at('12')), rsvpDate: '2027-06-05' });
+      expect(kept.rsvpDate).toBe('2027-06-05');
     });
 
     test('follows the day at the place of the event', async () => {

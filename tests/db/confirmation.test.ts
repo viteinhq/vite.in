@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { toLocal } from '#lib/event-time.ts';
 import type { event } from '#lib/server/db/schema.ts';
 import { DAY, inDays, useParty, type Guest, type Party } from '../party.ts';
-import { visibleText } from '../text.ts';
+import { formFields, visibleText } from '../text.ts';
 import { POSTGRES_VERSIONS } from './postgres.ts';
 
 // What a new date and a cancellation mean for the guests, through the forms of the app.
@@ -485,16 +485,12 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
 
     /** A draft, or an event that guests know. */
     const KINDS = ['draft', 'published'] as const;
-    /** The form as the page contains it, with everything that nobody sees. */
+    /** The form as the page contains it. */
     const open = async (party: Party, of: string): Promise<Fields> => {
       const { body } = await app.get(`${party.address}/host/edit`, party.cookie);
-      const hidden = Object.fromEntries(
-        [...body.matchAll(/type="hidden" name="(\w+)" value="([^"]*)"/g)].map((it) => it.slice(1))
-      ) as Fields;
-      expect(Object.keys(hidden)).toEqual(
-        expect.arrayContaining(['event_state', 'moving_deadline'])
-      );
-      return { ...formOf(await app.readEvent(party)), ...hidden, of };
+      const form = formFields(body, 'moving_deadline');
+      expect(form.of).toBe(of);
+      return form;
     };
     const withDeadline = async (kind: (typeof KINDS)[number], deadline: string) => {
       const party = await invite({
@@ -541,6 +537,107 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
         expect((await app.readEvent(party)).rsvpDate).toBe(`${YEAR}-06-12`);
       }
     );
+
+    const june5 = `${YEAR}-06-05`;
+    const again = ({ body }: { body: string }) => formFields(body, 'moving_deadline');
+
+    test.each(KINDS)('of a %s event is the one that is chosen after a conflict', async (kind) => {
+      const { party, send, form } = await withDeadline(kind, june5);
+      expect((await send({ ...form, title: 'Fest' })).status).toBe(303);
+      const late = await send({ ...form, start_date: `${YEAR}-06-12` });
+      expect(late.status).toBe(409);
+      expect(again(late)).toMatchObject({
+        ...{ rsvp_date: `${YEAR}-06-12`, moving_deadline: `${YEAR}-06-12` }
+      });
+      expect((await send({ ...again(late), rsvp_date: june5 })).status).toBe(303);
+      expect(await read(party)).toEqual({ rsvpDate: june5, ends: false });
+    });
+
+    test.each(KINDS)(
+      'of a %s event that another device has stored, too, is still chosen',
+      async (kind) => {
+        const { party, send, form } = await withDeadline(kind, `${YEAR}-06-03`);
+        const chosen = { ...form, rsvp_date: june5 };
+        expect((await send(chosen)).status).toBe(303);
+        const late = await send({ ...chosen, start_date: `${YEAR}-06-12` });
+        expect(late.status).toBe(409);
+        expect(again(late)).toMatchObject({ rsvp_date: june5, moving_deadline: '' });
+        expect((await send(again(late))).status).toBe(303);
+        expect(await read(party)).toEqual({ rsvpDate: june5, ends: false });
+      }
+    );
+
+    test.each(KINDS)(
+      'of a %s event can be chosen as it was after a problem or a conflict',
+      async (kind) => {
+        for (const status of [400, 409]) {
+          const { party, send, form } = await withDeadline(kind, june5);
+          const chosen = { ...form, start_date: `${YEAR}-06-12`, rsvp_date: `${YEAR}-06-03` };
+          if (status === 409) expect((await send({ ...form, title: 'Fest' })).status).toBe(303);
+          const refused = await send(status === 400 ? { ...chosen, title: '' } : chosen);
+          expect(refused.status).toBe(status);
+          expect(again(refused)).toMatchObject({
+            ...{ rsvp_date: `${YEAR}-06-03`, moving_deadline: '' }
+          });
+          const last = { ...again(refused), title: 'Party', rsvp_date: june5 };
+          expect((await send(last)).status).toBe(303);
+          expect(await read(party)).toEqual({ rsvpDate: june5, ends: false });
+        }
+      }
+    );
+
+    /** The answers that the host gets before the last form. */
+    const WAYS = [[], [400], [409], [400, 409]];
+    const EARLY = `${YEAR}-06-01`;
+    describe.each(KINDS)('of a %s event', (kind) => {
+      test.each(
+        WAYS.flatMap((way) =>
+          ['12', '02'].flatMap((day) =>
+            [june5, EARLY].map(
+              (before) => [way.join(' and ') || 'nothing', day, before, way] as const
+            )
+          )
+        )
+      )(
+        'is what the host sees, after %s, with the start on %s and at first %s',
+        async (_, day, before, way) => {
+          // Not touched, another one, and the day from the beginning.
+          for (const choice of [undefined, `${YEAR}-06-03`, june5]) {
+            const { party, send, form } = await withDeadline(kind, june5);
+            if (way.includes(409)) {
+              expect((await send({ ...form, title: 'Fest' })).status).toBe(303);
+            }
+            let page: Fields = { ...form, start_date: `${YEAR}-06-${day}`, rsvp_date: before };
+            let isTouched = before !== june5;
+            for (const status of way) {
+              const refused = await send({ ...page, title: status === 400 ? '' : 'Party' });
+              expect(refused.status).toBe(status);
+              page = { ...again(refused), title: 'Party' };
+            }
+            if (choice !== undefined && choice !== page.rsvp_date) isTouched = true;
+            const last = { ...page, rsvp_date: choice ?? page.rsvp_date ?? '' };
+            // Changed and changed back on the same page is not touched. Nobody could tell.
+            if (way.length === 0 && last.rsvp_date === june5) isTouched = false;
+            const expected = isTouched ? last.rsvp_date : `${YEAR}-06-${day}`;
+            const stored = await app.readEvent(party);
+            const answer = await send(last);
+            if (expected > `${YEAR}-06-${day}`) {
+              expect(answer.status).toBe(400);
+              expect(visibleText(answer.body)).toContain('cannot be after the day of the start');
+              expect(await app.readEvent(party)).toEqual(stored);
+              continue;
+            }
+            expect(answer.status).toBe(303);
+            const first = await app.readEvent(party);
+            expect(first.rsvpDate).toBe(expected);
+            // Once more, also at the same moment, it changes nothing.
+            const twice = await Promise.all([send(last), send(last)]);
+            expect(twice.map(({ status }) => status)).toEqual([303, 303]);
+            expect(await app.readEvent(party)).toEqual(first);
+          }
+        }
+      );
+    });
 
     test('still follows after a problem and after a conflict', async () => {
       const { party, send, form } = await withDeadline('published', `${YEAR}-06-05`);

@@ -1,4 +1,3 @@
-import { followStart } from '#lib/deadline.ts';
 import {
   MAX_ADDRESS,
   MAX_DESCRIPTION,
@@ -53,15 +52,11 @@ interface Result {
 /**
  * Reads the fields of a new or changed event. Never throws, whatever the form contains. `now`
  * comes from the clock of Postgres. `stored` is the event as it is now. Its deadline may have passed,
- * because the host can still change everything else. When it is on the day of the start, it moves with
- * it, as `updateEvent` does it. The form also says that by itself, see `movingDeadline`. So the same
- * form always means the same, also when it arrives once more after the change that it has made.
+ * because the host can still change everything else. Whether the deadline moves with the start is only
+ * up to the form, see `movingDeadline`, and never to what is stored. So the same form always means the
+ * same, also when it arrives once more after the change that it has made.
  */
-export function readEvent(
-  form: FormData,
-  now: Date,
-  stored?: Pick<Event, 'rsvpDate' | 'startsAt' | 'timezone'>
-): Result {
+export function readEvent(form: FormData, now: Date, stored?: Pick<Event, 'rsvpDate'>): Result {
   const values = readEventValues(form);
   const { title, hostName, startDate, startTime, endDate, endTime } = values;
   const { timeZone, location, address, description, locale } = values;
@@ -104,16 +99,9 @@ export function readEvent(
 
   // Both stay as they are when the form does not have them.
   const { rsvpDate: chosen } = values;
-  let rsvpDate = chosen;
-  const opened = readMovingDeadline(form);
-  let movingDeadline = opened;
-  if (chosen && start instanceof Date) {
-    if (chosen === opened) {
-      movingDeadline = rsvpDate = toLocal(start, zone).date;
-    } else if (chosen === stored?.rsvpDate) {
-      rsvpDate = followStart(chosen, stored, { startsAt: start, timezone: zone });
-    }
-  }
+  // Once the host has chosen another day, that one stands for itself, also in the corrected form.
+  const moves = !!chosen && chosen === readMovingDeadline(form);
+  const rsvpDate = moves && start instanceof Date ? toLocal(start, zone).date : chosen;
   if (rsvpDate) {
     if (!isDate(rsvpDate)) problems.rsvpDate = 'invalid';
     else if (knowsZone && rsvpDate !== stored?.rsvpDate && rsvpDate < toLocal(now, zone).date) {
@@ -132,8 +120,8 @@ export function readEvent(
     end === 'skipped' ||
     Object.keys(problems).length > 0
   ) {
-    // Exactly what has arrived, like the values.
-    return { values, problems, movingDeadline: opened };
+    // Contains the day that has arrived, like the values.
+    return { values, problems, movingDeadline: moves ? chosen : '' };
   }
   const input = {
     title,
@@ -153,13 +141,13 @@ export function readEvent(
     silenceMeans,
     allowMaybe: values.allowMaybe
   };
-  return { input, values, problems, movingDeadline };
+  return { input, values, problems, movingDeadline: (moves && rsvpDate) || '' };
 }
 
 /**
  * The deadline that a form for these values contains, if it is on the day of the start, and otherwise
- * nothing. The form names it in a hidden field. When the host leaves such a deadline as it is, it
- * moves with the start.
+ * nothing. The form names it in a hidden field. When the deadline that arrives is still this one, it
+ * moves with the start. Any other one is a choice of the host.
  */
 export const movingDeadline = ({
   rsvpDate,
