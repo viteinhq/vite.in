@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
 import { connect } from 'node:net';
 import path from 'node:path';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -350,6 +351,35 @@ describe.each(POSTGRES_VERSIONS)(
       const kept = await filesOf(other);
       expect((await app.post(`${party.address}/host/delete`, {}, party.cookie)).status).toBe(303);
       await noneLeft(kept);
+    });
+
+    test('a host deletes the event while a picture and the guest list are on their way', async () => {
+      const party = await app.invite({}, [{ label: 'How?' }, { label: 'When?' }]);
+      await app.crowd(party);
+      await send(party);
+      // Reads nothing at first, so that the list is on its way for as long as this takes.
+      const list = await new Promise<http.IncomingMessage>((resolve, reject) => {
+        const path = `${party.address}/host/guests/export`;
+        const options = { host: '127.0.0.1', port: app.port(), path, agent: false };
+        http.get({ ...options, headers: { cookie: party.cookie } }, resolve).on('error', reject);
+      });
+      list.on('error', () => {});
+      expect(list.statusCode).toBe(200);
+      // Whichever comes first, nothing of the picture stays.
+      const [sent, deleted] = await Promise.all([
+        send(party),
+        app.post(`${party.address}/host/delete`, {}, party.cookie)
+      ]);
+      expect(deleted.status).toBe(303);
+      expect([303, 404]).toContain(sent.status);
+      const closed = new Promise((resolve) => list.on('close', resolve));
+      list.resume();
+      await closed;
+      expect(list.complete).toBe(false);
+      expect(await app.query('select 1 from response where event_id = $1', [party.id])).toEqual([]);
+      expect(await pictureOf(party)).toBeUndefined();
+      await noneLeft();
+      expect(app.output()).not.toContain(party.publicId);
     });
 
     test('the daily run deletes the files of expired events and drafts', async () => {

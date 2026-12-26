@@ -403,7 +403,8 @@ describe('a link that gives no access', () => {
         .replace(/nonce(=\\"|-)[^"'\\]+/g, 'nonce');
     const pages = [
       ...['', '/host', '/host/preview', '/host/edit', '/host/delete', '/reply', '/more'],
-      ...['/host/questions', '/host/questions/delete', '/reply/delete', '/reply/deleted']
+      ...['/host/questions', '/host/questions/delete', '/reply/delete', '/reply/deleted'],
+      ...['/host/image', '/host/guests', '/host/guests/new', '/host/guests/export']
     ];
     for (const cookie of ['', other.cookie, `${GUEST}=${newToken()}`]) {
       for (const page of [...pages, ...pages.map((page) => `${page}/__data.json`), '/']) {
@@ -429,7 +430,9 @@ describe('a link that gives no access', () => {
           );
           if (method === 'GET' && !page.endsWith('.json') && page !== '/') {
             expect(draft.status).toBe(404);
-            expect(draft.body).toContain('<html lang="en-GB">');
+            // A file has no page of its own for errors.
+            const lang = page.endsWith('/export') ? 'en' : 'en-GB';
+            expect(draft.body).toContain(`<html lang="${lang}">`);
           }
         }
       }
@@ -537,6 +540,10 @@ describe('the right to one event or response', () => {
       ['/host/__data.json', token],
       ['/host/edit', undefined],
       ['/host/edit/__data.json', undefined],
+      ['/host/image', undefined],
+      ['/host/image/__data.json', undefined],
+      ['/host/guests', undefined],
+      ['/host/guests/__data.json', undefined],
       ['/host/delete', undefined],
       ['/host/delete/__data.json', undefined],
       ['/reply', guest.token],

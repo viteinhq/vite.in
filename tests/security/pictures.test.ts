@@ -170,9 +170,15 @@ describe('the address of a picture', () => {
 
   test('contains no name of a file, and neither does any page or log', async () => {
     const { party, picture } = await withPicture();
-    const pages = ['', '/host', '/host/image', '/host/edit', '/host/preview'];
+    await app.respond(party.address);
+    const pages = [
+      ...['', '/host', '/host/image', '/host/edit', '/host/preview'],
+      ...['/host/guests', '/host/guests/new', '/host/guests/answers', '/host/guests/export']
+    ];
     for (const page of pages) {
-      const { body } = await app.get(party.address + page, party.cookie);
+      const { status, body } = await app.get(party.address + page, party.cookie);
+      // The preview leads back, because this event is no draft.
+      expect(status, page).toBe(page === '/host/preview' ? 303 : 200);
       expect(body.includes(picture.storage_key), page).toBe(false);
       expect(body.includes(folder.path), page).toBe(false);
     }
