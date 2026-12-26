@@ -24,12 +24,24 @@
     level?: 1 | 2;
     /** Stands above everything else. A preview has none. */
     news?: EventNews;
+    /** The address of the file for calendars. A preview has none. */
+    calendar?: string;
     /** Guests can respond, or will be able to. */
     open?: boolean;
     /** The form for the response. In a preview, a note stands in its place. */
     children?: Snippet;
   }
-  let { facts, design, picture, locale, level, news, open = true, children }: Props = $props();
+  let {
+    facts,
+    design,
+    picture,
+    locale,
+    level,
+    news,
+    calendar,
+    open = true,
+    children
+  }: Props = $props();
 </script>
 
 <div lang={locale}>
@@ -48,6 +60,7 @@
     initial={facts.initial}
     {picture}
     {level}
+    calendar={calendar ? entry : undefined}
     links={facts.address ? links : undefined}
     news={news ? latest : undefined}
   >
@@ -67,6 +80,16 @@
 
 {#snippet latest()}
   {#if news}<News {news} {locale} />{/if}
+{/snippet}
+
+{#snippet entry()}
+  <!-- A file, so the browser has to load it. The caller resolves the address. -->
+  <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+  <a class="standalone" href={calendar} data-sveltekit-reload>
+    {news?.kind === 'cancelled'
+      ? m.calendar_add_cancelled({}, { locale })
+      : m.calendar_add({}, { locale })}
+  </a>
 {/snippet}
 
 {#snippet links()}

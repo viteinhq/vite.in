@@ -33,7 +33,7 @@ export function readCalendar(file: string) {
   expect(names.filter((name) => !PROPERTIES.includes(name))).toEqual([]);
   // A parameter could change the meaning of a value.
   for (const property of properties) {
-    expect(Object.keys(property.toJSON()[1] as object)).toEqual([]);
+    expect(Object.keys((property.toJSON() as unknown[])[1] as object)).toEqual([]);
   }
 
   const text = (name: string) => event.getFirstPropertyValue(name)?.toString();

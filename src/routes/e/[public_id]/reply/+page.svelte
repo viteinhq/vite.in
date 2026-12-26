@@ -4,6 +4,7 @@
   import { m } from '#lib/paraglide/messages.js';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
+  import Calendar from '../Calendar.svelte';
   import Confirm from '../Confirm.svelte';
   import DateMoved from '../DateMoved.svelte';
   import Facts from '../Facts.svelte';
@@ -16,6 +17,10 @@
   const params = $derived({ public_id: page.params.public_id ?? '' });
   /** A form that needs a correction is still about what the guest has seen first. */
   const state = $derived(form && !form.outdated ? (form.state ?? '') : data.state);
+  /** The question about a new date offers the calendar itself. */
+  const asksForDate = $derived(
+    data.asks !== undefined && data.outdated && !(form?.moved && data.open)
+  );
 </script>
 
 <svelte:head>
@@ -35,6 +40,7 @@
       id={data.id}
       status={data.response.status}
       reason={data.asks}
+      outdated={data.outdated}
       dateState={data.dateState}
       changes={false}
     />
@@ -47,6 +53,9 @@
   </ul>
   {#if data.confirmed}
     <p>{m.confirm_done()}</p>
+  {/if}
+  {#if data.offersCalendar && !asksForDate}
+    <Calendar cancelled={data.cancelled} button />
   {/if}
   {#if data.changedByHost}
     <p>{m.response_changed_by_host()}</p>
