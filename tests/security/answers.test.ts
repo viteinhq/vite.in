@@ -197,6 +197,7 @@ describe('the answers of a guest', () => {
         '/host/guests/export',
         `/host/guests/change?id=${guest.id}`,
         `/host/guests/remove?id=${guest.id}`,
+        '/host/print/card',
         '/host/questions'
       ]) {
         for (const data of ['', page === '' ? '/__data.json' : `/__data.json`]) {

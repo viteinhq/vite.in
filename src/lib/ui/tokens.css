@@ -5,6 +5,7 @@
 
   /* Type */
   --font-ui: 'Archivo Variable', Archivo, Helvetica, Arial, sans-serif;
+  --font-code: ui-monospace, Menlo, Consolas, monospace; /* addresses to type in */
   --font-body: var(--font-ui);
   --font-display: var(--font-ui);
   --text-xs: 0.8125rem; /* 13 */
@@ -121,6 +122,8 @@
   --color-success: #17663a;
   --color-focus: #1230c4;
   --color-focus-on-brand: #1230c4; /* both modes, the brand yellow never changes */
+  --paper: #ffffff; /* what is printed, in both modes */
+  --paper-ink: #000000; /* QR codes */
 }
 
 @media (prefers-color-scheme: dark) {
