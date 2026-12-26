@@ -7,7 +7,9 @@ import { getDatabase } from '#lib/server/db/client.ts';
 import { readNumbers } from '#lib/server/db/guests.ts';
 import { pauseResponses } from '#lib/server/db/host-links.ts';
 import { findOwnPicture } from '#lib/server/db/pictures.ts';
+import { findPreview } from '#lib/server/db/previews.ts';
 import { deadlineOfHost } from '#lib/server/host-page.ts';
+import { canShow } from '#lib/server/previews.ts';
 import { shareText } from '#lib/share.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -32,6 +34,8 @@ export const load: PageServerLoad = async (event) => {
     invitationLocale,
     message: shareText(hosted, invitationLocale, token),
     token,
+    hasPreview: !!(await findPreview(getDatabase(), publicId)),
+    canRetry: hosted.editable && canShow(hosted),
     /** Only for this host. The database does not know it. */
     link: `${origin}/h/${token}`
   };

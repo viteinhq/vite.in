@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { enhance } from '$app/forms';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { m } from '#lib/paraglide/messages.js';
@@ -40,6 +41,8 @@
     message={data.message}
     locale={data.invitationLocale}
     token={data.token}
+    hasPreview={data.hasPreview}
+    canRetry={data.canRetry}
   />
   <h2>{m.host_responses()}</h2>
   <div class="state">
@@ -53,7 +56,8 @@
     {/if}
     <Deadline deadline={data.deadline} />
     {#if data.open}
-      <form method="POST" action={data.paused ? '?/reopen' : '?/close'}>
+      <!-- With scripts, the page stays, and with it a message that the host has changed. -->
+      <form method="POST" use:enhance action={data.paused ? '?/reopen' : '?/close'}>
         <Button variant="secondary">{data.paused ? m.host_reopen() : m.host_close()}</Button>
       </form>
     {/if}

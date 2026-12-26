@@ -18,8 +18,12 @@
     locale: Locale;
     /** The secret part of the host's own link, so that it never becomes part of a message. */
     token: string;
+    /** False while chats show the picture of the template. */
+    hasPreview: boolean;
+    /** True when the event can get a picture of its own by saving it again. */
+    canRetry: boolean;
   }
-  let { invitation, message, locale, token }: Props = $props();
+  let { invitation, message, locale, token, hasPreview, canRetry }: Props = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
 
   // Buttons that need scripts, or something that this browser does not have, do not appear.
@@ -33,7 +37,9 @@
     canShare = 'share' in navigator;
   });
 
-  let text = $derived(message);
+  /** What the host has made of the message. It stays when the page loads its data again. */
+  let changed = $state<string>();
+  const text = $derived(changed ?? message);
   const isSecret = $derived(leaksSecretLink(text, token));
   let result = $state('');
 
@@ -80,7 +86,7 @@
       hint={m.share_message_hint()}
       error={isSecret ? m.share_message_secret() : undefined}
       lang={locale}
-      bind:value={text}
+      bind:value={() => text, (value) => (changed = value === message ? undefined : value)}
     />
   {:else}
     <h3>{m.share_message()}</h3>
@@ -95,7 +101,11 @@
     </div>
   {/if}
   <p class="hint">{m.share_whatsapp_hint()}</p>
-  <p class="hint">{m.share_preview_hint()}</p>
+  <p class="hint">
+    <span>{hasPreview ? m.share_preview_own() : m.share_preview_ready()}</span>
+    {#if !hasPreview && canRetry}<span>{m.share_preview_retry()}</span>{/if}
+    <span>{m.share_preview_kept()}</span>
+  </p>
 
   <h3>{m.print_title()}</h3>
   <p>{m.print_text()}</p>

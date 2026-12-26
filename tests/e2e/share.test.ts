@@ -1,6 +1,6 @@
 import { inflateSync } from 'node:zlib';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import jsQR from 'jsqr';
 import sharp from 'sharp';
 import type { NewEvent } from '#lib/server/db/events.ts';
@@ -156,6 +156,47 @@ test.describe('the section to share', () => {
     expect(text).toContain('2099');
   });
 
+  test('keeps a changed message when the host closes and opens the responses', async ({ page }) => {
+    test.skip(!hasScripts(), 'needs scripts');
+    await open(page);
+    const field = page.getByLabel(DE.share_message);
+    await field.fill('Komm bitte!');
+    for (const [name, state] of [
+      [DE.host_close, DE.host_closed],
+      [DE.host_reopen, DE.host_open]
+    ] as const) {
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(page.locator('#state')).toHaveText(state);
+      await expect(field).toHaveValue('Komm bitte!');
+    }
+  });
+
+  test('says which picture the chat shows, and when saving helps', async ({ page }) => {
+    const hints = [DE.share_preview_own, DE.share_preview_ready, DE.share_preview_retry];
+    const expectHints = async (...shown: string[]) => {
+      for (const hint of hints) {
+        await expect(page.getByText(hint)).toHaveCount(shown.includes(hint) ? 1 : 0);
+      }
+      await expect(page.getByText(DE.share_preview_kept)).toBeVisible();
+    };
+    // Published past the form, so it has no picture of its own.
+    // Its start is one that the form accepts.
+    const { path } = await open(page, { startsAt: new Date(Date.now() + 9 * 24 * 60 * 60 * 1000) });
+    await expectHints(DE.share_preview_ready, DE.share_preview_retry);
+    await page.goto(`${path}/host/edit`);
+    await settle(page);
+    await page.getByRole('button', { name: DE.edit_save, exact: true }).click();
+    await page.waitForURL(/\/host$/);
+    await expectHints(DE.share_preview_own);
+    // Neither letters that are missing nor an event that has begun change by saving.
+    await open(page, { title: 'День рождения' });
+    await expectHints(DE.share_preview_ready);
+    const { path: begun } = await open(page);
+    await start(begun);
+    await page.reload();
+    await expectHints(DE.share_preview_ready);
+  });
+
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`is accessible and nothing sticks out, ${colorScheme}`, async ({ page }) => {
       test.skip(!hasScripts(), 'the check itself needs scripts');
@@ -195,6 +236,35 @@ async function readCode(picture: Buffer) {
 }
 /** Millimetres of a length on the screen, where an inch has 96 pixels. */
 const mm = (pixels: number) => (pixels * 25.4) / 96;
+
+/** The darkest point in the free space of a code: four modules on every side. White is 255. */
+async function darkestAround(page: Page, code: Locator) {
+  const box = await code.boundingBox();
+  if (!box) throw new Error('Nothing is drawn');
+  const modules = Number((await code.getAttribute('viewBox'))?.split(' ')[2]);
+  const free = (4 * box.width) / modules;
+  const { data, info } = await sharp(
+    await page.screenshot({
+      clip: {
+        ...{ x: box.x - free, y: box.y - free },
+        ...{ width: box.width + 2 * free, height: box.height + 2 * free }
+      }
+    })
+  )
+    .greyscale()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const border = Math.floor((free * info.width) / (box.width + 2 * free)) - 2;
+  let darkest = 255;
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const isInside =
+        x >= border && x < info.width - border && y >= border && y < info.height - border;
+      if (!isInside) darkest = Math.min(darkest, data[y * info.width + x] ?? 0);
+    }
+  }
+  return darkest;
+}
 
 /** What is on the paper of a PDF, in millimetres: its pages, and the shapes with many corners. */
 function readPdf(pdf: Buffer) {
@@ -297,32 +367,7 @@ test.describe('the printed invitation', () => {
           if (!outside || !box) throw new Error('Nothing is drawn');
           expect(mm(box.width)).toBeGreaterThanOrEqual(30);
           expect(mm(box.height)).toBeCloseTo(mm(box.width), 1);
-          // The free space around it: four modules, on all sides nothing but white.
-          const modules = Number(
-            (await card.locator('.code').getAttribute('viewBox'))?.split(' ')[2]
-          );
-          const free = (4 * box.width) / modules;
-          const { data, info } = await sharp(
-            await page.screenshot({
-              clip: {
-                ...{ x: box.x - free, y: box.y - free },
-                ...{ width: box.width + 2 * free, height: box.height + 2 * free }
-              }
-            })
-          )
-            .greyscale()
-            .raw()
-            .toBuffer({ resolveWithObject: true });
-          const border = Math.floor((free * info.width) / (box.width + 2 * free)) - 2;
-          let darkest = 255;
-          for (let y = 0; y < info.height; y++) {
-            for (let x = 0; x < info.width; x++) {
-              const isInside =
-                x >= border && x < info.width - border && y >= border && y < info.height - border;
-              if (!isInside) darkest = Math.min(darkest, data[y * info.width + x] ?? 0);
-            }
-          }
-          expect(darkest).toBe(255);
+          expect(await darkestAround(page, card.locator('.code'))).toBe(255);
           // Enough for the shortest addresses, too, whose modules are the largest.
           expect(mm(box.x - outside.x)).toBeGreaterThan(8.9);
         }
@@ -392,6 +437,34 @@ test.describe('the printed invitation', () => {
         expect(reply - texts, theme).toBeGreaterThan(0);
         expect(inside, theme).toBe(true);
         expect(await page.locator('.code').count()).toBe(1);
+      }
+    });
+  }
+
+  const everywhere = (letter: string): Partial<NewEvent> => ({
+    ...{ title: letter.repeat(120), hostName: letter.repeat(80), locationName: letter.repeat(80) },
+    ...{ address: letter.repeat(500), rsvpDate: '2099-06-05', endsAt: END }
+  });
+  for (const [name, values] of Object.entries({
+    Ethiopic: everywhere('\u1220'),
+    Chinese: everywhere('\u8b1d'),
+    'the widest signs': everywhere('\ufdfd'),
+    'marks above and below': {
+      ...everywhere('W'),
+      address: `W${'\u0323\u0301'.repeat(30)}`.repeat(8)
+    },
+    'a mark in every line': { ...everywhere('W'), hostName: `W${'\u0323'.repeat(79)}` }
+  } satisfies Record<string, Partial<NewEvent>>)) {
+    test(`no text ever reaches the code: ${name}`, async ({ page }) => {
+      const { path, invitation } = await open(page, values);
+      for (const theme of THEMES) {
+        await change(path, { theme });
+        await page.emulateMedia({ media: 'print' });
+        await page.goto(`${path}/host/print/card`);
+        await page.evaluate(() => document.fonts.ready);
+        expect(await darkestAround(page, page.locator('.code')), theme).toBe(255);
+        const code = await readCode(await page.locator('.card').screenshot());
+        expect(code?.data === invitation, theme).toBe(true);
       }
     });
   }

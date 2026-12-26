@@ -4,8 +4,8 @@ import type { Locale } from './paraglide/runtime.js';
 
 // Texts and addresses with which a host passes an invitation on. The server sends nothing.
 
-/** The secret part of a link has 43 characters, see `token.ts` on the server. */
-const SECRET_LINK = /\/[hra]\/[\w-]{43}/;
+/** The secret part of a link has exactly 43 characters, see `token.ts` on the server. */
+const SECRET_LINK = /\/[hra]\/[\w-]{43}(?![\w-])/;
 const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}]/gu;
 
 /** Resolves characters that are written with a percent sign, as often as that is nested. */
@@ -27,7 +27,8 @@ export function leaksSecretLink(text: string, token: string): boolean {
   const plain = decoded(text.normalize('NFKC')).normalize('NFKC');
   if (plain.replace(/[^\w-]/g, '').includes(token)) return true;
   // Of others, only what is written as a link. Any words after `/h/` would look like one otherwise.
-  return SECRET_LINK.test(plain.replace(INVISIBLE, ''));
+  // What nobody sees can stand inside of a link or end it, such as a line break.
+  return ['', ' '].some((between) => SECRET_LINK.test(plain.replace(INVISIBLE, between)));
 }
 
 interface Shared {

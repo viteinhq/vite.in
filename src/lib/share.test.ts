@@ -39,7 +39,11 @@ test.each([
   ['encoded twice', encodeURIComponent(LINK.replace('A', '%41'))],
   ['in wide letters', LINK.replace(/[A-z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0))],
   ['of another event', 'https://party.example/h/' + 'z'.repeat(43)],
-  ['of a guest', 'https://party.example/r/' + 'z'.repeat(43)]
+  ['of a guest', 'https://party.example/r/' + 'z'.repeat(43)],
+  ['of a guest, with text in the next line', `https://a.example/r/${'z'.repeat(43)}\nHello`],
+  ['of a guest, with something behind it', `https://a.example/r/${'z'.repeat(43)}?a=b`],
+  ['of a guest, over two lines', `https://a.example/r/${'z'.repeat(20)}\n${'z'.repeat(23)}`],
+  ['with more characters behind it', `${LINK}and-more`]
 ])('a secret link is found: %s', (_, text) => {
   expect(leaksSecretLink(`Come!\n${text}`, TOKEN)).toBe(true);
 });
@@ -47,7 +51,9 @@ test.each([
 test('any other text is fine', () => {
   for (const text of [
     ...['', 'Come!', INVITATION, 'https://party.example/h/', '100 % fun', '%', '%zz'],
-    'https://maps.example/r/short'
+    'https://maps.example/r/short',
+    'https://blog.example/a/how-we-celebrated-our-summer-party-in-the-old-garden',
+    `https://blog.example/h/${'z'.repeat(44)}\nHello`
   ]) {
     expect(leaksSecretLink(text, TOKEN)).toBe(false);
   }
