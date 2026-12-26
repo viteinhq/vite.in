@@ -110,3 +110,6 @@
 - A cancelled event has no card to print.
 - A migration adds what has changed and when, the message of a cancellation, and when a guest has confirmed. Stored responses count as confirmed at the moment of the update. An older version of the app keeps working with the new database. It does not record that it has moved a start, so earlier responses still count as confirmed then.
 - The page of the host shows the true state of the responses after closing and opening them, also when loading fails, and sends the form only once.
+- Guests add the event to their calendar with one tap, on the invitation and after responding with "Yes" or "Maybe", also without JavaScript. The file is at `/e/…/calendar.ics`. It contains title, start, end, place, address, host and the link of the invitation, and no link that belongs to one person. Times are in UTC. An event without an end takes three hours in the calendar.
+- When the start moves, the page that asks guests for a confirmation says that an earlier entry in their calendar is out of date, and offers the new one. A cancelled event offers a file that says so. Every important change, cancellation and withdrawal gives the entry a higher version, so that calendars can replace the one before.
+- A migration adds this version to events. It starts at 0.
