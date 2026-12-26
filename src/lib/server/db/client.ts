@@ -2,15 +2,10 @@ import { Socket } from 'node:net';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type Client, type PoolClient, type PoolConfig, type QueryConfig } from 'pg';
 import { describeDatabaseError } from './migrate.ts';
+import { LOCK_TIMEOUT, patiently } from './retry.ts';
 
 /** How long a request waits for a free connection or a new one. */
 const TIMEOUT = 3_000;
-
-/**
- * Two requests for the same event only wait for each other for some milliseconds. If a lock stays
- * longer, something else holds it. The request then fails and frees its connection for others.
- */
-const LOCK_TIMEOUT = 500;
 
 /** Shorter than `TIMEOUT`, so that a slow query ends before those who wait give up. */
 const STATEMENT_TIMEOUT = 2_500;
@@ -106,9 +101,17 @@ export function openDatabase(databaseUrl: string): void {
 export const openJobPool = (databaseUrl: string) =>
   openPool(databaseUrl, { ...JOBS, application_name: 'vitein-jobs' });
 
+/**
+ * The database for one request. Its transactions run again when they have waited too long for a
+ * lock, so nothing in them may have an effect outside of the database.
+ */
 export function getDatabase(): NodePgDatabase {
   if (!pool) throw new Error('The database is not open');
-  return drizzle({ client: pool });
+  const db = drizzle({ client: pool });
+  const transaction = db.transaction.bind(db);
+  const patient = patiently();
+  db.transaction = (...values) => patient(() => transaction(...values));
+  return db;
 }
 
 // The time limit covers a Postgres that accepts connections but no longer answers.

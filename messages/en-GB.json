@@ -79,6 +79,7 @@
   "not_found_text": "Open the link you received again. If it does not work, it is no longer valid.",
   "error_title": "Something went wrong",
   "error_text": "Please try again later.",
+  "busy_text": "Others are changing the same event at this moment. Nothing was saved. Go back and send it again.",
   "too_large_text": "That was too much text. Go back and shorten it.",
   "home_create": "Create an invitation",
   "home_benefit": "Create an invitation without an account, share the link and see who is coming.",

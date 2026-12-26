@@ -256,13 +256,13 @@ describe.each(POSTGRES_VERSIONS)('the rules for responses on Postgres %i', (vers
         press(party, 'close'),
         ...Array.from({ length: 12 }, () => app.respond(party.address))
       ]);
-      const count500 = answers.filter(({ status }) => status === 500).length;
-      await expect.poll(() => waitedTooLong() - before).toBe(count500);
+      const refused = answers.filter(({ status }) => status === 503).length;
+      await expect.poll(() => waitedTooLong() - before).toBe(refused);
       const [closed, ...guests] = answers;
-      if (closed?.status === 500) expect((await press(party, 'close')).status).toBe(303);
+      if (closed?.status === 503) expect((await press(party, 'close')).status).toBe(303);
       else expect(closed?.status).toBe(303);
       const stored = guests.filter(({ status }) => status === 303);
-      for (const { status } of guests) expect([303, 409, 500]).toContain(status);
+      for (const { status } of guests) expect([303, 409, 503]).toContain(status);
       expect(await count('response', party)).toBe(stored.length);
       expect((await app.respond(party.address)).status).toBe(409);
     });

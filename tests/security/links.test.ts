@@ -945,8 +945,8 @@ test('while something else locks an event, all others stay reachable', async () 
     ]);
     expect([sent.status, page.status, health.status]).toEqual([303, 200, 200]);
     for (const { status, body } of await Promise.all(waiting)) {
-      expect(status).toBe(500);
-      expect(body).toContain('Please try again later.');
+      expect(status).toBe(503);
+      expect(body).toContain('Others are changing the same event at this moment.');
     }
   } finally {
     await client.query('rollback');
