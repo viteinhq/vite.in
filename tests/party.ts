@@ -9,6 +9,7 @@ import type { NewEvent } from '#lib/server/db/events.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { listQuestions } from '#lib/server/db/questions.ts';
 import { event, question, response } from '#lib/server/db/schema.ts';
+import { stateOf } from '#lib/server/response-state.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from './app.ts';
 import { usePostgres } from './db/postgres.ts';
@@ -39,8 +40,11 @@ export interface Guest {
 }
 type Fields = Record<string, string>;
 
-/** Starts everything before the tests of a file or a group, and ends it afterwards. */
-export function useParty(version: Parameters<typeof usePostgres>[0]) {
+/**
+ * Starts everything before the tests of a file or a group, and ends it afterwards. Node loads the
+ * module `probe` before the app.
+ */
+export function useParty(version: Parameters<typeof usePostgres>[0], probe?: URL) {
   const postgres = usePostgres(version);
   let app: ReturnType<typeof startApp>;
   let port: number;
@@ -54,7 +58,7 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
     try {
       // Nothing may depend on the time zone of the server.
       process.env.TZ = 'Pacific/Kiritimati';
-      app = startApp({ ORIGIN, PORT: String(port), DATABASE_URL: url });
+      app = startApp({ ORIGIN, PORT: String(port), DATABASE_URL: url }, probe);
     } finally {
       if (TZ === undefined) delete process.env.TZ;
       else process.env.TZ = TZ;
@@ -135,6 +139,33 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
       { id: guest.id, name: 'Mia', status: 'yes', ...fields },
       guest.cookie
     );
+  /** Sends the form of a host for somebody who has responded in person. */
+  const enter = (
+    party: Party,
+    fields: Fields = {},
+    { key = randomUUID(), cookie = party.cookie }: { key?: string; cookie?: string } = {}
+  ) =>
+    post(
+      `${party.address}/host/guests/new`,
+      { key, name: 'Rosa', status: 'yes', age: 'adult', ...fields },
+      cookie
+    );
+  /** Sends the form of a host for a response, by default as opened a moment ago. */
+  const correct = async (
+    party: Party,
+    guest: { id: string },
+    fields: Fields = {},
+    { state, cookie = party.cookie }: { state?: string; cookie?: string } = {}
+  ) => {
+    const now = await read(guest);
+    return post(
+      `${party.address}/host/guests/change?id=${guest.id}`,
+      { state: state ?? (now ? stateOf(now) : 'x'), status: 'yes', ...fields },
+      cookie
+    );
+  };
+  const takeOut = (party: Party, { id }: { id: string }, cookie = party.cookie) =>
+    post(`${party.address}/host/guests/remove?id=${id}`, {}, cookie);
   /** What the database contains about a guest. */
   const read = async ({ id }: { id: string }) => {
     const [found] = await db
@@ -142,6 +173,23 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
       .from(response)
       .where(eq(response.id, id));
     return found;
+  };
+  /** Fills an event with 500 responses, each with everything as long as possible. */
+  const crowd = async ({ id }: { id: string }) => {
+    await pool.query(
+      `with added as (
+         insert into response (event_id, guest_name, status, note, edit_token_hash)
+         select $1::uuid, repeat('🎉', 80), 'yes', repeat('🎉', 500), $1::text || '-' || n
+         from generate_series(1, 500) n returning id
+       ), companions as (
+         insert into companion (response_id, is_child, name)
+         select id, n > 5, repeat('🎉', 80) from added, generate_series(1, 10) n
+       )
+       insert into answer (event_id, response_id, question_id, value)
+       select $1::uuid, added.id, question.id, repeat('🎉', 500) from added, question
+       where question.event_id = $1::uuid`,
+      [id]
+    );
   };
   const readEvent = async ({ id }: { id: string }) => {
     const [found] = await db.select().from(event).where(eq(event.id, id));
@@ -155,7 +203,7 @@ export function useParty(version: Parameters<typeof usePostgres>[0]) {
   };
 
   return {
-    ...{ get, post, invite, respond, change, read, readEvent, set },
+    ...{ get, post, invite, respond, change, enter, correct, takeOut, crowd, read, readEvent, set },
     questionsOf: ({ id }: { id: string }) => listQuestions(db, id),
     query: async <Row extends object>(text: string, values: unknown[] = []) =>
       (await pool.query<Row>(text, values)).rows,

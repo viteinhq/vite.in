@@ -1,0 +1,66 @@
+import { redirect, type RequestEvent } from '@sveltejs/kit';
+import { formatDay } from '#lib/deadline.ts';
+import { toLocal } from '#lib/event-time.ts';
+import type { Locale } from '#lib/paraglide/runtime.js';
+import { requireHost } from './access.ts';
+
+// What the pages of a host about responses have in common.
+
+type Hosted = Awaited<ReturnType<typeof requireHost>>['hosted'];
+
+/**
+ * Returns the event and the token if the visitor may manage it, and it is no longer a draft. Nobody
+ * can respond to a draft, so the host gets its preview instead. For anybody else, status 404.
+ */
+export async function requirePublished(event: RequestEvent<{ public_id: string }>) {
+  const publicId = event.params.public_id;
+  const { token, hosted } = await requireHost(event, publicId);
+  if (hosted.status === 'draft') redirect(303, `/e/${publicId}/host/preview`);
+  return { right: { publicId, token }, hosted };
+}
+
+/** Until when guests should respond, and what no response means. */
+export function deadlineOfHost(
+  { rsvpDate, silenceMeans, startsAt, timezone }: Hosted,
+  locale: Locale
+) {
+  const yearOfEvent = toLocal(startsAt, timezone).date.slice(0, 4);
+  return rsvpDate
+    ? { date: formatDay(rsvpDate, locale, yearOfEvent), silenceIsNo: silenceMeans === 'no' }
+    : undefined;
+}
+
+/** Reads the number of a page from the address. The first one for everything that is no number. */
+export function pageNumber({ url }: RequestEvent): number {
+  const text = url.searchParams.get('page') ?? '';
+  return /^\d{1,3}$/.test(text) ? Number(text) : 1;
+}
+
+const COOKIE = 'host_done';
+/** What a host has done with a response, or that there is nothing left to do it with. */
+const DONE = ['added', 'changed', 'removed', 'gone'] as const;
+export type Done = (typeof DONE)[number];
+/** Long enough for a slow page. */
+const MAX_AGE = 60;
+
+const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>) => ({
+  path: `/e/${params.public_id}/host/guests`,
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: url.protocol === 'https:'
+});
+
+/** Leads back to all guests. The page says once what has happened, and its address never does. */
+export function finish(event: RequestEvent<{ public_id: string }>, done: Done): never {
+  const { path, ...rules } = rulesFor(event);
+  event.cookies.set(COOKIE, done, { ...rules, path, maxAge: MAX_AGE });
+  redirect(303, path);
+}
+
+/** What the page has to say, only once. */
+export function takeDone(event: RequestEvent<{ public_id: string }>): Done | undefined {
+  const value = event.cookies.get(COOKIE);
+  if (value === undefined) return undefined;
+  event.cookies.delete(COOKIE, rulesFor(event));
+  return DONE.find((done) => done === value);
+}

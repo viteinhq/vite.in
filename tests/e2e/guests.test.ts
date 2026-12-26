@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { Pool } from 'pg';
 import { expect, test, type Page } from '@playwright/test';
-import { createEvent, databaseUrl, responses } from './event.ts';
+import { createEvent, databaseUrl, openGuests, responses } from './event.ts';
 
 // The pages of 0.4 with the components of 0.5.
 
@@ -100,8 +100,9 @@ test('host and guest see the lines of a note, and long words wrap', async ({ pag
   await page.getByLabel('Ja', { exact: true }).check();
   await page.getByLabel('Notiz').fill(note);
   await page.getByRole('button', { name: 'Antwort senden' }).click();
-  for (const address of [`${invitation}/reply`, hostLink]) {
-    await page.goto(address);
+  for (const isHost of [false, true]) {
+    if (isHost) await openGuests(page, hostLink);
+    else await page.goto(`${invitation}/reply`);
     const detail = responses(page).locator('.detail');
     // Unlike the content, this is the text as it appears, with its lines.
     expect(await detail.innerText()).toBe(note);

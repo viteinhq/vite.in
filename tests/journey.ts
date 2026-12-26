@@ -41,6 +41,16 @@ const TEXTS = {
     three: '2 Erwachsene, 2 Kinder',
     nobody: '0 Erwachsene, 0 Kinder',
     maybeOne: '0 Erwachsene, 1 Kind',
+    guests: 'Gästeliste ansehen',
+    add: 'Gast eintragen',
+    guestName: 'Name',
+    added: 'Der Gast ist eingetragen.',
+    byHost: 'von dir eingetragen',
+    correct: 'Korrigieren',
+    saveCorrection: 'Korrektur speichern',
+    takeOut: 'Entfernen',
+    takeOutButton: 'Antwort entfernen',
+    back: 'Zurück zur Verwaltung',
     remove: 'Event löschen',
     count: '2 Antworten',
     warning: 'Deine Gäste werden nicht benachrichtigt.',
@@ -87,6 +97,16 @@ const TEXTS = {
     three: '2 adults, 2 children',
     nobody: '0 adults, 0 children',
     maybeOne: '0 adults, 1 child',
+    guests: 'Show the guest list',
+    add: 'Add a guest',
+    guestName: 'Name',
+    added: 'The guest has been added.',
+    byHost: 'added by you',
+    correct: 'Correct',
+    saveCorrection: 'Save the correction',
+    takeOut: 'Remove',
+    takeOutButton: 'Remove the response',
+    back: 'Back to your event',
     remove: 'Delete event',
     count: '2 responses',
     warning: 'Your guests are not notified.',
@@ -263,7 +283,32 @@ export async function travel(browser: Browser, options: Options): Promise<string
     await reload();
     await expect(figures.locator('strong')).toHaveText('0');
     await expect(figures).toContainText(t.maybeOne);
+    // The names are one tap away.
+    await host.getByRole('link', { name: t.guests }).click();
+    await expect(host).toHaveURL(`${draft}/host/guests`);
+    await expect(figures).toContainText(t.maybeOne);
     await expect(host.getByText('Mia Beispiel')).toBeVisible();
+    await host.getByRole('link', { name: t.add, exact: true }).click();
+
+    // Somebody has told the host in person. The entry can be corrected and removed again.
+    const choose = (name: string) => host.getByLabel(name, { exact: true });
+    await choose(t.guestName).fill('Tante Rosa');
+    await choose(t.yes).check();
+    await choose(t.adults).fill('1');
+    await button(t.add).click();
+    await expect(host.getByRole('status')).toContainText(t.added);
+    await expect(figures.locator('strong')).toHaveText('2');
+    const rosa = host.getByRole('listitem').filter({ hasText: 'Tante Rosa' });
+    await expect(rosa).toContainText(t.byHost);
+    await rosa.getByRole('link', { name: t.correct }).click();
+    await choose(t.maybe).check();
+    await button(t.saveCorrection).click();
+    await expect(figures.locator('strong')).toHaveText('0');
+    await rosa.getByRole('link', { name: t.takeOut }).click();
+    await expect(host.getByText('Tante Rosa')).toBeVisible();
+    await button(t.takeOutButton).click();
+    await expect(rosa).toHaveCount(0);
+    await host.getByRole('link', { name: t.back }).click();
 
     // 6 Delete: a page asks first, and visiting it deletes nothing.
     await host.getByRole('link', { name: t.remove }).click();

@@ -3,12 +3,12 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { MAX_RESPONSES } from '#lib/server/db/events.ts';
-import { listResponses } from '#lib/server/db/host-links.ts';
 import { event } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { DUMP, usePostgres } from '../db/postgres.ts';
 import { request, submit } from '../http.ts';
+import { listResponses } from '../response.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.
 

@@ -11,6 +11,15 @@ export function formatEventDate(instant: Date, timeZone: string, locale: string)
   return new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone }).format(instant);
 }
 
+/** Such as `12. Juni 2027, 18:05`, for the moment when something has happened. */
+export function formatMoment(instant: Date, timeZone: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone
+  }).format(instant);
+}
+
 /** Such as `27`. */
 export function formatEventDay(instant: Date, timeZone: string, locale: string): string {
   const parts = new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone }).formatToParts(

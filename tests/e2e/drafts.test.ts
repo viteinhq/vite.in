@@ -498,6 +498,15 @@ test.describe('the live preview', () => {
         await route.continue();
       });
       await page.goto('/new', { waitUntil: 'commit' });
+      // Without its styles, the page has other places. The fonts only begin to load with them.
+      await page.waitForFunction(() => {
+        const styles = [...document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')];
+        return (
+          document.readyState !== 'loading' &&
+          styles.length > 0 &&
+          styles.every(({ sheet }) => sheet !== null)
+        );
+      });
       await page.evaluate(() => document.fonts.ready);
       const place = () =>
         page.locator('form:has([name=title])').evaluate((form) => {

@@ -136,7 +136,10 @@ describe.each(POSTGRES_VERSIONS)(
 
       await migrateDatabase(url);
       expect(await read()).toEqual(
-        before.map((row) => ({ ...row, guest_status_at: row.created_at }))
+        before.map((row) => ({
+          ...{ ...row, guest_status_at: row.created_at },
+          ...{ added_by_host: false, changed_by_host_at: null, entry_key: null }
+        }))
       );
       expect(
         await rows(url, 'select allow_maybe, rsvp_date, rsvp_deadline, silence_means from event')
@@ -153,6 +156,44 @@ describe.each(POSTGRES_VERSIONS)(
         "select guest_status_at = created_at as same from response where edit_token_hash = 'c'"
       );
       expect(late).toEqual({ same: true });
+      await postgres.run(url, 'delete from event');
+      expect(await read()).toEqual([]);
+    });
+
+    test('responses from before the guest list keep everything, next to those without a link', async () => {
+      const url = await postgres.createDatabase();
+      await migrateFirst(
+        url,
+        MIGRATIONS.findIndex((name) => name.endsWith('_guest_overview'))
+      );
+      await postgres.run(
+        url,
+        "insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, status, delete_after) values ('one', 'Party', 'plakat', 'de', now() + interval '9 days', 'Europe/Zurich', 'Kim', 'published', now() + interval '39 days')"
+      );
+      // As the version before writes and reads them. It may still run in another container.
+      const newResponse = (hash: string) =>
+        `insert into response (event_id, guest_name, status, edit_token_hash) select id, 'Ada', 'yes', '${hash}' from event`;
+      const find = (hash: string) =>
+        rows(url, `select guest_name from response where edit_token_hash = '${hash}'`);
+      await postgres.run(url, newResponse('a'));
+      const read = () => rows(url, 'select * from response order by edit_token_hash');
+      const before = await read();
+
+      await migrateDatabase(url);
+      expect(await read()).toEqual(
+        before.map((row) => ({
+          ...{ ...row, added_by_host: false, changed_by_host_at: null, entry_key: null }
+        }))
+      );
+      await postgres.run(
+        url,
+        "insert into response (event_id, guest_name, status, added_by_host, entry_key) select id, 'Rosa', 'yes', true, gen_random_uuid() from event"
+      );
+      await postgres.run(url, newResponse('b'));
+      await postgres.run(url, "update response set status = 'no' where edit_token_hash = 'a'");
+      expect(await find('a')).toEqual([{ guest_name: 'Ada' }]);
+      expect(await find('')).toEqual([]);
+      expect((await read()).map((row) => row.status)).toEqual(['no', 'yes', 'yes']);
       await postgres.run(url, 'delete from event');
       expect(await read()).toEqual([]);
     });

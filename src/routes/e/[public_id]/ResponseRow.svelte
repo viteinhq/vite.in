@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { m } from '#lib/paraglide/messages.js';
   import { answerText, questionLabel } from '#lib/question-text.ts';
   import { type Answers, type Question } from '#lib/question.ts';
@@ -17,13 +18,16 @@
       companionChildren: number;
       adultNames: string[];
       childNames: string[];
-      answers: Answers;
+      answers?: Answers;
       /** Only the host sees that the guest has decided after the deadline. */
       late?: boolean;
     };
-    questions: Question[];
+    questions?: Question[];
+    /** Also names the questions without an answer. */
+    complete?: boolean;
+    children?: Snippet;
   }
-  let { response, questions }: Props = $props();
+  let { response, questions = [], complete = false, children }: Props = $props();
   const detail = $derived.by(() => {
     const people = peopleOf(response);
     // An adult who comes alone is the normal case.
@@ -39,7 +43,11 @@
       .join('\n');
   });
   const status = $derived(RESPONSE_LABELS[response.status]());
-  const answered = $derived(questions.filter(({ id }) => response.answers[id] !== undefined));
+  const shown = $derived(
+    questions
+      .map((question) => ({ question, value: response.answers?.[question.id] }))
+      .filter(({ value }) => complete || value !== undefined)
+  );
 </script>
 
 <ListRow
@@ -47,12 +55,13 @@
   {detail}
   status={response.late ? m.host_late({ status }) : status}
 >
-  {#if answered.length > 0}
+  {@render children?.()}
+  {#if shown.length > 0}
     <dl>
-      {#each answered as question (question.id)}
+      {#each shown as { question, value } (question.id)}
         <div>
           <dt>{questionLabel(question)}</dt>
-          <dd>{answerText(question, response.answers[question.id] ?? '')}</dd>
+          <dd>{value === undefined ? m.answers_unanswered() : answerText(question, value)}</dd>
         </div>
       {/each}
     </dl>

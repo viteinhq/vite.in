@@ -51,6 +51,8 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 
 **Den Proxy keine Seiten komprimieren lassen.** Die App komprimiert ihre Dateien und die Seite der Einladung selbst. Alle anderen Seiten lässt sie absichtlich unkomprimiert, weil sie geheime Links enthalten können.
 
+**Der Proxy muss mit der App HTTP/1.1 sprechen.** Nur so erkennt er, dass eine Gästeliste beim Herunterladen abgebrochen ist, und reicht sie nicht als vollständige Datei weiter. Caddy macht das von sich aus. nginx vor Version 1.29.7 braucht dafür die Zeile `proxy_http_version 1.1;`, siehe die [Dokumentation von nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_http_version).
+
 **Adressen mit geheimen Links gehören nicht ins Log.** Wer eine Adresse unter `/h/` oder `/r/` liest, kann das Event verwalten oder die Antwort ändern. Die App schreibt diese Adressen nie ins Log. Der Proxy davor darf es auch nicht tun, weder im Zugriffslog noch bei Fehlern. Das betrifft die aufgerufene Adresse, das Ziel einer Weiterleitung in der Kopfzeile `Location`, etwa von `http://` auf `https://`, und die vorherige Adresse in der Kopfzeile `Referer`. Ein vollständiges Beispiel für [Caddy](https://caddyserver.com), das sich auch um das Zertifikat für HTTPS kümmert:
 
 ```caddyfile
@@ -78,6 +80,8 @@ example.com {
 }
 ```
 
+Caddy bricht eine Antwort von sich aus ab, wenn eine Minute lang nichts weitergeht ([`write_idle`](https://caddyserver.com/docs/caddyfile/options)). Mit diesem Beispiel kam die grösste Gästeliste, rund 10 MB, über Leitungen mit 90 bis 1000 kbit/s ganz an. Liest dagegen ein Empfänger über HTTP/2 selbst nur langsam, kann der Download nach einer Minute enden, und zwar als gescheitert und nicht als vollständig. Das hängt davon ab, wie viel er auf einmal annimmt (Fenster). Node mit einem Fenster von 4 MB verlor die Verbindung nach 61 Sekunden, curl und Node mit dem üblichen Fenster luden nach 150 bis 200 Sekunden noch.
+
 Statt des geheimen Teils steht damit nur ein Strich im Log, etwa `/h/-` oder `/r/-`. Ein kodierter Buchstabe bleibt kodiert, aus `/%68/…` wird also `/%68/-`. Die Regel erkennt auch Grossbuchstaben (`/H/`), doppelte Schrägstriche, den umgekehrten Schrägstrich und Links in einer Abfrage (`?next=/h/…`). Vor und nach dem Buchstaben muss ein Trennzeichen stehen. Buchstabe und Trennzeichen dürfen mit Prozentzeichen kodiert sein (`/%68/`, `%2Fh%2F`). Mehrfach kodiert erkennt sie die Regel nur, wenn jedes Mal bloss das Prozentzeichen selbst neu kodiert wurde (`/%2568/`). Andere Kodierungen, etwa Base64, erkennt sie nicht. Bei einem anderen Proxy dieselben Pfade ausnehmen und danach prüfen: `/h/test` aufrufen, über `http://` und `https://`, mit laufender und mit gestoppter App, und in allen Logs nach `/h/test` suchen.
 
 Kopfzeilen für den Schutz der Seiten, etwa `Referrer-Policy` und `Content-Security-Policy`, setzt die App selbst. Der Proxy darf sie nicht überschreiben. Mit `Referrer-Policy: no-referrer` würden Browser keine Formulare mehr absenden können.
@@ -100,6 +104,7 @@ Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden inn
 - **Log:** Es nennt nur die Anzahl, etwa `Expired events deleted: 3`. Mit `Expired events that could not be deleted: 1` oder `The expired events could not be read` ist etwas gescheitert, der Code in Klammern stammt von Postgres. Lassen sich einzelne Events nicht löschen, löscht der Lauf die übrigen trotzdem. Was übrig bleibt, versucht der nächste Lauf erneut. Steht dieselbe Zeile jeden Tag im Log, die Ursache in der Datenbank suchen.
 - **Uhr:** Es zählt die Uhr von Postgres. Weicht jene der App um mehr als fünf Minuten ab, löscht der Lauf nichts und schreibt einen Fehler ins Log. Dann die Uhren beider Rechner stellen, etwa mit NTP, und die App neu starten. Laufen App und Postgres auf demselben Rechner, haben sie dieselbe Uhr. Geht sie falsch, bemerkt die App das nicht.
 - **Backups** enthalten gelöschte Daten, bis sie selbst ablaufen. Sie darum nur so lange aufbewahren wie nötig. Nach einer Wiederherstellung löscht der nächste Start alle Events, deren Frist inzwischen abgelaufen ist. Events, die ein Gastgeber vor der Frist gelöscht hat, sind dagegen wieder da, bis ihre Frist abläuft.
+- **Heruntergeladene Gästelisten** liegen ausserhalb von vite.in. Die App löscht sie nicht, auch nicht nach Ablauf der Frist. Gastgeber sehen diesen Hinweis neben dem Knopf.
 - **Aufgaben** plant [pg-boss](https://github.com/timgit/pg-boss) in derselben Datenbank, im Schema `pgboss`. Seine Tabellen enthalten keine Angaben zu Events oder Gästen. Kann pg-boss nicht starten, läuft die App trotzdem, schreibt `A background job failed` ins Log und versucht es spätestens jede Minute erneut. Bis dahin löscht nur der Start. Dieselbe Zeile wiederholt sich auch, wenn die Datenbank im Betrieb ausfällt, mehrmals pro Minute, bis sie wieder da ist. Danach arbeitet pg-boss von selbst weiter.
 
 ## Datenbank

@@ -15,7 +15,7 @@
 
 <div class="key-figure" data-surface="brand">
   <p class="main">
-    <strong>{figure}</strong>
+    <strong data-length={Math.min(String(figure).length, 5)}>{figure}</strong>
     <span>
       <span class="line">{label}</span>
       {#if detail}<span class="line">{detail}</span>{/if}
@@ -33,6 +33,8 @@
 
 <style>
   .key-figure {
+    /* The figure measures the room it has. */
+    container-type: inline-size;
     display: grid;
     gap: var(--space-3);
     padding: var(--space-5);
@@ -55,11 +57,31 @@
   }
 
   strong {
+    --length: 1;
     font-family: var(--font-display);
-    font-size: var(--text-figure);
+    /* Always one line. */
+    font-size: min(var(--text-figure), var(--text-digit) / var(--length));
     font-weight: var(--weight-display);
+    white-space: nowrap;
     letter-spacing: var(--tracking-display);
     line-height: var(--leading-tight);
+  }
+
+  /* Attributes, because the Content-Security-Policy allows no `style` in the markup. */
+  [data-length='2'] {
+    --length: 2;
+  }
+
+  [data-length='3'] {
+    --length: 3;
+  }
+
+  [data-length='4'] {
+    --length: 4;
+  }
+
+  [data-length='5'] {
+    --length: 5;
   }
 
   ul {
