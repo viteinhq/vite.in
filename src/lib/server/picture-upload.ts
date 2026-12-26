@@ -26,6 +26,7 @@ import {
   reportStorage,
   writeFiles
 } from './picture-files.ts';
+import { PATIENCE, processing } from './own-process.ts';
 import { readPictureForm } from './picture-form.ts';
 import { detectFormat } from './picture-format.ts';
 import { processPicture } from './picture-processing.ts';
@@ -34,15 +35,11 @@ import { createPlaces, type Leave } from './places.ts';
 /** The largest picture in bytes, unless `BODY_SIZE_LIMIT` allows less. */
 const MAX_PICTURE = 10 * 1024 * 1024;
 
-/** How long an upload waits for its turn, in milliseconds. */
-const PATIENCE = 15_000;
 /**
  * Uploads whose content is in memory, see `docs/betrieb.md` for how much they need. All others wait in
  * the network, before they are read. More than are processed, because a slow phone needs minutes.
  */
 const bodies = createPlaces(4, PATIENCE);
-/** Pictures that are processed. This needs far more memory than the upload itself. */
-const processing = createPlaces(2, PATIENCE);
 
 /**
  * The content of the uploads that `readUpload` has not taken yet. Not as the body of a request:
