@@ -217,7 +217,7 @@ export async function travel(browser: Browser, options: Options): Promise<string
     await expect(host).toHaveURL(`${draft}/host`);
     await expect(heading).toHaveText(title);
     await expect(host.getByText(t.lost)).toBeVisible();
-    const links = host.locator('section a');
+    const links = host.getByRole('link', { name: /^https?:/ });
     await expect(links).toHaveCount(2);
     const [invitation = '', hostLink = ''] = await links.allTextContents();
     // Compared this way, a failure prints no secret link.

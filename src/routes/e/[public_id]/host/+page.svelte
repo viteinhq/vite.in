@@ -6,10 +6,11 @@
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
   import Facts from '../Facts.svelte';
-  import LinkToKeep from '../LinkToKeep.svelte';
   import type { PageProps } from './$types';
   import Deadline from './Deadline.svelte';
   import Numbers from './Numbers.svelte';
+  import OwnLink from './OwnLink.svelte';
+  import Share from './Share.svelte';
 
   let { data, form }: PageProps = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
@@ -34,12 +35,12 @@
   {#if data.hasImagePage}
     <a class="standalone" href={resolve('/e/[public_id]/host/image', params)}>{m.image_title()}</a>
   {/if}
-  <LinkToKeep
-    title={m.host_invitation_link()}
-    text={m.host_invitation_link_text()}
-    address={data.invitation}
+  <Share
+    invitation={data.invitation}
+    message={data.message}
+    locale={data.invitationLocale}
+    token={data.token}
   />
-  <LinkToKeep title={m.host_link()} text={m.host_link_text()} address={data.link} />
   <h2>{m.host_responses()}</h2>
   <div class="state">
     {#if form?.ended && !data.open}
@@ -64,6 +65,7 @@
   <div>
     <Button href={resolve('/e/[public_id]/host/guests', params)}>{m.guests_open()}</Button>
   </div>
+  <OwnLink address={data.link} title={data.facts.title} />
   <p>{m.event_deletion({ date: data.facts.keptUntil ?? '' })}</p>
   <a class="standalone" href={resolve('/e/[public_id]/host/delete', params)}>
     {m.host_delete()}
