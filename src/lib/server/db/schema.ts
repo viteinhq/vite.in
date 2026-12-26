@@ -33,7 +33,8 @@ const EVENT_STATUS = ['draft', 'published', 'cancelled'] as const;
 const RESPONSE_STATUS = ['yes', 'no', 'maybe'] as const;
 const SILENCE_MEANS = ['open', 'no'] as const;
 const QUESTION_TYPE = ['text', 'choice', 'yes_no', 'diet'] as const;
-const ASSET_KIND = ['picture'] as const;
+/** What the host has uploaded, and what chats show for the invitation. */
+const ASSET_KIND = ['picture', 'preview'] as const;
 const FOCUS = ['top', 'center', 'bottom'] as const;
 
 /** 128 random bits, so that nobody can guess the address of an invitation. */

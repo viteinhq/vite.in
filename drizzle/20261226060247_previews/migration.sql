@@ -1,0 +1,1 @@
+ALTER TABLE "asset" DROP CONSTRAINT "asset_kind_check", ADD CONSTRAINT "asset_kind_check" CHECK ("kind" in ('picture', 'preview'));

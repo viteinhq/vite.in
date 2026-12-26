@@ -1,10 +1,10 @@
 import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { deadlineOf } from '#lib/deadline.ts';
-import { isTimeZone, toLocal } from '#lib/event-time.ts';
+import { formatEventDate, isTimeZone, toLocal } from '#lib/event-time.ts';
 import { publicUntil } from '#lib/event.ts';
 import { readClock } from './clock.ts';
-import { event } from './schema.ts';
+import { asset, event } from './schema.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const DRAFT_DAYS = 14;
@@ -62,6 +62,8 @@ export const invitationFields = {
 export type Event = typeof event.$inferSelect;
 type Managed = 'id' | 'publicId' | 'rsvpDeadline' | 'deleteAfter' | 'createdAt' | 'updatedAt';
 export type NewEvent = Omit<typeof event.$inferInsert, Managed>;
+/** `previewDue` when the event has lost its picture for chats, or never had one, and needs another. */
+export type Changed = Event & { previewDue?: boolean };
 
 /** Everything else can only be a wrong address. Postgres would reject some of it with an error. */
 export const isPublicId = (value: string) => /^[\w-]+$/.test(value);
@@ -143,13 +145,37 @@ export async function findEventLocale(
   return found?.locale;
 }
 
+/** Everything about an event that its picture for chats shows, except the picture of the host. */
+export const seenInPreview = ({
+  title,
+  theme,
+  themeVariant,
+  locale,
+  startsAt,
+  timezone
+}: Pick<Event, 'title' | 'theme' | 'themeVariant' | 'locale' | 'startsAt' | 'timezone'>): string =>
+  JSON.stringify([title, theme, themeVariant, locale, formatEventDate(startsAt, timezone, 'en')]);
+
+/**
+ * Removes the picture for chats together with the change that makes it outdated. So one that exists
+ * always shows the event as it is. Its file is on the list of `file_deletion` afterwards. Returns
+ * whether the event needs a new one: a draft has none.
+ */
+export async function dropPreview(
+  tx: NodePgDatabase,
+  { id, status }: Pick<Event, 'id' | 'status'>
+): Promise<boolean> {
+  await tx.delete(asset).where(and(eq(asset.eventId, id), eq(asset.kind, 'preview')));
+  return status !== 'draft';
+}
+
 /** Returns undefined when the event does not exist. */
 export async function updateEvent(
   db: NodePgDatabase,
   id: string,
   changes: Partial<NewEvent>,
   retentionDays: number
-): Promise<Event | undefined> {
+): Promise<Changed | undefined> {
   if (changes.timezone !== undefined) checkTimeZone(changes.timezone);
   return db.transaction(async (tx) => {
     // The lock keeps two simultaneous changes from calculating with outdated dates.
@@ -169,6 +195,8 @@ export async function updateEvent(
       .where(eq(event.id, id))
       .returning();
     if (!after) return undefined;
+    const isNew = before.status === 'draft' || seenInPreview(before) !== seenInPreview(after);
+    const previewDue = isNew && (await dropPreview(tx, after));
 
     // Guests were told when their data is deleted. Only a new date or status may change that,
     // not a corrected title after the operator has changed RETENTION_DAYS.
@@ -177,13 +205,13 @@ export async function updateEvent(
       after.status === before.status &&
       after.startsAt.getTime() === before.startsAt.getTime() &&
       after.endsAt?.getTime() === before.endsAt?.getTime();
-    if (keep) return after;
+    if (keep) return { ...after, previewDue };
 
     const [updated] = await tx
       .update(event)
       .set({ deleteAfter: deleteAfter(after, retentionDays, now), updatedAt: now })
       .where(eq(event.id, id))
       .returning();
-    return updated;
+    return updated && { ...updated, previewDue };
   });
 }
