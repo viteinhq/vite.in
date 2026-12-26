@@ -174,7 +174,7 @@ describe.each(POSTGRES_VERSIONS)('the rules for responses on Postgres %i', (vers
     const party = await app.invite({ rsvpDate: dayOf(inDays(5)) });
     const guest = await app.respond(party.address);
     const isLate = async () => {
-      const page = await app.get(`${party.address}/host`, party.cookie);
+      const page = await app.get(`${party.address}/host/guests`, party.cookie);
       expect(page.status).toBe(200);
       return page.body.includes('(after the deadline)');
     };

@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { checkAnswers, type Answers } from '#lib/question.ts';
 import { companionLimit, statusChoices, type ResponseRules } from '#lib/response-rules.ts';
+import { isCurrent } from '../response-state.ts';
 import { hashToken } from '../token.ts';
 import {
   invitationFields,
@@ -39,7 +40,7 @@ export const responseFields = {
   answers: sql<Answers>`(select coalesce(jsonb_object_agg(answer.question_id, answer.value), '{}')
     from answer where answer.response_id = response.id)`
 };
-const fields = { id: response.id, ...responseFields };
+export const storedFields = { id: response.id, ...responseFields };
 
 export type ResponseInput = Pick<
   typeof response.$inferSelect,
@@ -80,13 +81,14 @@ async function lockEvent(tx: NodePgDatabase, publicId: string, isNew: boolean) {
 
 async function findStored(tx: NodePgDatabase, eventId: string, token: string) {
   const [stored] = await tx
-    .select(fields)
+    .select(storedFields)
     .from(response)
     .where(and(ownResponse(token), eq(response.eventId, eventId)));
   return stored;
 }
 
-const isSame = (stored: ResponseInput, input: ResponseInput) => {
+/** Whether both say the same. The order of the names does not matter. */
+export const isSame = (stored: ResponseInput, input: ResponseInput) => {
   const sorted = (names: string[]) => JSON.stringify(names.toSorted());
   const answers = (all: Answers) => JSON.stringify(Object.entries(all).sort());
   return (
@@ -103,7 +105,7 @@ const isSame = (stored: ResponseInput, input: ResponseInput) => {
 };
 
 /** What belongs to a response besides its own row. */
-async function addDetails(
+export async function addDetails(
   tx: NodePgDatabase,
   { id: responseId, eventId }: { id: string; eventId: string },
   input: ResponseInput
@@ -139,11 +141,11 @@ async function settle(tx: NodePgDatabase, eventId: string, sent: ResponseInput) 
   const { answers, problems } = checkAnswers(questions, sent.answers, sent.status);
   const nobody = { companionAdults: 0, companionChildren: 0, adultNames: [], childNames: [] };
   const input: ResponseInput = { ...sent, ...(sent.status === 'no' && nobody), answers };
-  return { input, isComplete: Object.keys(problems).length === 0 };
+  return { input, questions, isComplete: Object.keys(problems).length === 0 };
 }
 
 /** The columns of the response itself. */
-const rowOf = ({ guestName, isChild, status, note }: ResponseInput) => ({
+export const rowOf = ({ guestName, isChild, status, note }: ResponseInput) => ({
   ...{ guestName, isChild, status, note }
 });
 
@@ -227,7 +229,11 @@ export async function hasResponse(db: NodePgDatabase, publicId: string, token: s
 export async function findOwnResponse(db: NodePgDatabase, publicId: string, token: string) {
   if (!isPublicId(publicId)) return undefined;
   const [found] = await db
-    .select({ response: fields, event: invitationFields })
+    .select({
+      response: storedFields,
+      changedByHost: sql<boolean>`${response.changedByHostAt} is not null`,
+      event: invitationFields
+    })
     .from(response)
     .innerJoin(event, eq(event.id, response.eventId))
     .where(and(ownResponse(token), eq(event.publicId, publicId), visibleToGuests));
@@ -238,34 +244,48 @@ export async function findOwnResponse(db: NodePgDatabase, publicId: string, toke
  * Changes the response that belongs to the token. The ID only makes sure that it is still the one
  * the guest has seen, because another tab may have opened another response in the meantime. For the
  * other results, see `createResponse`.
+ *
+ * `state` is what the form was opened for. `outdated` when the response says something else now, so
+ * that the guest sees it first. A form without a state only counts while the host has corrected
+ * nothing.
  */
 export async function changeResponse(
   db: NodePgDatabase,
   publicId: string,
   token: string,
   id: string,
-  sent: ResponseInput
-): Promise<'changed' | 'closed' | Refusal | undefined> {
+  sent: ResponseInput,
+  state?: string
+): Promise<'changed' | 'closed' | 'outdated' | Refusal | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockEvent(tx, publicId, false);
     if (!found) return undefined;
     const eventId = found.id;
     // A second change of the same response waits here, or its deletion, before anything is read.
-    await tx.select({ id: response.id }).from(response).where(ownResponse(token)).for('update');
+    const [locked] = await tx
+      .select({ changedByHostAt: response.changedByHostAt })
+      .from(response)
+      .where(ownResponse(token))
+      .for('update');
     const stored = await findStored(tx, eventId, token);
     if (stored?.id !== id) return undefined;
     const settled = await settle(tx, eventId, sent);
     if (!settled) return undefined;
     if (!found.open) return 'closed';
+    const { input, questions } = settled;
+    // Also when the same form arrives twice. Then the second one finds what the first has stored.
+    const isStored = isSame(stored, input);
+    const isKnown = state ? isCurrent(state, stored, questions) : !locked?.changedByHostAt;
+    if (!isKnown && !isStored) return 'outdated';
     const refused = refusal(found, settled, stored);
     if (refused) return refused;
-    const { input } = settled;
     await tx
       .update(response)
       .set({
         ...rowOf(input),
-        ...(input.status !== stored.status && { guestStatusAt: sql`now()` })
+        ...(input.status !== stored.status && { guestStatusAt: sql`now()` }),
+        ...(!isStored && { changedByHostAt: null })
       })
       .where(eq(response.id, id));
     await tx.delete(companion).where(eq(companion.responseId, id));

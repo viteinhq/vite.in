@@ -120,3 +120,34 @@ test('a guest who declines hears nothing about companions, and a new form nothin
   expect(show({ values: declined })).not.toContain(LEFT_OUT);
   expect(show({ values: undefined })).not.toMatch(/role="alert"|autofocus/);
 });
+
+// The host has lowered the limit and switched off the answer. Without scripts, a browser would keep
+// the guest from sending anything, also «No», without a word at the right place.
+test.each([
+  ['the number of adults', { companionAdults: '3' }],
+  ['the number of children', { companionChildren: '3' }],
+  ['only the sum', { companionAdults: '2', companionChildren: '1' }]
+])('says at once that there are too many companions, too: %s', (_, companions) => {
+  const values = { ...VALUES, status: 'maybe' as const, ...companions };
+  const problems = { status: 'unavailable' as const };
+  const props = { choices: ['yes', 'no'] as const, maxCompanions: 2, values, problems };
+  const body = show({ rejected: true, ...props, choices: [...props.choices] });
+  expect(count(body, m.response_companions_problem({ max: 2 }))).toBe(1);
+  expect(count(body, m.response_status_unavailable({ first: 'Yes', second: 'No' }))).toBe(1);
+  expect(count(body, 'autofocus')).toBe(1);
+  expect(body.indexOf('autofocus')).toBeLessThan(body.indexOf('name="name"'));
+  expect(body).toMatch(/<form[^>]* novalidate/);
+});
+
+test('companions within the limit are no problem, and the browser checks the form', () => {
+  const values = { ...VALUES, companionAdults: '1', companionChildren: '1' };
+  const body = show({ rejected: true, maxCompanions: 2, values });
+  expect(body).not.toContain(m.response_companions_problem({ max: 2 }));
+  expect(body).not.toMatch(/<form[^>]* novalidate/);
+});
+
+test('a form that was not rejected names an answer that is gone, without the focus', () => {
+  const body = show({ rejected: false, choices: ['maybe', 'no'] });
+  expect(count(body, m.response_status_unavailable({ first: 'Maybe', second: 'No' }))).toBe(1);
+  expect(body).not.toContain('autofocus');
+});

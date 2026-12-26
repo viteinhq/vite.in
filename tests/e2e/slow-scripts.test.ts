@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createEvent, responses } from './event.ts';
+import { createEvent, expectRow, openGuests, responses } from './event.ts';
 
 // The scripts arrive only when a test allows it. So it is certain what happens before and after.
 
@@ -68,8 +68,8 @@ test('a response keeps what the guest changes before the scripts arrive', async 
   await shows(late, 'Ada L.', 'No', 'I am ill');
   await send(late);
   await stored(late, 'Ada L.', 'No', 'I am ill');
-  await late.goto(hostLink);
-  await stored(late, 'Ada L.', 'No', 'I am ill');
+  await openGuests(late, hostLink);
+  await expectRow(responses(late), 'Ada L.', 'I am ill', 'No');
 });
 
 test('a response keeps the caret and the selection when the scripts arrive', async ({

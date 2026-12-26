@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import type { NewEvent } from '#lib/server/db/events.ts';
@@ -33,7 +33,8 @@ export async function createEvent(values: Partial<NewEvent> = {}) {
       30
     );
     if (!created) throw new Error('The event was not created');
-    return { invitation: `/e/${created.publicId}`, hostLink: `/h/${token}` };
+    const invitation = `/e/${created.publicId}`;
+    return { invitation, hostLink: `/h/${token}` };
   } finally {
     await pool.end();
   }
@@ -44,6 +45,13 @@ export async function reveal(page: Page, name: string): Promise<void> {
   const field = page.locator(`:is(input:not([type=hidden]), select, textarea)[name=${name}]`);
   if (await field.isVisible()) return;
   await page.locator('details').filter({ has: field }).locator('summary').click();
+}
+
+/** Opens all responses the way a host does, with the link and one tap. */
+export async function openGuests(page: Page, hostLink: string): Promise<void> {
+  await page.goto(hostLink);
+  await page.getByRole('link', { name: /^(Gästeliste ansehen|Show the guest list)$/ }).click();
+  await page.waitForURL(/\/host\/guests$/);
 }
 
 /** The rows that show responses, for host and guest. The totals above them are another list. */
@@ -61,4 +69,11 @@ export async function start(invitation: string): Promise<void> {
   } finally {
     await pool.end();
   }
+}
+
+/** What a row of the host says. The time and the links below it are left out. */
+export async function expectRow(row: Locator, name: string, detail: string, status: string) {
+  await expect(row.locator('strong')).toHaveText(name);
+  await expect(row.locator('.detail')).toHaveText(detail ? [detail] : []);
+  await expect(row.locator('.status')).toHaveText(status);
 }

@@ -7,8 +7,7 @@ import { findInvitation, MAX_RESPONSES, type NewEvent } from '#lib/server/db/eve
 import {
   createEventWithHostLink,
   deleteHostedEvent,
-  findHostedEvent,
-  listResponses
+  findHostedEvent
 } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import {
@@ -19,7 +18,7 @@ import {
 } from '#lib/server/db/responses.ts';
 import { companion, event, hostLink } from '#lib/server/db/schema.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
-import { newResponseInput } from '../response.ts';
+import { listResponses, newResponseInput } from '../response.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const DAY = 24 * 60 * 60 * 1000;

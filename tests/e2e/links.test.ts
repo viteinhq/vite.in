@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import { freePort, startApp } from '../app.ts';
-import { createEvent, databaseUrl, responses } from './event.ts';
+import { createEvent, databaseUrl, expectRow, openGuests, responses } from './event.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.
 
@@ -183,7 +183,10 @@ for (const kind of ['localhost', 'http', 'https'] as const) {
     const hostWatched = watch(host);
     await hostPage.goto(origin + hostLink);
     await showsAddress(hostPage, `${origin}${invitation}/host`);
+    await hostPage.getByRole('link', { name: 'Show the guest list' }).click();
     await showsAnswer(hostPage, 'Ada', 'No');
+    await hostPage.getByRole('link', { name: 'Back to your event' }).click();
+    await showsAddress(hostPage, `${origin}${invitation}/host`);
     // The language switch is the only form on this page.
     await hostPage.getByRole('button', { name: 'Deutsch' }).click();
     await expect(hostPage.getByRole('heading', { name: 'Antworten', exact: true })).toBeVisible();
@@ -203,8 +206,8 @@ test('going back and sending another name keeps the first response', async ({ pa
   await answer(page, 'Bob', 'No');
   await expect(page).toHaveURL(`${invitation}/reply`);
 
-  await page.goto(hostLink);
-  await expect(responses(page).first()).toHaveText('Ada Yes');
+  await openGuests(page, hostLink);
+  await expectRow(responses(page).last(), 'Ada', '', 'Yes');
 });
 
 test('a rejected form that appears again never leads to an earlier response', async ({ page }) => {
@@ -229,10 +232,10 @@ test('a rejected form that appears again never leads to an earlier response', as
   await page.getByRole('button', { name: 'Send response' }).click();
   await showsAnswer(page, 'Bob', 'No');
 
-  await page.goto(hostLink);
+  await openGuests(page, hostLink);
   await expect(responses(page)).toHaveCount(2);
-  await expect(responses(page).filter({ hasText: 'Ada' })).toHaveText('Ada Yes');
-  await expect(responses(page).filter({ hasText: 'Bob' })).toHaveText('Bob Note of Bob No');
+  await expectRow(responses(page).filter({ hasText: 'Ada' }), 'Ada', '', 'Yes');
+  await expectRow(responses(page).filter({ hasText: 'Bob' }).first(), 'Bob', 'Note of Bob', 'No');
 });
 
 test('an incomplete response keeps what the guest has entered', async ({ page }) => {
@@ -280,7 +283,7 @@ test('two guests on one device never change the response of each other', async (
   await answer(first, 'Emil', 'No');
   await showsAnswer(first, 'Emil', 'No');
 
-  await first.goto(hostLink);
+  await openGuests(first, hostLink);
   const names = await responses(first).locator('strong').allTextContents();
   expect(names.sort()).toEqual(['Beat', 'Cora', 'Dora', 'Emil']);
   await expect(first.getByText('Note of Cora')).toBeVisible();
@@ -311,7 +314,7 @@ test('code in a title, a name or a note is shown and never runs', async ({ page,
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(code);
   await answer(page, code, 'Yes', code);
   await showsAnswer(page, code, 'Yes');
-  await page.goto(hostLink);
+  await openGuests(page, hostLink);
   await showsAnswer(page, code, 'Yes');
   await expect(responses(page).locator('.detail')).toHaveText(code);
   await watched.expectNothing();

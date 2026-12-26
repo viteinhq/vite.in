@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { Pool } from 'pg';
-import { createEvent, databaseUrl, responses } from './event.ts';
+import { createEvent, databaseUrl, openGuests, responses } from './event.ts';
 import { findOverflow } from './overflow.ts';
 
 // Package 1.3: settings, questions, what guests answer, and what both can do afterwards.
@@ -462,7 +462,7 @@ test.describe('in German', () => {
     await page.getByLabel('Ja', { exact: true }).check();
     await page.getByLabel('Dein Name').fill('Mia');
     await button(page, 'Antwort senden').click();
-    await page.goto(hostLink);
+    await openGuests(page, hostLink);
     await expect(responses(page)).toContainText('Ja (nach der Frist)');
   });
 

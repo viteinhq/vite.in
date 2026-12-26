@@ -96,7 +96,11 @@ describe('answers', () => {
       [party.address, ''],
       [`${party.address}/reply`, guest.cookie],
       [`${party.address}/reply/delete`, guest.cookie],
-      [`${party.address}/host`, party.cookie],
+      [`${party.address}/host/guests`, party.cookie],
+      [`${party.address}/host/guests/answers`, party.cookie],
+      [`${party.address}/host/guests/answers?question=${idOf(party.questions, 0)}`, party.cookie],
+      [`${party.address}/host/guests/change?id=${guest.id}`, party.cookie],
+      [`${party.address}/host/guests/remove?id=${guest.id}`, party.cookie],
       [`${party.address}/host/questions`, party.cookie],
       [`${party.address}/host/questions/delete?id=${idOf(party.questions, 0)}`, party.cookie]
     ] as const) {
@@ -188,6 +192,11 @@ describe('the answers of a guest', () => {
         '/reply/delete',
         '/reply/deleted',
         '/host',
+        '/host/guests',
+        '/host/guests/answers',
+        '/host/guests/export',
+        `/host/guests/change?id=${guest.id}`,
+        `/host/guests/remove?id=${guest.id}`,
         '/host/questions'
       ]) {
         for (const data of ['', page === '' ? '/__data.json' : `/__data.json`]) {
@@ -198,7 +207,8 @@ describe('the answers of a guest', () => {
     }
     for (const [page, cookie] of [
       ['/reply', guest.cookie],
-      ['/host', party.cookie]
+      [`/host/guests/change?id=${guest.id}`, party.cookie],
+      ['/host/guests/export', party.cookie]
     ] as const) {
       const { body } = await app.get(party.address + page, cookie);
       for (const text of ['guest', 'note', 'companion', 'answer', 'allergy']) {

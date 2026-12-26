@@ -57,6 +57,7 @@
     "@testcontainers/postgresql": "^12.2.3",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
+    "csv-parse": "^7.0.3",
     "drizzle-kit": "1.0.0-rc.6",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",

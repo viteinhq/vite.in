@@ -64,6 +64,21 @@ describe.each(POSTGRES_VERSIONS)(
       events: await rows(url, 'select * from event')
     });
 
+    /** The same without what differs between two databases, and with the triggers. */
+    const schema = async (url: string) => {
+      const { columns, constraints, indexes } = await state(url);
+      return {
+        ...{ columns, indexes },
+        constraints: constraints
+          .map(({ conname, pg_get_constraintdef }) => ({ conname, pg_get_constraintdef }))
+          .sort((one, other) => String(one.conname).localeCompare(String(other.conname))),
+        triggers: await rows(
+          url,
+          'select pg_get_triggerdef(oid) as trigger, pg_get_functiondef(tgfoid) as function from pg_trigger where not tgisinternal order by 1'
+        )
+      };
+    };
+
     /** Creates the schema as an earlier version of the app has left it. */
     const migrateFirst = async (url: string, count: number) => {
       const folder = await mkdtemp(path.join(tmpdir(), 'migrations-'));
@@ -138,7 +153,10 @@ describe.each(POSTGRES_VERSIONS)(
 
       await migrateDatabase(url);
       expect(await read()).toEqual(
-        before.map((row) => ({ ...row, guest_status_at: row.created_at }))
+        before.map((row) => ({
+          ...{ ...row, guest_status_at: row.created_at },
+          ...{ added_by_host: false, changed_by_host_at: null, entry_key: null }
+        }))
       );
       expect(
         await rows(url, 'select allow_maybe, rsvp_date, rsvp_deadline, silence_means from event')
@@ -161,16 +179,38 @@ describe.each(POSTGRES_VERSIONS)(
 
     test('events from before the pictures keep everything, and the version before still works', async () => {
       const url = await postgres.createDatabase();
-      await migrateFirst(url, 4);
+      await migrateFirst(
+        url,
+        MIGRATIONS.findIndex((name) => name.endsWith('_pictures'))
+      );
       const newEvent = (id: string) =>
         `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, status, delete_after) values ('${id}', 'Party', 'plakat', 'de', now() + interval '9 days', 'Europe/Zurich', 'Kim', 'published', now() + interval '39 days')`;
       await postgres.run(url, newEvent('one'));
-      const read = () => rows(url, 'select * from event order by created_at');
+      await postgres.run(
+        url,
+        "insert into response (event_id, guest_name, status, edit_token_hash) select id, 'Ada', 'yes', 'a' from event"
+      );
+      await postgres.run(
+        url,
+        "insert into response (event_id, guest_name, status, added_by_host, entry_key) select id, 'Rosa', 'no', true, gen_random_uuid() from event"
+      );
+      await postgres.run(
+        url,
+        "insert into companion (response_id, name, is_child) select id, 'Max', true from response where guest_name = 'Ada'"
+      );
+      const read = async () => ({
+        events: await rows(url, 'select * from event order by created_at'),
+        responses: await rows(url, 'select * from response order by guest_name'),
+        companions: await rows(url, 'select * from companion')
+      });
       const before = await read();
-      expect(before).toHaveLength(1);
+      expect(Object.values(before).map((list) => list.length)).toEqual([1, 2, 1]);
 
       await migrateDatabase(url);
       expect(await read()).toEqual(before);
+      const empty = await postgres.createDatabase();
+      await migrateDatabase(empty);
+      expect(await schema(url)).toEqual(await schema(empty));
       expect(await rows(url, 'select * from asset')).toEqual([]);
       expect(await rows(url, 'select * from file_deletion')).toEqual([]);
 
@@ -193,6 +233,44 @@ describe.each(POSTGRES_VERSIONS)(
         { file_name: `${key}-1600.webp`, is_due: true },
         { file_name: `${key}-800.webp`, is_due: true }
       ]);
+    });
+
+    test('responses from before the guest list keep everything, next to those without a link', async () => {
+      const url = await postgres.createDatabase();
+      await migrateFirst(
+        url,
+        MIGRATIONS.findIndex((name) => name.endsWith('_guest_overview'))
+      );
+      await postgres.run(
+        url,
+        "insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, status, delete_after) values ('one', 'Party', 'plakat', 'de', now() + interval '9 days', 'Europe/Zurich', 'Kim', 'published', now() + interval '39 days')"
+      );
+      // As the version before writes and reads them. It may still run in another container.
+      const newResponse = (hash: string) =>
+        `insert into response (event_id, guest_name, status, edit_token_hash) select id, 'Ada', 'yes', '${hash}' from event`;
+      const find = (hash: string) =>
+        rows(url, `select guest_name from response where edit_token_hash = '${hash}'`);
+      await postgres.run(url, newResponse('a'));
+      const read = () => rows(url, 'select * from response order by edit_token_hash');
+      const before = await read();
+
+      await migrateDatabase(url);
+      expect(await read()).toEqual(
+        before.map((row) => ({
+          ...{ ...row, added_by_host: false, changed_by_host_at: null, entry_key: null }
+        }))
+      );
+      await postgres.run(
+        url,
+        "insert into response (event_id, guest_name, status, added_by_host, entry_key) select id, 'Rosa', 'yes', true, gen_random_uuid() from event"
+      );
+      await postgres.run(url, newResponse('b'));
+      await postgres.run(url, "update response set status = 'no' where edit_token_hash = 'a'");
+      expect(await find('a')).toEqual([{ guest_name: 'Ada' }]);
+      expect(await find('')).toEqual([]);
+      expect((await read()).map((row) => row.status)).toEqual(['no', 'yes', 'yes']);
+      await postgres.run(url, 'delete from event');
+      expect(await read()).toEqual([]);
     });
 
     test('two apps that start at the same time migrate exactly once', async () => {

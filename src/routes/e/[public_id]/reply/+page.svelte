@@ -12,6 +12,8 @@
 
   let { data, form }: PageProps = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
+  /** A form that needs a correction is still about what the guest has seen first. */
+  const state = $derived(form && !form.outdated ? (form.state ?? '') : data.state);
 </script>
 
 <svelte:head>
@@ -24,9 +26,15 @@
   <p>{m.invitation_from({ host: data.facts.hostName })}</p>
   <Facts facts={data.facts} />
   <h2>{m.response_own()}</h2>
+  {#if form?.outdated && data.open}
+    <Notice variant="error" focused>{m.response_stale()}</Notice>
+  {/if}
   <ul role="list">
     <ResponseRow response={data.response} questions={data.questions} />
   </ul>
+  {#if data.changedByHost}
+    <p>{m.response_changed_by_host()}</p>
+  {/if}
   <LinkToKeep title={m.response_link()} text={m.response_link_text()} address={data.link} />
   {#if data.open}
     {#if data.paused}
@@ -35,7 +43,7 @@
     <ResponseForm
       values={form?.values ?? data.values}
       problems={form?.problems}
-      rejected={form !== null}
+      rejected={form !== null && !form.outdated}
       choices={data.choices}
       maxCompanions={data.maxCompanions}
       questions={data.questions}
@@ -43,6 +51,7 @@
       changes
     >
       <input type="hidden" name="id" value={data.id} />
+      <input type="hidden" name="state" value={state} />
     </ResponseForm>
     {#if !data.full && !data.paused}
       <a class="standalone" href={resolve('/e/[public_id]', params)}>
