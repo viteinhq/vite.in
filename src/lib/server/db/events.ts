@@ -202,7 +202,7 @@ export async function dropPreview(
   return status !== 'draft';
 }
 
-const hasPreview = async (tx: NodePgDatabase, eventId: string) =>
+export const hasPreview = async (tx: NodePgDatabase, eventId: string) =>
   (await tx.$count(asset, and(eq(asset.eventId, eventId), eq(asset.kind, 'preview')))) > 0;
 
 /** What guests have to know when it changes. */

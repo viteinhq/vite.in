@@ -597,6 +597,7 @@
   "export_unconfirmed": "Not confirmed",
   "edit_important": "If you change the start, earlier responses with “Yes” or “Maybe” count as not confirmed. vite.in notifies nobody. After saving, you find a finished text to send.",
   "edit_cancelled": "The event is cancelled. Take back the cancellation first, then you can edit it again.",
+  "edit_cancelled_over": "The event is cancelled, and its start has passed. It can no longer be edited.",
   "edit_outdated": "The event has changed since you opened this page, perhaps on another device. What you entered is not stored yet. Compare, and adjust it where necessary. If you save again, what you entered applies.",
   "edit_not_stored": "What you entered is not stored.",
   "edit_differences": "Differences",

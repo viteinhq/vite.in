@@ -441,6 +441,111 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
       );
       expect((await app.readEvent(party)).startsAt.getUTCMonth()).toBe(5);
     });
+
+    test.each<[string, Fields, string]>([
+      ['to a later day', { start_date: `${YEAR}-06-12` }, `${YEAR}-06-12`],
+      ['to an earlier day', { start_date: `${YEAR}-06-02` }, `${YEAR}-06-02`],
+      [
+        'to another day in another time zone',
+        { start_date: `${YEAR}-06-06`, time_zone: 'Pacific/Auckland' },
+        `${YEAR}-06-06`
+      ]
+    ])('that has moved with it %s stays when the same form arrives again', async (_, to, day) => {
+      const party = await june(`${YEAR}-06-05`);
+      expect((await save(party, { silence_means: 'no' })).status).toBe(303);
+      const guest = await app.respond(party.address, { name: 'Ada' });
+      const form = {
+        ...formOf(await app.readEvent(party)),
+        ...(await app.statesOf(party.address)),
+        ...to
+      };
+      const send = (fields: Fields = {}) =>
+        app.post(`${party.address}/host/edit`, { ...form, ...fields }, party.cookie);
+      expect((await send()).status).toBe(303);
+      const first = await app.readEvent(party);
+      expect(first).toMatchObject({ rsvpDate: day, silenceMeans: 'no' });
+      expect(first.rsvpDeadline).toEqual(first.startsAt);
+      expect((await app.confirm(guest)).status).toBe(303);
+
+      for (const round of [1, 2]) {
+        const { status, headers } = await send();
+        expect({ round, status, to: headers.location }).toEqual({
+          ...{ round, status: 303, to: `${party.address}/host` }
+        });
+        // Nothing at all is written.
+        expect(await app.readEvent(party)).toEqual(first);
+      }
+      expect(await asks(guest)).toEqual([]);
+
+      // Somebody else has changed something in the meantime.
+      expect((await save(party, { title: 'Garden party' })).status).toBe(303);
+      const other = await app.readEvent(party);
+      const late = await send();
+      expect(late.status).toBe(409);
+      expect(plain(late.body)).toContain('Garden party');
+      expect(await app.readEvent(party)).toEqual(other);
+    });
+
+    test('that the host sets earlier counts, also after it has moved with the start', async () => {
+      const party = await june(`${YEAR}-06-05`);
+      expect((await save(party, { start_date: `${YEAR}-06-12` })).status).toBe(303);
+      expect((await save(party, { rsvp_date: `${YEAR}-06-05` })).status).toBe(303);
+      expect(await read(party)).toEqual({ rsvpDate: `${YEAR}-06-05`, ends: false });
+    });
+  });
+
+  test('after a conflict, the page is about the state that it compares with', async () => {
+    const party = await invite();
+    const opened = {
+      ...formOf(await app.readEvent(party)),
+      ...(await app.statesOf(party.address))
+    };
+    expect((await save(party, { title: 'Garden party' })).status).toBe(303);
+    // What the scripts of the page get: only the result, without reading the event once more.
+    const { body } = await app.postAsScript(
+      `${party.address}/host/edit`,
+      { ...opened, title: 'Barbecue' },
+      party.cookie
+    );
+    expect(body).toContain('Garden party');
+    expect(body).toContain((await app.statesOf(party.address)).event_state);
+  });
+
+  test('the form of a cancelled event promises only what is still possible', async () => {
+    const party = await invite();
+    expect((await cancel(party)).status).toBe(303);
+    const read = async () => [
+      await textOf(`${party.address}/host/edit`, party.cookie),
+      plain((await save(party, { title: 'Barbecue', ...at(21) })).body)
+    ];
+    for (const text of await read()) expect(text).toContain('Take back the cancellation first');
+    await app.set(party, { startsAt: new Date(inDays(-0.1).setSeconds(0, 0)) });
+    for (const text of await read()) {
+      expect(text).not.toContain('Take back the cancellation');
+      expect(text).toContain('The event is cancelled, and its start has passed.');
+    }
+  });
+
+  test('the text to send asks for a confirmation as long as one is missing', async () => {
+    const party = await invite({ locationName: 'Barn' });
+    const guest = await app.respond(party.address, { name: 'Ada' });
+    const message = async () => {
+      const { body } = await app.get(`${party.address}/host`, party.cookie);
+      return /(?:New date|Changed|Taking place after all): [^<]*/.exec(body)?.[0] ?? '';
+    };
+    await move(party, 21);
+    expect((await save(party, { location: 'Cellar' })).status).toBe(303);
+    expect(await message()).toMatch(/^Changed: Party\nNew date: .*\n.*\nDoes it still suit you\?/);
+    expect((await app.confirm(guest)).status).toBe(303);
+    expect(await message()).toMatch(/^Changed: Party\n.*\nThe invitation says what is new:/);
+
+    expect((await cancel(party)).status).toBe(303);
+    expect((await takeBack(party)).status).toBe(303);
+    expect((await save(party, { location: 'Garden' })).status).toBe(303);
+    expect(await message()).toMatch(/^Changed: Party\n(?:.*\n)+Are you coming\?/);
+    // Whoever does not come has nothing to confirm.
+    expect((await app.change(guest, { status: 'no' })).status).toBe(303);
+    expect(await message()).toContain('The invitation says what is new:');
   });
 
   test('two devices never overwrite each other unnoticed', async () => {

@@ -6,7 +6,7 @@ import { readForm } from '#lib/server/body.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { readClock } from '#lib/server/db/clock.ts';
-import { changeHostedEvent } from '#lib/server/db/host-links.ts';
+import { canReinstate, changeHostedEvent } from '#lib/server/db/host-links.ts';
 import { findOwnPicture } from '#lib/server/db/pictures.ts';
 import { eventDifferences } from '#lib/server/event-differences.ts';
 import { eventState, readEventState } from '#lib/server/event-state.ts';
@@ -22,6 +22,7 @@ export const load: PageServerLoad = async (event) => {
   return {
     editable: hosted.editable,
     cancelled: hosted.phase === 'cancelled',
+    canReinstate: canReinstate(hosted),
     /** What the form is about. */
     state: eventState(hosted),
     /** Part of the form, so that one for the draft never changes a published event. */
@@ -54,6 +55,8 @@ export const actions: Actions = {
       const entered = complete(values, stored);
       const differences = eventDifferences(stored, entered, event.locals.locale);
       return fail(409, {
+        // From the same reading as the differences, so that the next form is about what they show.
+        state: eventState(hosted),
         ...{ reason, differences, values: entered, timeZones: timeZones(values.timeZone) }
       });
     };
@@ -63,10 +66,12 @@ export const actions: Actions = {
     if (of !== 'draft' && of !== 'published') error(400);
     const hostPage = `/e/${publicId}/host`;
     if (of === 'draft' && hosted.status !== 'draft') redirect(303, hostPage);
-    const { input, values, problems } = readEvent(form, await readClock(getDatabase()), hosted);
+    const state = readEventState(form);
+    const { input, values, problems } = readEvent(
+      ...([form, await readClock(getDatabase()), hosted, state !== eventState(hosted)] as const)
+    );
     // The page explains it, because `editable` is false now. It shows no form any more.
     if (!hosted.editable) return compare(values, 'closed');
-    const state = readEventState(form);
     if (!input) {
       // Keeps the state, so that the corrected form is still about what the host has seen.
       const kept = complete(values, eventValues(hosted));

@@ -3,12 +3,13 @@ import { TransactionRollbackError } from 'drizzle-orm/errors';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { hashToken } from '../token.ts';
 import { may, type Phase } from '#lib/event-rules.ts';
-import { followStart } from '#lib/deadline.ts';
+import { alreadyFollowed } from '#lib/deadline.ts';
 import type { EventInput } from '../event-form.ts';
 import { eventState } from '../event-state.ts';
 import { readMoment } from './clock.ts';
 import {
   createEvent,
+  hasPreview,
   isEditable,
   isLate,
   isOpen,
@@ -138,7 +139,7 @@ export async function publishEvent(
  *
  * `state` is what the form contained when it was opened. `outdated` when the event says something
  * else now, so that the host sees that first. Not when it says the same as the form, because that
- * is the same form once more.
+ * is the same form once more. Nothing is written then.
  */
 export async function changeHostedEvent(
   db: NodePgDatabase,
@@ -155,7 +156,12 @@ export async function changeHostedEvent(
     if (!found) return undefined;
     if (of === 'draft' && found.event.status !== 'draft') return 'published';
     if (!may('edit', found.phase)) return 'closed';
-    if (eventState(found.event) !== state && !saysTheSame(found.event, input)) return 'outdated';
+    if (eventState(found.event) !== state) {
+      if (!saysTheSame(found.event, input)) return 'outdated';
+      // The first one may have ended before the picture for chats was made.
+      const isDue = found.event.status === 'published' && !(await hasPreview(tx, found.event.id));
+      return { ...found.event, previewDue: isDue };
+    }
     return updateEvent(tx, found.event.id, input, retentionDays);
   });
 }
@@ -164,13 +170,8 @@ export async function changeHostedEvent(
 function saysTheSame(stored: Event, input: EventInput): boolean {
   const given = Object.entries(input).filter(([, value]) => value !== undefined);
   const next: Event = { ...stored, ...Object.fromEntries(given) };
-  const before = stored.previousDetails;
   // The first of two equal forms has moved the deadline together with the start.
-  if (next.rsvpDate && before) {
-    const start = { startsAt: new Date(before.startsAt), timezone: before.timezone };
-    const followed = followStart(next.rsvpDate, start, stored);
-    if (followed === stored.rsvpDate) next.rsvpDate = followed;
-  }
+  if (next.rsvpDate) next.rsvpDate = alreadyFollowed(next.rsvpDate, stored);
   if (!next.rsvpDate) next.silenceMeans = 'open';
   return eventState(next) === eventState(stored);
 }

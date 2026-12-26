@@ -292,6 +292,31 @@ test('a deadline on the day of the start moves with it, and only that one', () =
   expect(move('2027-06-12', '2027-06-19', '2027-06-01')).toBe('2027-06-12');
 });
 
+test('a deadline that the same form has moved before is not chosen anew', () => {
+  const zone = { timezone: 'Europe/Zurich' };
+  const stored = {
+    ...{ startsAt: new Date('2027-06-05T16:00:00Z'), rsvpDate: '2027-06-05', ...zone },
+    previousDetails: {
+      ...{ startsAt: '2027-06-12T16:00:00.000Z', endsAt: null, ...zone },
+      ...{ locationName: null, address: null }
+    }
+  };
+  const read = (fields: Record<string, string>, isOutdated: boolean) => {
+    const form = new FormData();
+    const all = { ...VALID, end_date: '', end_time: '', start_time: '18:00', ...fields };
+    for (const [name, value] of Object.entries(all)) form.set(name, value);
+    const { input, problems } = readEvent(form, NOW, stored, isOutdated);
+    return input?.rsvpDate ?? problems.rsvpDate;
+  };
+  const again = { start_date: '2027-06-05', rsvp_date: '2027-06-12' };
+  expect(read(again, true)).toBe('2027-06-05');
+  // Whoever knows the event as it is now has chosen it.
+  expect(read(again, false)).toBe('late');
+  // Another start is another form.
+  expect(read({ ...again, start_date: '2027-06-04' }, true)).toBe('late');
+  expect(read({ ...again, rsvp_date: '2027-06-01' }, true)).toBe('2027-06-01');
+});
+
 test('silence means something only together with a deadline', () => {
   const problem = (silence_means: string, rsvp_date: string) =>
     read({ silence_means, rsvp_date }).problems.silenceMeans;

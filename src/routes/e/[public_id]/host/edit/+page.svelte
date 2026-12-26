@@ -9,6 +9,14 @@
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
+
+  const closed = $derived(
+    !data.cancelled
+      ? m.edit_closed()
+      : data.canReinstate
+        ? m.edit_cancelled()
+        : m.edit_cancelled_over()
+  );
 </script>
 
 <svelte:head>
@@ -20,9 +28,7 @@
   <h1>{m.edit_title()}</h1>
   {#if form?.reason}
     <Differences
-      text={form.reason === 'outdated'
-        ? m.edit_outdated()
-        : `${data.cancelled ? m.edit_cancelled() : m.edit_closed()} ${m.edit_not_stored()}`}
+      text={form.reason === 'outdated' ? m.edit_outdated() : `${closed} ${m.edit_not_stored()}`}
       differences={form.differences}
     />
   {/if}
@@ -45,7 +51,7 @@
       <input type="hidden" name="event_state" value={form?.state ?? data.state} />
     </EventForm>
   {:else if !form?.reason}
-    <Notice>{data.cancelled ? m.edit_cancelled() : m.edit_closed()}</Notice>
+    <Notice>{closed}</Notice>
   {/if}
   <!-- For a draft, this leads on to its preview. -->
   <a

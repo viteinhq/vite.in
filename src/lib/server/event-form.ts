@@ -1,4 +1,4 @@
-import { followStart } from '#lib/deadline.ts';
+import { alreadyFollowed, followStart } from '#lib/deadline.ts';
 import {
   MAX_ADDRESS,
   MAX_DESCRIPTION,
@@ -52,12 +52,15 @@ interface Result {
  * Reads the fields of a new or changed event. Never throws, whatever the form contains. `now`
  * comes from the clock of Postgres. `stored` is the event as it is now. Its deadline may have passed,
  * because the host can still change everything else. When it is on the day of the start, it moves with
- * it, as `updateEvent` does it.
+ * it, as `updateEvent` does it. `isOutdated` when the form was opened before the last change: it can
+ * be the one that has made this change.
  */
 export function readEvent(
   form: FormData,
   now: Date,
-  stored?: Pick<Event, 'rsvpDate' | 'startsAt' | 'timezone'>
+  stored?: Pick<Event, 'rsvpDate' | 'startsAt' | 'timezone'> &
+    Partial<Pick<Event, 'previousDetails'>>,
+  isOutdated = false
 ): Result {
   const values = readEventValues(form);
   const { title, hostName, startDate, startTime, endDate, endTime } = values;
@@ -101,10 +104,15 @@ export function readEvent(
 
   // Both stay as they are when the form does not have them.
   const { rsvpDate: chosen } = values;
-  const rsvpDate =
-    chosen && chosen === stored?.rsvpDate && start instanceof Date
-      ? followStart(chosen, stored, { startsAt: start, timezone: zone })
-      : chosen;
+  let rsvpDate = chosen;
+  if (chosen && stored && start instanceof Date) {
+    const next = { startsAt: start, timezone: zone };
+    const isStored = zone === stored.timezone && start.getTime() === stored.startsAt.getTime();
+    if (chosen === stored.rsvpDate) rsvpDate = followStart(chosen, stored, next);
+    else if (isOutdated && isStored) {
+      rsvpDate = alreadyFollowed(chosen, { previousDetails: null, ...stored });
+    }
+  }
   if (rsvpDate) {
     if (!isDate(rsvpDate)) problems.rsvpDate = 'invalid';
     else if (knowsZone && rsvpDate !== stored?.rsvpDate && rsvpDate < toLocal(now, zone).date) {

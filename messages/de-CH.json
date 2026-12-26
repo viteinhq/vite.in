@@ -597,6 +597,7 @@
   "export_unconfirmed": "Nicht bestätigt",
   "edit_important": "Änderst du den Beginn, gelten bisherige Zusagen und «Vielleicht» als nicht bestätigt. vite.in benachrichtigt niemanden. Nach dem Speichern findest du einen fertigen Text zum Verschicken.",
   "edit_cancelled": "Das Event ist abgesagt. Nimm zuerst die Absage zurück, dann kannst du es wieder bearbeiten.",
+  "edit_cancelled_over": "Das Event ist abgesagt, und sein Beginn ist vorbei. Es lässt sich nicht mehr bearbeiten.",
   "edit_outdated": "Das Event hat sich geändert, seit du diese Seite geöffnet hast, vielleicht auf einem anderen Gerät. Deine Eingabe ist noch nicht gespeichert. Vergleiche und passe sie an, wenn nötig. Speicherst du nochmals, gilt deine Eingabe.",
   "edit_not_stored": "Deine Eingabe ist nicht gespeichert.",
   "edit_differences": "Unterschiede",

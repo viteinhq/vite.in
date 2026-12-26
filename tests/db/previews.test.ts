@@ -1,10 +1,14 @@
-import { changeAsHost } from '../response.ts';
+import { changeAsHost, statesOf } from '../response.ts';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { eventValues } from '#lib/server/event-form.ts';
-import { updateEvent, type Event, type NewEvent } from '#lib/server/db/events.ts';
-import { createEventWithHostLink, publishEvent } from '#lib/server/db/host-links.ts';
+import { updateEvent, type Changed, type Event, type NewEvent } from '#lib/server/db/events.ts';
+import {
+  changeHostedEvent,
+  createEventWithHostLink,
+  publishEvent
+} from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import {
   announceFiles,
@@ -211,6 +215,26 @@ describe.each(POSTGRES_VERSIONS)('pictures for chats on Postgres %i', (version) 
       );
     expect(await send({})).toMatchObject({ previewDue: false });
     expect(await send({ title: 'Other' })).toMatchObject({ previewDue: true });
+  });
+
+  test('the same form once more changes nothing, but makes up for a missing one', async () => {
+    await pool.query("update event set rsvp_date = '2099-06-12', silence_means = 'no'");
+    const { event: state } = await statesOf(db, event.publicId);
+    const later = { ...event, startsAt: new Date('2099-06-19T16:00:00Z') };
+    const send = (rsvpDate: string) =>
+      changeHostedEvent(
+        ...([db, event.publicId, right.token] as const),
+        { ...later, rsvpDate, silenceMeans: 'no' },
+        ...(['published', state, 30] as const)
+      );
+    const { previewDue, ...first } = (await send('2099-06-12')) as Changed;
+    expect(previewDue).toBe(true);
+    expect(first.rsvpDate).toBe('2099-06-19');
+    // The form still contains the day from before.
+    expect(await send('2099-06-12')).toEqual({ ...first, previewDue: true });
+    await make();
+    expect(await send('2099-06-12')).toEqual({ ...first, previewDue: false });
+    expect(await send('2099-06-10')).toBe('outdated');
   });
 
   test('the own picture of the host changes it, its description does not', async () => {

@@ -89,6 +89,13 @@ export function useParty(
       ...(cookie && { cookie })
     });
 
+  /** The same as the scripts of a page do it. The answer is the result, without the page. */
+  const postAsScript = (path: string, fields: Fields, cookie: string) =>
+    submit(port, path, fields, {
+      ...{ origin: ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' },
+      ...{ 'accept-language': 'en', cookie }
+    });
+
   /** Creates a published event with its questions. */
   const invite = async (
     values: Partial<NewEvent> = {},
@@ -246,7 +253,19 @@ export function useParty(
   };
 
   return {
-    ...{ get, post, invite, respond, change, enter, correct, confirm, vouch, takeOut },
+    ...{
+      get,
+      post,
+      postAsScript,
+      invite,
+      respond,
+      change,
+      enter,
+      correct,
+      confirm,
+      vouch,
+      takeOut
+    },
     ...{ statesOf, crowd, read, readEvent, set },
     questionsOf: ({ id }: { id: string }) => listQuestions(db, id),
     query: async <Row extends object>(text: string, values: unknown[] = []) =>
