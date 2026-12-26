@@ -13,6 +13,7 @@
   import Numbers from './Numbers.svelte';
   import OwnLink from './OwnLink.svelte';
   import Share from './Share.svelte';
+  import Tell from './Tell.svelte';
 
   let { data, form }: PageProps = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
@@ -57,6 +58,20 @@
 
 <Page>
   <h1>{data.facts.title}</h1>
+  {#if data.cancelled}
+    <Notice>
+      <p>{m.host_cancelled()}</p>
+      {#if data.cancelMessage}
+        <p class="about">{m.host_cancel_message()}</p>
+        <p class="message">{data.cancelMessage}</p>
+      {/if}
+    </Notice>
+    {#if data.canReinstate}
+      <a class="standalone" href={resolve('/e/[public_id]/host/cancel', params)}>
+        {m.reinstate_button()}
+      </a>
+    {/if}
+  {/if}
   <Facts facts={data.facts} />
   {#if data.editable}
     <a class="standalone" href={resolve('/e/[public_id]/host/edit', params)} data-sveltekit-reload>
@@ -69,14 +84,24 @@
   {#if data.hasImagePage}
     <a class="standalone" href={resolve('/e/[public_id]/host/image', params)}>{m.image_title()}</a>
   {/if}
-  <Share
-    invitation={data.invitation}
-    message={data.message}
-    locale={data.invitationLocale}
-    token={data.token}
-    hasPreview={data.hasPreview}
-    canRetry={data.canRetry}
-  />
+  {#if data.tidings}
+    <Tell
+      invitation={data.invitation}
+      message={data.tidings}
+      locale={data.invitationLocale}
+      token={data.token}
+    />
+  {/if}
+  {#if !data.cancelled}
+    <Share
+      invitation={data.invitation}
+      message={data.message}
+      locale={data.invitationLocale}
+      token={data.token}
+      hasPreview={data.hasPreview}
+      canRetry={data.canRetry}
+    />
+  {/if}
   <h2>{m.host_responses()}</h2>
   <div class="state" bind:this={area}>
     {#if form?.ended && !data.open}
@@ -84,10 +109,16 @@
     {:else}
       <!-- After closing or opening, the address leads here. `tabindex` lets the line take the focus. -->
       <p id="state" tabindex="-1">
-        {data.open ? (paused ? m.host_closed() : m.host_open()) : m.host_ended()}
+        {data.cancelled
+          ? m.host_cancelled()
+          : data.open
+            ? paused
+              ? m.host_closed()
+              : m.host_open()
+            : m.host_ended()}
       </p>
     {/if}
-    <Deadline deadline={data.deadline} />
+    {#if !data.cancelled}<Deadline deadline={data.deadline} />{/if}
     {#if data.open}
       {#if isLost}<Notice variant="error" focused>{m.host_connection()}</Notice>{/if}
       <form method="POST" use:enhance={change} action={paused ? '?/reopen' : '?/close'}>
@@ -97,7 +128,20 @@
       </form>
     {/if}
   </div>
-  <Numbers people={data.people} />
+  <Numbers people={data.people} unconfirmed={data.unconfirmed} />
+  {#if data.crowded.guests.length > 0}
+    <div>
+      <p>{m.host_crowded({ max: data.maxCompanions })}</p>
+      <ul>
+        {#each data.crowded.guests as { guestName, companions }, index (index)}
+          <li>{m.host_crowded_one({ name: guestName, count: companions })}</li>
+        {/each}
+        {#if data.crowded.more > 0}
+          <li>{m.host_crowded_more({ count: data.crowded.more })}</li>
+        {/if}
+      </ul>
+    </div>
+  {/if}
   {#if data.responses.all === 0}
     <p>{m.host_no_responses()}</p>
   {/if}
@@ -106,12 +150,30 @@
   </div>
   <OwnLink address={data.link} title={data.facts.title} />
   <p>{m.event_deletion({ date: data.facts.keptUntil ?? '' })}</p>
+  {#if data.canCancel}
+    <a class="standalone" href={resolve('/e/[public_id]/host/cancel', params)}>
+      {m.cancel_button()}
+    </a>
+  {/if}
   <a class="standalone" href={resolve('/e/[public_id]/host/delete', params)}>
     {m.host_delete()}
   </a>
 </Page>
 
 <style>
+  .about {
+    margin-block-start: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .message {
+    white-space: pre-line;
+  }
+
+  ul {
+    padding-inline-start: var(--space-5);
+  }
+
   .state {
     display: grid;
     gap: var(--space-2);

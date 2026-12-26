@@ -1,3 +1,4 @@
+import { followStart } from '#lib/deadline.ts';
 import {
   MAX_ADDRESS,
   MAX_DESCRIPTION,
@@ -49,10 +50,15 @@ interface Result {
 
 /**
  * Reads the fields of a new or changed event. Never throws, whatever the form contains. `now`
- * comes from the clock of Postgres. `storedDate` is the deadline that the event already has. It may
- * have passed, because the host can still change everything else.
+ * comes from the clock of Postgres. `stored` is the event as it is now. Its deadline may have passed,
+ * because the host can still change everything else. When it is on the day of the start, it moves with
+ * it, as `updateEvent` does it.
  */
-export function readEvent(form: FormData, now: Date, storedDate?: string | null): Result {
+export function readEvent(
+  form: FormData,
+  now: Date,
+  stored?: Pick<Event, 'rsvpDate' | 'startsAt' | 'timezone'>
+): Result {
   const values = readEventValues(form);
   const { title, hostName, startDate, startTime, endDate, endTime } = values;
   const { timeZone, location, address, description, locale } = values;
@@ -94,10 +100,14 @@ export function readEvent(form: FormData, now: Date, storedDate?: string | null)
   }
 
   // Both stay as they are when the form does not have them.
-  const { rsvpDate } = values;
+  const { rsvpDate: chosen } = values;
+  const rsvpDate =
+    chosen && chosen === stored?.rsvpDate && start instanceof Date
+      ? followStart(chosen, stored, { startsAt: start, timezone: zone })
+      : chosen;
   if (rsvpDate) {
     if (!isDate(rsvpDate)) problems.rsvpDate = 'invalid';
-    else if (knowsZone && rsvpDate !== storedDate && rsvpDate < toLocal(now, zone).date) {
+    else if (knowsZone && rsvpDate !== stored?.rsvpDate && rsvpDate < toLocal(now, zone).date) {
       problems.rsvpDate = 'past';
     } else if (knowsZone && start instanceof Date && rsvpDate > toLocal(start, zone).date) {
       problems.rsvpDate = 'late';

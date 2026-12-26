@@ -6,13 +6,12 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { NewEvent } from '#lib/server/db/events.ts';
 import { createEventWithHostLink, revokeHostLink } from '#lib/server/db/host-links.ts';
-import { createResponse } from '#lib/server/db/responses.ts';
 import { event, hostLink, response } from '#lib/server/db/schema.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { usePostgres } from '../db/postgres.ts';
 import { request, submit } from '../http.ts';
-import { newResponseInput } from '../response.ts';
+import { newResponseInput, respondTo, withStates } from '../response.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.
 
@@ -67,8 +66,8 @@ const maxAge = (answer: Answer, name: string) =>
 
 const get = (address: string, cookie = '', headers: Record<string, string> = {}, on = port) =>
   request(on, { path: address, headers: { ...headers, ...(cookie && { cookie }) } });
-const post = (address: string, fields: Record<string, string>, cookie = '') =>
-  submit(port, address, fields, {
+const post = async (address: string, fields: Record<string, string>, cookie = '') =>
+  submit(port, address, await withStates(db, address, fields), {
     origin: ORIGIN,
     accept: 'text/html',
     ...(cookie && { cookie })
@@ -97,7 +96,7 @@ const newEvent = async (values: Partial<NewEvent> = {}) => {
 };
 const newResponse = async (publicId: string, guestName = 'Ada', note: string | null = null) => {
   const token = newToken();
-  const created = await createResponse(db, publicId, token, newResponseInput({ guestName, note }));
+  const created = await respondTo(db, publicId, token, newResponseInput({ guestName, note }));
   if (typeof created !== 'object') throw new Error('The response was not created');
   return { id: created.id, token, cookie: `${GUEST}=${token}` };
 };

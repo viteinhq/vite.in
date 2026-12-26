@@ -5,12 +5,11 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { answerField } from '#lib/question.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
-import { createResponse } from '#lib/server/db/responses.ts';
 import { event, question } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { usePostgres } from '../db/postgres.ts';
-import { newResponseInput } from '../response.ts';
+import { newResponseInput, respondTo, withStates } from '../response.ts';
 import { request } from '../http.ts';
 import { listResponses } from '../response.ts';
 
@@ -64,7 +63,7 @@ beforeAll(async () => {
     30
   );
   const token = newToken();
-  const stored = await createResponse(db, created?.publicId ?? '', token, newResponseInput());
+  const stored = await respondTo(db, created?.publicId ?? '', token, newResponseInput());
   if (!created || typeof stored !== 'object') throw new Error('The data was not created');
   eventId = created.id;
   invitation = `/e/${created.publicId}`;
@@ -110,6 +109,8 @@ const pages = () => [
   `${invitation}/host/edit`,
   `${invitation}/host/preview`,
   `${invitation}/host/delete`,
+  `${invitation}/host/cancel?/cancel`,
+  `${invitation}/host/cancel?/reinstate`,
   `${invitation}/host?/close`,
   `${invitation}/host/questions?/save`,
   `${invitation}/host/questions?/move`,
@@ -117,7 +118,9 @@ const pages = () => [
   `${invitation}/host/image?/remove`,
   `${invitation}/host/guests/new`,
   `${invitation}/host/guests/change`,
+  `${invitation}/host/guests/confirm`,
   `${invitation}/host/guests/remove`,
+  `${invitation}/reply/confirm`,
   `${invitation}/reply/delete`
 ];
 const eventFields = () => ({
@@ -288,9 +291,10 @@ describe('a form within the limit', () => {
       [URLENCODED, urlencoded],
       [MULTIPART, multipart]
     ] as const) {
-      const created = await send(invitation, encode({ ...longest, token: newToken() }), type);
+      const all = await withStates(db, invitation, longest);
+      const created = await send(invitation, encode({ ...all, token: newToken() }), type);
       expect(created.status).toBe(303);
-      const changed = await send(`${invitation}/reply`, encode({ ...longest, id: guest.id }), type);
+      const changed = await send(`${invitation}/reply`, encode({ ...all, id: guest.id }), type);
       expect(changed.status).toBe(303);
     }
     const stored = await listResponses(db, eventId);
@@ -403,7 +407,10 @@ describe('a form within the limit', () => {
       const { status, body } = await send(path, multipart(fields), MULTIPART);
       expect(status).toBe(400);
       expect(body).toContain('500 characters at most');
-      expect(body.length).toBeLessThan(40_000);
+      // Only a small part comes back: the page is hardly longer than for a value of one character.
+      const short = await send(path, multipart({ ...fields, name: '', note: '<' }), MULTIPART);
+      expect(short.status).toBe(400);
+      expect(body.length - short.body.length).toBeLessThan(15_000);
     }
   });
 

@@ -553,11 +553,12 @@ describe.each(POSTGRES_VERSIONS)('the rules for responses on Postgres %i', (vers
   });
 
   describe('the deadline', () => {
-    const edit = (party: Party, fields: Record<string, string>) =>
+    const edit = async (party: Party, fields: Record<string, string>) =>
       app.post(
         `${party.address}/host/edit`,
         {
           ...{ of: 'published', title: 'Party', host_name: 'Kim', locale: 'en-GB' },
+          ...(await app.statesOf(party.address)),
           ...{ max_companions: '3', time_zone: 'Europe/Zurich', ...fields }
         },
         party.cookie

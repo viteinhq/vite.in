@@ -265,10 +265,31 @@ test('a deadline that has passed may stay, but not become another one that has',
   const problem = (rsvp_date: string) => {
     const form = new FormData();
     for (const [name, value] of Object.entries({ ...VALID, rsvp_date })) form.set(name, value);
-    return readEvent(form, NOW, '2027-01-05').problems.rsvpDate;
+    const start = { startsAt: new Date('2027-06-12T16:00:00Z'), timezone: 'Europe/Zurich' };
+    return readEvent(form, NOW, { ...start, rsvpDate: '2027-01-05' }).problems.rsvpDate;
   };
   expect(problem('2027-01-05')).toBeUndefined();
   expect(problem('2027-01-06')).toBe('past');
+});
+
+test('a deadline on the day of the start moves with it, and only that one', () => {
+  const stored = {
+    ...{ startsAt: new Date('2027-06-12T16:00:00Z'), timezone: 'Europe/Zurich' }
+  };
+  const move = (rsvp_date: string, start_date: string, storedDate = rsvp_date) => {
+    const form = new FormData();
+    const fields = { ...VALID, end_date: '', end_time: '', rsvp_date, start_date };
+    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+    const { input, problems } = readEvent(form, NOW, { ...stored, rsvpDate: storedDate });
+    return input?.rsvpDate ?? problems.rsvpDate;
+  };
+  expect(move('2027-06-12', '2027-06-19')).toBe('2027-06-19');
+  expect(move('2027-06-12', '2027-06-05')).toBe('2027-06-05');
+  expect(move('2027-06-01', '2027-06-19')).toBe('2027-06-01');
+  // An earlier one that now lies after the start needs another date.
+  expect(move('2027-06-10', '2027-06-05')).toBe('late');
+  // The host has just chosen it.
+  expect(move('2027-06-12', '2027-06-19', '2027-06-01')).toBe('2027-06-12');
 });
 
 test('silence means something only together with a deadline', () => {

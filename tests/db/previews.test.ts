@@ -1,13 +1,10 @@
+import { changeAsHost } from '../response.ts';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { eventValues } from '#lib/server/event-form.ts';
 import { updateEvent, type Event, type NewEvent } from '#lib/server/db/events.ts';
-import {
-  changeHostedEvent,
-  createEventWithHostLink,
-  publishEvent
-} from '#lib/server/db/host-links.ts';
+import { createEventWithHostLink, publishEvent } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import {
   announceFiles,
@@ -208,7 +205,7 @@ describe.each(POSTGRES_VERSIONS)('pictures for chats on Postgres %i', (version) 
     const input = { title, hostName, startsAt: event.startsAt, timezone: event.timezone };
     const { publicId } = event;
     const send = (values: object) =>
-      changeHostedEvent(
+      changeAsHost(
         ...([db, publicId, right.token, { ...input, ...values } as never] as const),
         ...(['published', 30] as const)
       );

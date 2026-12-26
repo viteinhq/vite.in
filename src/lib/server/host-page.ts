@@ -38,7 +38,7 @@ export function pageNumber({ url }: RequestEvent): number {
 
 const COOKIE = 'host_done';
 /** What a host has done with a response, or that there is nothing left to do it with. */
-const DONE = ['added', 'changed', 'removed', 'gone'] as const;
+const DONE = ['added', 'changed', 'confirmed', 'removed', 'gone'] as const;
 export type Done = (typeof DONE)[number];
 /** Long enough for a slow page. */
 const MAX_AGE = 60;

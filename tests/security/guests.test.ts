@@ -96,7 +96,7 @@ describe('list, export and every form', () => {
         ...{ adultNames: [], childNames: [] }
       };
       const state = before ? stateOf(before) : '';
-      expect(await correctGuest(drizzle({ client }), party, guest.id, state, correction)).toBe(
+      expect(await correctGuest(drizzle({ client }), party, guest.id, state, correction, '')).toBe(
         'gone'
       );
     } finally {
@@ -233,16 +233,21 @@ describe('what a host sends', () => {
       ]
     ];
     const [key, second] = [randomUUID(), randomUUID()];
+    const { date_state = '' } = await app.statesOf(party.address);
+    const date = [
+      ['date_state', date_state],
+      ['date_state', 'x']
+    ];
     const base = `${party.address}/host/guests`;
     const added = await sendPairs(
       `${base}/new`,
-      [['key', key], ['key', second], ['name', 'Rosa'], ['name', 'Other'], ...pairs],
+      [...date, ['key', key], ['key', second], ['name', 'Rosa'], ['name', 'Other'], ...pairs],
       party.cookie
     );
     expect(added.status).toBe(303);
     const changed = await sendPairs(
       `${base}/change?id=${guest.id}&id=${randomUUID()}`,
-      [['state', state], ['state', 'x'], ...pairs],
+      [...date, ['state', state], ['state', 'x'], ...pairs],
       party.cookie
     );
     expect(changed.status).toBe(303);

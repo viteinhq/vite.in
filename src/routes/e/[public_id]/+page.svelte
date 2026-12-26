@@ -5,13 +5,21 @@
   import { m } from '#lib/paraglide/messages.js';
   import Notice from '#lib/ui/Notice.svelte';
   import type { PageProps } from './$types';
+  import Confirm from './Confirm.svelte';
+  import DateMoved from './DateMoved.svelte';
   import ResponseForm from './ResponseForm.svelte';
 
   let { data, form }: PageProps = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
   const isOpen = $derived(data.open && !data.paused && !data.full);
   const whyNot = $derived(
-    !data.open ? m.response_closed : data.paused ? m.response_paused : m.response_full
+    data.cancelled
+      ? m.response_cancelled
+      : !data.open
+        ? m.response_closed
+        : data.paused
+          ? m.response_paused
+          : m.response_full
   );
 </script>
 
@@ -32,8 +40,12 @@
     design={data.design}
     picture={data.picture}
     locale={data.locale}
+    news={data.news}
     open={isOpen}
   >
+    {#if data.unconfirmed}
+      <Confirm {...data.unconfirmed} dateState={data.dateState} />
+    {/if}
     {#if data.responded}
       <p class="own">
         {m.response_exists()}
@@ -46,17 +58,20 @@
     {#if isOpen}
       {#if form?.used}
         <Notice focused>{m.response_used()}</Notice>
+      {:else if form?.moved}
+        <DateMoved when={data.facts.when} />
       {/if}
       <ResponseForm
         values={form?.values}
         problems={form?.problems}
-        rejected={form !== null && !form.used}
+        rejected={form !== null && !form.used && !form.moved}
         choices={data.choices}
         maxCompanions={data.maxCompanions}
         questions={data.questions}
         submitLabel={m.response_send()}
       >
         <input type="hidden" name="token" value={form?.token ?? data.token} />
+        <input type="hidden" name="date_state" value={form?.dateOf ?? data.dateState} />
       </ResponseForm>
     {:else}
       <!-- Only after a form, the guest does not expect it. -->

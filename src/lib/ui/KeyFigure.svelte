@@ -6,11 +6,13 @@
     figure: string | number;
     label: string;
     detail?: string;
+    /** What limits the number. */
+    note?: string;
     /** Less important numbers below the line. */
-    others?: { figure: string | number; label: string }[];
+    others?: { figure: string | number; label: string; note?: string }[];
     children?: Snippet;
   }
-  let { figure, label, detail, others = [], children }: Props = $props();
+  let { figure, label, detail, note, others = [], children }: Props = $props();
 </script>
 
 <div class="key-figure" data-surface="brand">
@@ -19,12 +21,17 @@
     <span>
       <span class="line">{label}</span>
       {#if detail}<span class="line">{detail}</span>{/if}
+      {#if note}<span class="line note">{note}</span>{/if}
     </span>
   </p>
   {#if others.length > 0}
     <ul role="list">
       {#each others as other, index (index)}
-        <li><b>{other.figure}</b> {other.label}</li>
+        <li>
+          <b>{other.figure}</b>
+          {other.label}
+          {#if other.note}<span class="line note">{other.note}</span>{/if}
+        </li>
       {/each}
     </ul>
   {/if}
@@ -54,6 +61,10 @@
 
   .line {
     display: block;
+  }
+
+  .note {
+    font-weight: var(--weight-heading);
   }
 
   strong {

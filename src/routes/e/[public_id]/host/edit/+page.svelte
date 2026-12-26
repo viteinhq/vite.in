@@ -5,6 +5,7 @@
   import { m } from '#lib/paraglide/messages.js';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
+  import Differences from './Differences.svelte';
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
@@ -17,7 +18,18 @@
 
 <Page wide>
   <h1>{m.edit_title()}</h1>
+  {#if form?.reason}
+    <Differences
+      text={form.reason === 'outdated'
+        ? m.edit_outdated()
+        : `${data.cancelled ? m.edit_cancelled() : m.edit_closed()} ${m.edit_not_stored()}`}
+      differences={form.differences}
+    />
+  {/if}
   {#if data.editable}
+    {#if data.of === 'published'}
+      <Notice>{m.edit_important()}</Notice>
+    {/if}
     <EventForm
       values={form?.values ?? data.values}
       problems={form?.problems}
@@ -29,10 +41,11 @@
       changes
     >
       <input type="hidden" name="of" value={data.of} />
+      <!-- After a conflict, the form is about what the host sees above it. -->
+      <input type="hidden" name="event_state" value={form?.state ?? data.state} />
     </EventForm>
-  {:else}
-    <!-- Only after a form, the host does not expect it. -->
-    <Notice focused={form !== null}>{m.edit_closed()}</Notice>
+  {:else if !form?.reason}
+    <Notice>{data.cancelled ? m.edit_cancelled() : m.edit_closed()}</Notice>
   {/if}
   <!-- For a draft, this leads on to its preview. -->
   <a

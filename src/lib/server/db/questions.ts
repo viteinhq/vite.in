@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { may } from '#lib/event-rules.ts';
 import { MAX_QUESTIONS, type Question, type QuestionInput } from '#lib/question.ts';
 import { isPublicId, updateEvent, visibleToGuests, type Event } from './events.ts';
-import { lockHosted } from './host-links.ts';
+import { lockHosted, type Right } from './host-links.ts';
 import { answer, event, question, response } from './schema.ts';
 
 const fields = {
@@ -60,19 +61,12 @@ async function change<Result extends string>(
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
     if (!found) return undefined;
-    if (!found.editable) return 'closed';
+    if (!may('edit', found.phase)) return 'closed';
     const eventId = found.event.id;
     const result = await act({ tx, eventId, questions: await listQuestions(tx, eventId) });
     if (result !== 'changed') return result as Exclude<Result, 'changed'>;
     return updateEvent(tx, eventId, {}, retentionDays);
   });
-}
-
-/** What a host has to show for a change. */
-export interface Right {
-  publicId: string;
-  token: string;
-  retentionDays: number;
 }
 
 /** Numbers the questions in the given order, starting with 1. */

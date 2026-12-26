@@ -7,10 +7,9 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
-import { createResponse } from '#lib/server/db/responses.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort } from '../app.ts';
-import { newResponseInput } from '../response.ts';
+import { newResponseInput, respondTo } from '../response.ts';
 import { request } from '../http.ts';
 import { docker, waitFor } from './docker.ts';
 
@@ -127,7 +126,7 @@ test('the proxy of the guide keeps secret links out of its log', async () => {
     30
   );
   const page = `/e/${event?.publicId}`;
-  await createResponse(database, event?.publicId ?? '', guest, newResponseInput());
+  await respondTo(database, event?.publicId ?? '', guest, newResponseInput());
   const links = [`/h/${host}`, `/r/${guest}`];
 
   // The first visit may come without https. The proxy answers it on its own.

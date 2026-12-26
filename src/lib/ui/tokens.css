@@ -59,6 +59,7 @@
   --underline-offset-switch: 0.3em;
 
   /* Narrowest columns, before they move below each other */
+  --column-news: 3.75rem;
   --column-reply: 5.875rem;
   --column-number: 8rem;
   --column-fact: 9rem;

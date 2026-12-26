@@ -1,3 +1,4 @@
+import { may } from '#lib/event-rules.ts';
 import { formatMoment } from '#lib/event-time.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { readGuests } from '#lib/server/db/guests.ts';
@@ -22,7 +23,9 @@ export const load: PageServerLoad = async (event) => {
   const { open, paused, timezone } = hosted;
   return {
     ...{ ...numbers, status, open, paused },
-    cancelled: hosted.status === 'cancelled',
+    cancelled: hosted.phase === 'cancelled',
+    canEnter: may('enter', hosted.phase),
+    canConfirm: may('vouch', hosted.phase),
     deadline: deadlineOfHost(hosted, locale),
     questions: await countQuestions(getDatabase(), hosted.id),
     guests: guests.map(({ decidedAt, ...guest }) => ({

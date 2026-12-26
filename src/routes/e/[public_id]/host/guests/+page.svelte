@@ -21,6 +21,7 @@
   const done = {
     added: m.guests_added,
     changed: m.guests_changed,
+    confirmed: m.guests_confirmed,
     removed: m.guests_removed,
     gone: m.guests_gone
   };
@@ -53,7 +54,7 @@
       {done[data.done]()}
     </Notice>
   {/if}
-  <Numbers people={data.people} />
+  <Numbers people={data.people} unconfirmed={data.unconfirmed} />
   <div>
     {#if data.cancelled}
       <Notice>{m.guests_cancelled()}</Notice>
@@ -63,7 +64,7 @@
     {/if}
   </div>
   <div class="actions">
-    {#if !data.cancelled}
+    {#if data.canEnter}
       <Button variant="secondary" href="{path}/new">{m.guest_add()}</Button>
     {/if}
     {#if data.questions > 0}
@@ -104,7 +105,16 @@
           <ResponseRow response={guest}>
             <p class="about">{about(guest)}</p>
             <div class="links">
-              {#if !data.cancelled}
+              {#if data.canConfirm && guest.unconfirmed}
+                <a
+                  class="standalone"
+                  href="{path}/confirm?id={guest.id}"
+                  aria-label={m.guest_confirm_one({ name: guest.guestName })}
+                >
+                  {m.guest_confirm_short()}
+                </a>
+              {/if}
+              {#if data.canEnter}
                 <a
                   class="standalone"
                   href="{path}/change?id={guest.id}"

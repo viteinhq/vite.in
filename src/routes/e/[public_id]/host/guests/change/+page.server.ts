@@ -3,6 +3,9 @@ import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { correctGuest, findGuest } from '#lib/server/db/guests.ts';
 import { listQuestions } from '#lib/server/db/questions.ts';
+import { eventDates } from '#lib/event-facts.ts';
+import { may } from '#lib/event-rules.ts';
+import { dateState, readDateState } from '#lib/server/event-state.ts';
 import { readGuest } from '#lib/server/guest-form.ts';
 import { finish, requirePublished } from '#lib/server/host-page.ts';
 import { responseValues } from '#lib/server/response-form.ts';
@@ -20,7 +23,10 @@ export const load: PageServerLoad = async (event) => {
   return {
     id,
     guest,
-    cancelled: hosted.status === 'cancelled',
+    cancelled: !may('enter', hosted.phase),
+    when: eventDates(hosted.startsAt, hosted.endsAt, hosted.timezone, event.locals.locale).when,
+    /** Another status counts for the date that the host has seen. */
+    dateState: dateState(hosted),
     questions: await listQuestions(getDatabase(), hosted.id),
     values: responseValues(guest),
     state: stateOf(guest)
@@ -39,11 +45,16 @@ export const actions: Actions = {
     const state = readState(form);
     const { input, values, problems } = readGuest(form, guest);
     // Keeps the state, so that the corrected form is still about what the host has seen.
-    if (!input) return fail(400, { state, values, problems });
-    const result = await correctGuest(getDatabase(), right, id, state, input);
+    const dateOf = readDateState(form);
+    if (!input) return fail(400, { state, dateOf, values, problems });
+    const result = await correctGuest(getDatabase(), right, id, state, input, dateOf);
     if (!result) error(404);
     if (result === 'changed' || result === 'gone') finish(event, result);
-    // The page shows what is stored now. The form takes over its state when it is `outdated`.
-    return fail(409, { reason: result, values, problems });
+    // The page shows what is stored now. The form takes over the state that was outdated.
+    return fail(409, {
+      ...{ reason: result, values, problems },
+      state: result === 'outdated' ? undefined : state,
+      dateOf: result === 'moved' ? undefined : dateOf
+    });
   }
 };

@@ -22,7 +22,8 @@ const separatorOf = (locale: Locale) => (locale === 'de-CH' ? ';' : ',');
 export function fileHeading({ questions, locale }: Options): string {
   const heading = [
     ...[m.export_number(), m.export_name(), m.export_companion_of(), m.export_age()],
-    ...[m.export_status(), m.export_late(), m.export_added(), m.export_time(), m.export_note()],
+    ...[m.export_status(), m.export_late(), m.export_unconfirmed(), m.export_added()],
+    ...[m.export_time(), m.export_note()],
     ...questions.map(questionLabel)
   ];
   return BYTE_ORDER_MARK + csvRows([heading], separatorOf(locale));
@@ -42,7 +43,8 @@ export function fileRows(
     const { date, time } = toLocal(guest.decidedAt, timeZone);
     const row = (name: string, isChild: boolean, companionOf: string) => [
       ...[String(guest.number), name, companionOf, age(isChild), RESPONSE_LABELS[guest.status]()],
-      ...[yesOrEmpty(guest.late), yesOrEmpty(guest.addedByHost), `${date} ${time}`]
+      ...[yesOrEmpty(guest.late), yesOrEmpty(guest.unconfirmed), yesOrEmpty(guest.addedByHost)],
+      `${date} ${time}`
     ];
     const nothing = ['', ...questions.map(() => '')];
     const answers = questions.map((question) => {

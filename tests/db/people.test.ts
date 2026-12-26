@@ -10,15 +10,10 @@ import {
   findHostedEvent
 } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
-import {
-  changeResponse,
-  countResponses,
-  createResponse,
-  findOwnResponse
-} from '#lib/server/db/responses.ts';
+import { countResponses, findOwnResponse } from '#lib/server/db/responses.ts';
 import { companion, event, hostLink } from '#lib/server/db/schema.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
-import { listResponses, newResponseInput } from '../response.ts';
+import { listResponses, newResponseInput, respondTo, respondAgain } from '../response.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -66,17 +61,17 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       const { id, publicId } = await create();
       const token = newToken();
       const coming = newResponseInput({ companionAdults: 1, companionChildren: 2 });
-      const created = await createResponse(db, publicId, token, coming);
+      const created = await respondTo(db, publicId, token, coming);
       if (typeof created !== 'object') throw new Error('The response was not created');
       expect((await findOwnResponse(db, publicId, token))?.response).toMatchObject(coming);
       expect(await totals(id)).toEqual({ yes: { adults: 2, children: 2 }, maybe: none, no: 0 });
 
       const maybe = { ...coming, status: 'maybe', isChild: true, companionAdults: 0 } as const;
-      expect(await changeResponse(db, publicId, token, created.id, maybe)).toBe('changed');
+      expect(await respondAgain(db, publicId, token, created.id, maybe)).toBe('changed');
       expect(await totals(id)).toEqual({ yes: none, maybe: { adults: 0, children: 3 }, no: 0 });
 
       const no = newResponseInput({ status: 'no' });
-      expect(await changeResponse(db, publicId, token, created.id, no)).toBe('changed');
+      expect(await respondAgain(db, publicId, token, created.id, no)).toBe('changed');
       expect(await totals(id)).toEqual({ yes: none, maybe: none, no: 1 });
       const left = await db.select().from(companion).where(eq(companion.responseId, created.id));
       expect(left).toEqual([]);
@@ -86,11 +81,11 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       const { id, publicId } = await create({ maxCompanions: 2 });
       const crowded = newResponseInput({ companionAdults: 2, companionChildren: 1 });
       const token = newToken();
-      expect(await createResponse(db, publicId, token, crowded)).toBe('crowded');
+      expect(await respondTo(db, publicId, token, crowded)).toBe('crowded');
       const allowed = { ...crowded, companionChildren: 0 };
-      const created = await createResponse(db, publicId, token, allowed);
+      const created = await respondTo(db, publicId, token, allowed);
       if (typeof created !== 'object') throw new Error('The response was not created');
-      expect(await changeResponse(db, publicId, token, created.id, crowded)).toBe('crowded');
+      expect(await respondAgain(db, publicId, token, created.id, crowded)).toBe('crowded');
       expect(await listResponses(db, id)).toEqual([{ ...allowed, late: false }]);
     });
 
@@ -98,15 +93,15 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       const { publicId } = await create();
       const token = newToken();
       const first = newResponseInput({ companionAdults: 1 });
-      await createResponse(db, publicId, token, first);
-      expect(await createResponse(db, publicId, token, first)).toMatchObject(first);
+      await respondTo(db, publicId, token, first);
+      expect(await respondTo(db, publicId, token, first)).toMatchObject(first);
       for (const other of [
         { isChild: true },
         { companionAdults: 0 },
         { companionAdults: 0, companionChildren: 1 },
         { companionChildren: 1 }
       ]) {
-        const again = await createResponse(db, publicId, token, { ...first, ...other });
+        const again = await respondTo(db, publicId, token, { ...first, ...other });
         expect(again).toBe('different');
       }
       expect((await findOwnResponse(db, publicId, token))?.response).toMatchObject(first);
@@ -115,7 +110,7 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
     test('of two changes at the same moment are never mixed', async () => {
       const { id, publicId } = await create();
       const token = newToken();
-      const created = await createResponse(db, publicId, token, newResponseInput());
+      const created = await respondTo(db, publicId, token, newResponseInput());
       if (typeof created !== 'object') throw new Error('The response was not created');
       const inputs = [
         newResponseInput({ guestName: 'Three', companionAdults: 3 }),
@@ -124,7 +119,7 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       ];
       for (let round = 0; round < 10; round++) {
         await Promise.all(
-          inputs.map((input) => changeResponse(db, publicId, token, created.id, input))
+          inputs.map((input) => respondAgain(db, publicId, token, created.id, input))
         );
         const [stored] = await listResponses(db, id);
         const last = inputs.find(({ guestName }) => guestName === stored?.guestName);
@@ -149,9 +144,7 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       // Opens all connections first, so that the guests really arrive together.
       await Promise.all(Array.from({ length: 20 }, () => pool.query('select pg_sleep(0.1)')));
       const results = await Promise.all(
-        Array.from({ length: 20 }, () =>
-          createResponse(db, publicId, newToken(), newResponseInput())
-        )
+        Array.from({ length: 20 }, () => respondTo(db, publicId, newToken(), newResponseInput()))
       );
       expect(results.filter((result) => typeof result === 'object')).toHaveLength(3);
       expect(results.filter((result) => result === 'full')).toHaveLength(17);
@@ -163,18 +156,18 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       const { id, publicId } = await create();
       const token = newToken();
       const first = newResponseInput({ companionAdults: 1 });
-      const created = await createResponse(db, publicId, token, first);
+      const created = await respondTo(db, publicId, token, first);
       if (typeof created !== 'object') throw new Error('The response was not created');
       await fill(id, MAX_RESPONSES - 1);
       // Sent twice, and the event has become full in between.
-      expect(await createResponse(db, publicId, token, first)).toMatchObject({ id: created.id });
+      expect(await respondTo(db, publicId, token, first)).toMatchObject({ id: created.id });
       const other = { ...first, guestName: 'Bob' };
-      expect(await createResponse(db, publicId, token, other)).toBe('full');
-      expect(await changeResponse(db, publicId, token, created.id, other)).toBe('changed');
+      expect(await respondTo(db, publicId, token, other)).toBe('full');
+      expect(await respondAgain(db, publicId, token, created.id, other)).toBe('changed');
       expect(await countResponses(db, id)).toBe(MAX_RESPONSES);
 
       const next = await create();
-      expect(await createResponse(db, next.publicId, newToken(), first)).toMatchObject(first);
+      expect(await respondTo(db, next.publicId, newToken(), first)).toMatchObject(first);
       expect((await findInvitation(db, next.publicId))?.full).toBe(false);
     });
 
@@ -183,7 +176,7 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       await db.transaction(async (tx) => {
         await tx.select().from(event).where(eq(event.id, busy.id)).for('no key update');
         const input = newResponseInput();
-        expect(await createResponse(db, other.publicId, newToken(), input)).toMatchObject(input);
+        expect(await respondTo(db, other.publicId, newToken(), input)).toMatchObject(input);
         // Reading never waits.
         expect((await findInvitation(db, busy.publicId))?.open).toBe(true);
       });
@@ -195,8 +188,8 @@ describe.each(POSTGRES_VERSIONS)('who comes to an event on Postgres %i', (versio
       const [a, b] = [await create(), await create()];
       const input = newResponseInput({ companionAdults: 1 });
       const guest = newToken();
-      await createResponse(db, a.publicId, guest, input);
-      await createResponse(db, b.publicId, newToken(), input);
+      await respondTo(db, a.publicId, guest, input);
+      await respondTo(db, b.publicId, newToken(), input);
       expect(await deleteHostedEvent(db, a.publicId, b.token)).toBe(false);
       expect(await deleteHostedEvent(db, a.publicId, guest)).toBe(false);
       expect(await deleteHostedEvent(db, a.publicId, newToken())).toBe(false);

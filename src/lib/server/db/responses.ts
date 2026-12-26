@@ -1,15 +1,17 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { may } from '#lib/event-rules.ts';
 import { checkAnswers, type Answers } from '#lib/question.ts';
 import { companionLimit, statusChoices, type ResponseRules } from '#lib/response-rules.ts';
+import { dateState } from '../event-state.ts';
 import { isCurrent } from '../response-state.ts';
 import { hashToken } from '../token.ts';
 import {
   invitationFields,
   isFull,
-  isOpen,
   isPaused,
   isPublicId,
+  phase,
   visibleToGuests
 } from './events.ts';
 import { listQuestions } from './questions.ts';
@@ -67,7 +69,10 @@ async function lockEvent(tx: NodePgDatabase, publicId: string, isNew: boolean) {
   const [found] = await tx
     .select({
       id: event.id,
-      open: isOpen,
+      phase,
+      startsAt: event.startsAt,
+      rescheduledAt: event.rescheduledAt,
+      reinstatedAt: event.reinstatedAt,
       maxCompanions: event.maxCompanions,
       allowMaybe: event.allowMaybe,
       paused: isPaused,
@@ -149,6 +154,9 @@ export const rowOf = ({ guestName, isChild, status, note }: ResponseInput) => ({
   ...{ guestName, isChild, status, note }
 });
 
+/** After the lock, so later than every change of the event that has come before. */
+export const rightNow = sql`clock_timestamp()`;
+
 type Refusal = 'unavailable' | 'crowded' | 'unanswered';
 
 /** Why a response does not fit to what the host allows and asks. */
@@ -170,6 +178,7 @@ type Created = ResponseInput & { id: string; deleteAfter: Date };
  * Stores a response. When the same form arrives again, nothing is created or changed. The result is
  * the response that exists already, or `different` if the form contains something else now.
  * `closed` when the event has started or is cancelled, `paused` while the host takes no responses,
+ * `moved` when the form was opened for another date, so that the guest sees the new one first,
  * `full` when the event has its maximum of them, `crowded` with more companions than the host
  * allows, `unavailable` with a status that the host has switched off, and `unanswered` when an
  * answer to a question is missing or wrong. Undefined when guests cannot open the event, or when the token or an
@@ -179,8 +188,9 @@ export async function createResponse(
   db: NodePgDatabase,
   publicId: string,
   token: string,
-  sent: ResponseInput
-): Promise<Created | Refusal | 'closed' | 'paused' | 'full' | 'different' | undefined> {
+  sent: ResponseInput,
+  dateOf: string
+): Promise<Created | Refusal | 'closed' | 'paused' | 'full' | 'moved' | 'different' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockEvent(tx, publicId, true);
@@ -191,17 +201,21 @@ export async function createResponse(
     const { input } = settled;
     const stored = await findStored(tx, eventId, token);
     if (stored && isSame(stored, input)) return { ...stored, deleteAfter };
-    if (!found.open) return 'closed';
-    if (found.paused) return 'paused';
+    if (!may('change', found.phase)) return 'closed';
+    if (!may('respond', found.phase)) return 'paused';
     // A query of its own: one that waits for the lock still counts what was there before.
     const [size] = await tx.select({ full: isFull }).from(event).where(eq(event.id, eventId));
     if (size?.full) return 'full';
+    if (dateState(found) !== dateOf) return 'moved';
     if (stored) return 'different';
     const refused = refusal(found, settled);
     if (refused) return refused;
     const [created] = await tx
       .insert(response)
-      .values({ ...rowOf(input), eventId, editTokenHash: hashToken(token) })
+      .values({
+        ...{ ...rowOf(input), eventId, editTokenHash: hashToken(token) },
+        confirmedAt: rightNow
+      })
       .onConflictDoNothing({ target: response.editTokenHash })
       .returning({ id: response.id });
     if (!created) return undefined;
@@ -231,6 +245,8 @@ export async function findOwnResponse(db: NodePgDatabase, publicId: string, toke
   const [found] = await db
     .select({
       response: storedFields,
+      confirmedAt: response.confirmedAt,
+      createdAt: response.createdAt,
       changedByHost: sql<boolean>`${response.changedByHostAt} is not null`,
       event: invitationFields
     })
@@ -247,7 +263,7 @@ export async function findOwnResponse(db: NodePgDatabase, publicId: string, toke
  *
  * `state` is what the form was opened for. `outdated` when the response says something else now, so
  * that the guest sees it first. A form without a state only counts while the host has corrected
- * nothing.
+ * nothing. `dateOf` is the state of the date in the same form, see `createResponse` for `moved`.
  */
 export async function changeResponse(
   db: NodePgDatabase,
@@ -255,8 +271,9 @@ export async function changeResponse(
   token: string,
   id: string,
   sent: ResponseInput,
+  dateOf: string,
   state?: string
-): Promise<'changed' | 'closed' | 'outdated' | Refusal | undefined> {
+): Promise<'changed' | 'closed' | 'moved' | 'outdated' | Refusal | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockEvent(tx, publicId, false);
@@ -272,7 +289,8 @@ export async function changeResponse(
     if (stored?.id !== id) return undefined;
     const settled = await settle(tx, eventId, sent);
     if (!settled) return undefined;
-    if (!found.open) return 'closed';
+    if (!may('change', found.phase)) return 'closed';
+    if (dateState(found) !== dateOf) return 'moved';
     const { input, questions } = settled;
     // Also when the same form arrives twice. Then the second one finds what the first has stored.
     const isStored = isSame(stored, input);
@@ -284,6 +302,7 @@ export async function changeResponse(
       .update(response)
       .set({
         ...rowOf(input),
+        confirmedAt: rightNow,
         ...(input.status !== stored.status && { guestStatusAt: sql`now()` }),
         ...(!isStored && { changedByHostAt: null })
       })
@@ -292,6 +311,38 @@ export async function changeResponse(
     await tx.delete(answer).where(eq(answer.responseId, id));
     await addDetails(tx, { id, eventId }, input);
     return 'changed';
+  });
+}
+
+/**
+ * Stores that the guest agrees to the date as it is now. Everything else stays as it is, so also a
+ * guest with more companions than the host allows by now can do it, and after the deadline nobody
+ * becomes late. Twice does no harm. The ID has the same purpose as in `changeResponse`, and `dateOf`
+ * as in `createResponse`. `declined` when the guest does not come.
+ */
+export async function confirmResponse(
+  db: NodePgDatabase,
+  publicId: string,
+  token: string,
+  id: string,
+  dateOf: string
+): Promise<'confirmed' | 'closed' | 'moved' | 'declined' | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  return db.transaction(async (tx) => {
+    const found = await lockEvent(tx, publicId, false);
+    if (!found) return undefined;
+    const own = and(ownResponse(token), eq(response.eventId, found.id), eq(response.id, id));
+    const [stored] = await tx
+      .select({ status: response.status })
+      .from(response)
+      .where(own)
+      .for('update');
+    if (!stored) return undefined;
+    if (!may('confirm', found.phase)) return 'closed';
+    if (dateState(found) !== dateOf) return 'moved';
+    if (stored.status === 'no') return 'declined';
+    await tx.update(response).set({ confirmedAt: rightNow }).where(own);
+    return 'confirmed';
   });
 }
 
@@ -312,6 +363,7 @@ export async function deleteResponse(
     .select({
       id: response.id,
       publicId: event.publicId,
+      phase,
       visible: sql<boolean>`${visibleToGuests}`
     })
     .from(response)
@@ -319,6 +371,7 @@ export async function deleteResponse(
     .where(ownResponse(token));
   if (!found) return 'gone';
   if (found.id !== id || found.publicId !== publicId || !found.visible) return undefined;
+  if (!may('withdraw', found.phase)) return undefined;
   await db.delete(response).where(and(ownResponse(token), eq(response.id, id)));
   return 'deleted';
 }

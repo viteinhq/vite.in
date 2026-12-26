@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import type { EventValues } from '#lib/event.ts';
 import { pictureOf } from '#lib/picture.ts';
 import { rememberToken, requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
@@ -7,6 +8,8 @@ import { getDatabase } from '#lib/server/db/client.ts';
 import { readClock } from '#lib/server/db/clock.ts';
 import { changeHostedEvent } from '#lib/server/db/host-links.ts';
 import { findOwnPicture } from '#lib/server/db/pictures.ts';
+import { eventDifferences } from '#lib/server/event-differences.ts';
+import { eventState, readEventState } from '#lib/server/event-state.ts';
 import { eventValues, readEvent, timeZones } from '#lib/server/event-form.ts';
 import { renewPreview } from '#lib/server/previews.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -18,6 +21,9 @@ export const load: PageServerLoad = async (event) => {
   const values = eventValues(hosted);
   return {
     editable: hosted.editable,
+    cancelled: hosted.phase === 'cancelled',
+    /** What the form is about. */
+    state: eventState(hosted),
     /** Part of the form, so that one for the draft never changes a published event. */
     of: hosted.status === 'draft' ? ('draft' as const) : ('published' as const),
     values,
@@ -27,38 +33,44 @@ export const load: PageServerLoad = async (event) => {
   };
 };
 
-/** The page explains it, because `editable` is false now. It shows no form any more. */
-const NOTHING = { values: undefined, problems: undefined, timeZones: undefined };
+/** What the form does not have stays as it is, also in the corrected form. */
+const complete = (values: EventValues, stored: EventValues): EventValues => ({
+  ...values,
+  theme: values.theme ?? stored.theme,
+  themeVariant: values.themeVariant ?? stored.themeVariant,
+  highlight: values.highlight ?? stored.highlight,
+  rsvpDate: values.rsvpDate ?? stored.rsvpDate,
+  silenceMeans: values.silenceMeans ?? stored.silenceMeans,
+  allowMaybe: values.allowMaybe ?? stored.allowMaybe
+});
 
 export const actions: Actions = {
   default: async (event) => {
     const publicId = event.params.public_id;
+    /** Shows what is stored now beside what the host has entered. */
+    const compare = async (values: EventValues, reason: 'closed' | 'outdated') => {
+      const { hosted } = await requireHost(event, publicId);
+      const stored = eventValues(hosted);
+      const entered = complete(values, stored);
+      const differences = eventDifferences(stored, entered, event.locals.locale);
+      return fail(409, {
+        ...{ reason, differences, values: entered, timeZones: timeZones(values.timeZone) }
+      });
+    };
     const form = await readForm(event.request);
     const { token, hosted } = await requireHost(event, publicId);
     const of = form.get('of');
     if (of !== 'draft' && of !== 'published') error(400);
     const hostPage = `/e/${publicId}/host`;
     if (of === 'draft' && hosted.status !== 'draft') redirect(303, hostPage);
-    if (!hosted.editable) return fail(409, NOTHING);
-
-    const { input, values, problems } = readEvent(
-      form,
-      await readClock(getDatabase()),
-      hosted.rsvpDate
-    );
+    const { input, values, problems } = readEvent(form, await readClock(getDatabase()), hosted);
+    // The page explains it, because `editable` is false now. It shows no form any more.
+    if (!hosted.editable) return compare(values, 'closed');
+    const state = readEventState(form);
     if (!input) {
-      // What the form does not have stays as it is, also in the corrected form.
-      const stored = eventValues(hosted);
-      const kept = {
-        ...values,
-        theme: values.theme ?? stored.theme,
-        themeVariant: values.themeVariant ?? stored.themeVariant,
-        highlight: values.highlight ?? stored.highlight,
-        rsvpDate: values.rsvpDate ?? stored.rsvpDate,
-        silenceMeans: values.silenceMeans ?? stored.silenceMeans,
-        allowMaybe: values.allowMaybe ?? stored.allowMaybe
-      };
-      return fail(400, { values: kept, problems, timeZones: timeZones(values.timeZone) });
+      // Keeps the state, so that the corrected form is still about what the host has seen.
+      const kept = complete(values, eventValues(hosted));
+      return fail(400, { state, values: kept, problems, timeZones: timeZones(values.timeZone) });
     }
     const { retentionDays } = readConfig();
     // Checks everything once more, because the event may have changed in the meantime.
@@ -68,11 +80,12 @@ export const actions: Actions = {
       token,
       input,
       of,
+      state,
       retentionDays
     );
     if (!changed) error(404);
     if (changed === 'published') redirect(303, hostPage);
-    if (changed === 'closed') return fail(409, NOTHING);
+    if (changed === 'closed' || changed === 'outdated') return compare(values, changed);
     rememberToken(event, 'host', token, changed);
     await renewPreview(changed);
     redirect(303, changed.status === 'draft' ? `${hostPage}/preview` : hostPage);

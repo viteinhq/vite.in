@@ -1,17 +1,21 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eventFacts } from '#lib/event-facts.ts';
+import { may } from '#lib/event-rules.ts';
 import { matchLocale } from '#lib/locale.ts';
 import { hostToken, requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
-import { readNumbers } from '#lib/server/db/guests.ts';
-import { pauseResponses } from '#lib/server/db/host-links.ts';
+import { listCrowded, readNumbers } from '#lib/server/db/guests.ts';
+import { canReinstate, pauseResponses } from '#lib/server/db/host-links.ts';
 import { findOwnPicture } from '#lib/server/db/pictures.ts';
 import { findPreview } from '#lib/server/db/previews.ts';
 import { deadlineOfHost } from '#lib/server/host-page.ts';
 import { canShow } from '#lib/server/previews.ts';
-import { shareText } from '#lib/share.ts';
+import { shareText, tidingsOf, tidingsText } from '#lib/share.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
+
+/** How many guests with too many companions the page names. */
+const MAX_NAMED = 20;
 
 export const load: PageServerLoad = async (event) => {
   const publicId = event.params.public_id;
@@ -21,12 +25,22 @@ export const load: PageServerLoad = async (event) => {
   const { locale } = event.locals;
   // Guests read the message, so it has their language and not the one of the host.
   const invitationLocale = matchLocale(hosted.locale) ?? locale;
+  const tidings = tidingsOf(hosted);
+  const crowded = await listCrowded(getDatabase(), hosted);
   return {
     facts: eventFacts(hosted, locale),
     editable: hosted.editable,
     /** Its page leads to the form while there is something to change or to remove. */
     hasImagePage: hosted.editable || !!(await findOwnPicture(getDatabase(), hosted.id)),
     open: hosted.open,
+    cancelled: hosted.phase === 'cancelled',
+    cancelMessage: hosted.cancelMessage,
+    canCancel: may('cancel', hosted.phase),
+    canReinstate: canReinstate(hosted),
+    /** What the host has to tell the guests, because the app does not. */
+    tidings: tidings && tidingsText(tidings, hosted, invitationLocale, token),
+    maxCompanions: hosted.maxCompanions,
+    crowded: { guests: crowded.slice(0, MAX_NAMED), more: Math.max(0, crowded.length - MAX_NAMED) },
     paused: hosted.paused,
     deadline: deadlineOfHost(hosted, locale),
     ...(await readNumbers(getDatabase(), hosted.id)),

@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest';
-import { leaksSecretLink, mailTo, shareText, whatsAppLink } from './share.ts';
+import {
+  leaksSecretLink,
+  mailTo,
+  shareText,
+  tidingsOf,
+  tidingsText,
+  whatsAppLink,
+  type Tidings
+} from './share.ts';
 
 // Invented, but as long as a real one.
 const TOKEN = 'Ab3_-'.repeat(8) + 'xyz';
@@ -76,4 +84,54 @@ test('an e-mail contains exactly its subject and its text', () => {
   const { protocol, pathname, searchParams } = new URL(href);
   expect([protocol, pathname]).toEqual(['mailto:', '']);
   expect(Object.fromEntries(searchParams)).toEqual({ subject: 'A & B?', body: `Line\r\n${LINK}` });
+});
+
+test.each<[Tidings, string, string]>([
+  [
+    'moved',
+    'Neuer Termin: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nPasst es noch? Bestätige deine Antwort:',
+    'New date: Sommerfest\nSaturday, 12 June 2027, 18:00\nDoes it still suit you? Confirm your response:'
+  ],
+  [
+    'changed',
+    'Geändert: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nWas neu ist, steht auf der Einladung:',
+    'Changed: Sommerfest\nSaturday, 12 June 2027, 18:00\nThe invitation says what is new:'
+  ],
+  [
+    'cancelled',
+    'Abgesagt: Sommerfest\nGeplant war: Samstag, 12. Juni 2027, 18:00 Uhr\nAlles Weitere:',
+    'Cancelled: Sommerfest\nIt was planned for Saturday, 12 June 2027, 18:00\nMore about it:'
+  ],
+  [
+    'reinstated',
+    'Findet doch statt: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nBist du dabei? Bestätige deine Antwort:',
+    'Taking place after all: Sommerfest\nSaturday, 12 June 2027, 18:00\nAre you coming? Confirm your response:'
+  ]
+])('the text about an event that is %s has the language of the event', (tidings, de, en) => {
+  expect(tidingsText(tidings, event, 'de-CH', TOKEN)).toBe(de);
+  expect(tidingsText(tidings, event, 'en-GB', TOKEN)).toBe(en);
+  // A title with the link of the host stays out.
+  expect(tidingsText(tidings, { ...event, title: LINK }, 'en-GB', TOKEN)).not.toContain(TOKEN);
+});
+
+test('the last thing that has happened is what a host has to tell', () => {
+  const [first, second] = [new Date('2027-05-01T10:00:00Z'), new Date('2027-05-02T10:00:00Z')];
+  const none = { ...event, detailsChangedAt: null, rescheduledAt: null, reinstatedAt: null };
+  const of = (values: Partial<Parameters<typeof tidingsOf>[0]>) =>
+    tidingsOf({ ...none, phase: 'open', ...values });
+  expect(of({})).toBeUndefined();
+  expect(of({ detailsChangedAt: first })).toBe('changed');
+  expect(of({ detailsChangedAt: first, rescheduledAt: first })).toBe('moved');
+  // Another place, after the date.
+  expect(of({ detailsChangedAt: second, rescheduledAt: first })).toBe('changed');
+  expect(of({ detailsChangedAt: first, rescheduledAt: first, reinstatedAt: second })).toBe(
+    'reinstated'
+  );
+  expect(of({ detailsChangedAt: second, rescheduledAt: second, reinstatedAt: first })).toBe(
+    'moved'
+  );
+  expect(of({ reinstatedAt: first, phase: 'closed' })).toBe('reinstated');
+  expect(of({ detailsChangedAt: first, phase: 'cancelled' })).toBe('cancelled');
+  // Nobody can act on it any more.
+  expect(of({ detailsChangedAt: first, phase: 'started' })).toBeUndefined();
 });

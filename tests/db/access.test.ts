@@ -11,15 +11,10 @@ import {
   revokeHostLink
 } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
-import {
-  changeResponse,
-  createResponse,
-  findOwnResponse,
-  findResponseLink
-} from '#lib/server/db/responses.ts';
+import { findOwnResponse, findResponseLink } from '#lib/server/db/responses.ts';
 import { event, hostLink, response } from '#lib/server/db/schema.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
-import { listResponses, newResponseInput } from '../response.ts';
+import { listResponses, newResponseInput, respondTo, respondAgain } from '../response.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.
@@ -61,7 +56,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
   const change = (id: string, values: Partial<typeof event.$inferInsert>) =>
     db.update(event).set(values).where(eq(event.id, id));
   const respond = async (publicId: string, token = newToken()) => {
-    const created = await createResponse(db, publicId, token, ada);
+    const created = await respondTo(db, publicId, token, ada);
     if (typeof created !== 'object') throw new Error('The response was not created');
     return { id: created.id, token };
   };
@@ -134,7 +129,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
     test('lists the responses of this event only, without a hash', async () => {
       const [a, b] = [await create(), await create()];
       await respond(a.publicId);
-      await createResponse(db, b.publicId, newToken(), bob);
+      await respondTo(db, b.publicId, newToken(), bob);
       expect(await listResponses(db, a.id)).toEqual([{ ...ada, late: false }]);
     });
   });
@@ -203,9 +198,9 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       const { publicId } = await create();
       const { token } = await respond(publicId);
       for (const other of [bob, { ...ada, note: null }, { ...ada, status: 'no' } as const]) {
-        expect(await createResponse(db, publicId, token, other)).toBe('different');
+        expect(await respondTo(db, publicId, token, other)).toBe('different');
       }
-      expect(await createResponse(db, publicId, token, ada)).toMatchObject(ada);
+      expect(await respondTo(db, publicId, token, ada)).toMatchObject(ada);
       expect((await findOwnResponse(db, publicId, token))?.response).toMatchObject(ada);
     });
 
@@ -214,7 +209,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
         const { id, publicId } = await create();
         const token = newToken();
         const results = await Promise.all(
-          [ada, bob].map((input) => createResponse(db, publicId, token, input))
+          [ada, bob].map((input) => respondTo(db, publicId, token, input))
         );
         expect(results.filter((result) => result === 'different')).toHaveLength(1);
         const stored = await responsesTo(id);
@@ -230,15 +225,15 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       const { id, publicId } = await create();
       const { token } = await respond(publicId);
       await change(id, { startsAt: inDays(-1) });
-      expect(await createResponse(db, publicId, token, bob)).toBe('closed');
-      expect(await createResponse(db, publicId, token, ada)).toMatchObject(ada);
+      expect(await respondTo(db, publicId, token, bob)).toBe('closed');
+      expect(await respondTo(db, publicId, token, ada)).toMatchObject(ada);
       expect(await listResponses(db, id)).toEqual([{ ...ada, late: false }]);
     });
 
     test('with a token from another event is not stored', async () => {
       const [a, b] = [await create(), await create()];
       const { token } = await respond(a.publicId);
-      expect(await createResponse(db, b.publicId, token, bob)).toBeUndefined();
+      expect(await respondTo(db, b.publicId, token, bob)).toBeUndefined();
       expect(await responsesTo(b.id)).toEqual([]);
     });
 
@@ -247,7 +242,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       await change(started.id, { startsAt: inDays(-1) });
       const cancelled = await create({ status: 'cancelled' });
       for (const { id, publicId } of [started, cancelled]) {
-        expect(await createResponse(db, publicId, newToken(), ada)).toBe('closed');
+        expect(await respondTo(db, publicId, newToken(), ada)).toBe('closed');
         expect(await responsesTo(id)).toEqual([]);
         expect((await findInvitation(db, publicId))?.open).toBe(false);
       }
@@ -261,7 +256,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       expect(await findResponseLink(db, token)).toBeUndefined();
       expect(await findOwnResponse(db, expired.publicId, token)).toBeUndefined();
       for (const publicId of [draft.publicId, expired.publicId, 'unknown', '\0']) {
-        expect(await createResponse(db, publicId, newToken(), ada)).toBeUndefined();
+        expect(await respondTo(db, publicId, newToken(), ada)).toBeUndefined();
         expect(await findInvitation(db, publicId)).toBeUndefined();
         // The language would tell that the event exists.
         expect(await findEventLocale(db, publicId)).toBeUndefined();
@@ -275,8 +270,8 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       await db.transaction(async (tx) => {
         await tx.update(event).set({ status: 'cancelled' }).where(eq(event.id, id));
         results.push(
-          createResponse(db, publicId, newToken(), bob),
-          changeResponse(db, publicId, token, responseId, bob)
+          respondTo(db, publicId, newToken(), bob),
+          respondAgain(db, publicId, token, responseId, bob)
         );
         // Both have to arrive before the host is done.
         await expect
@@ -297,10 +292,10 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
     test('changes the own one only', async () => {
       const { id, publicId } = await create();
       const [first, second] = [await respond(publicId), await respond(publicId)];
-      expect(await changeResponse(db, publicId, first.token, first.id, bob)).toBe('changed');
+      expect(await respondAgain(db, publicId, first.token, first.id, bob)).toBe('changed');
       // The token decides. The ID of another response gives no access to it.
-      expect(await changeResponse(db, publicId, first.token, second.id, bob)).toBeUndefined();
-      expect(await changeResponse(db, publicId, newToken(), second.id, bob)).toBeUndefined();
+      expect(await respondAgain(db, publicId, first.token, second.id, bob)).toBeUndefined();
+      expect(await respondAgain(db, publicId, newToken(), second.id, bob)).toBeUndefined();
       expect((await findOwnResponse(db, publicId, second.token))?.response).toMatchObject(ada);
       expect(await listResponses(db, id)).toEqual(
         expect.arrayContaining([ada, bob].map((it) => ({ ...it, late: false })))
@@ -311,7 +306,7 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       const [a, b] = [await create(), await create()];
       const { id, token } = await respond(a.publicId);
       expect(await findOwnResponse(db, b.publicId, token)).toBeUndefined();
-      expect(await changeResponse(db, b.publicId, token, id, bob)).toBeUndefined();
+      expect(await respondAgain(db, b.publicId, token, id, bob)).toBeUndefined();
       expect((await findOwnResponse(db, a.publicId, token))?.response).toMatchObject(ada);
     });
 
@@ -319,13 +314,13 @@ describe.each(POSTGRES_VERSIONS)('secret links on Postgres %i', (version) => {
       const { id, publicId } = await create();
       const own = await respond(publicId);
       await change(id, { startsAt: inDays(-1) });
-      expect(await changeResponse(db, publicId, own.token, own.id, bob)).toBe('closed');
+      expect(await respondAgain(db, publicId, own.token, own.id, bob)).toBe('closed');
       expect(await findOwnResponse(db, publicId, own.token)).toMatchObject({
         response: ada,
         event: { open: false }
       });
       // Sent twice, and the event started in between.
-      expect(await createResponse(db, publicId, own.token, ada)).toMatchObject({ id: own.id });
+      expect(await respondTo(db, publicId, own.token, ada)).toMatchObject({ id: own.id });
     });
   });
 });

@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { TransactionRollbackError } from 'drizzle-orm/errors';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { may } from '#lib/event-rules.ts';
 import type { PictureDetails, StoredPicture } from '#lib/picture.ts';
 import { isUuid } from '#lib/uuid.ts';
 import {
@@ -12,8 +13,7 @@ import {
   type Changed,
   type Event
 } from './events.ts';
-import { lockHosted } from './host-links.ts';
-import type { Right } from './questions.ts';
+import { lockHosted, type Right } from './host-links.ts';
 import { asset, event, fileDeletion } from './schema.ts';
 
 const fields = { id: asset.id, alt: asset.alt, focus: asset.focus };
@@ -106,7 +106,7 @@ export async function storePicture(
     return await db.transaction(async (tx) => {
       const found = await lockHosted(tx, token, publicId);
       if (!found) return undefined;
-      if (!found.editable) return 'closed';
+      if (!may('edit', found.phase)) return 'closed';
       const eventId = found.event.id;
       const kept = await tx
         .delete(fileDeletion)
@@ -137,7 +137,7 @@ export async function changePicture(
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
     if (!found) return undefined;
-    if (!found.editable) return 'closed';
+    if (!may('edit', found.phase)) return 'closed';
     const eventId = found.event.id;
     const isThisOne = and(eq(asset.eventId, eventId), eq(asset.id, id), isPicture);
     const [before] = await tx.select({ focus: asset.focus }).from(asset).where(isThisOne);
@@ -161,7 +161,7 @@ export async function removePicture(
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
-    if (!found) return undefined;
+    if (!found || !may('removePicture', found.phase)) return undefined;
     const eventId = found.event.id;
     const removed = await tx
       .delete(asset)

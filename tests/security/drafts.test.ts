@@ -7,6 +7,7 @@ import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { usePostgres } from '../db/postgres.ts';
 import { request, submit } from '../http.ts';
+import { withStates } from '../response.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.
 
@@ -36,8 +37,8 @@ type Answer = Awaited<ReturnType<typeof request>>;
 
 const get = (path: string, cookie = '') =>
   request(port, { path, headers: { 'accept-language': 'en', ...(cookie && { cookie }) } });
-const post = (path: string, fields: Record<string, string>, cookie = '', origin = ORIGIN) =>
-  submit(port, path, fields, {
+const post = async (path: string, fields: Record<string, string>, cookie = '', origin = ORIGIN) =>
+  submit(port, path, await withStates(db, path, fields), {
     ...{ origin, accept: 'text/html', 'accept-language': 'en' },
     ...(cookie && { cookie })
   });

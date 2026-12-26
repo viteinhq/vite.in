@@ -9,6 +9,7 @@ import type { NewEvent } from '#lib/server/db/events.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { listQuestions } from '#lib/server/db/questions.ts';
 import { event, question, response } from '#lib/server/db/schema.ts';
+import { dateState, eventState } from '#lib/server/event-state.ts';
 import { stateOf } from '#lib/server/response-state.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
 import { freePort, startApp, type Settings } from './app.ts';
@@ -120,13 +121,31 @@ export function useParty(
     };
   };
 
+  const readEvent = async ({ id }: { id: string }) => {
+    const [found] = await db.select().from(event).where(eq(event.id, id));
+    if (!found) throw new Error('The event is missing');
+    return found;
+  };
+  /** The hidden fields of a form that somebody opens now. */
+  const statesOf = async (address: string): Promise<Fields> => {
+    const publicId = address.slice('/e/'.length);
+    const [found] = await db.select().from(event).where(eq(event.publicId, publicId));
+    return found ? { date_state: dateState(found), event_state: eventState(found) } : {};
+  };
+  const dateOf = async (address: string): Promise<Fields> => {
+    const { date_state } = await statesOf(address);
+    return date_state ? { date_state } : {};
+  };
+
   /** Sends the form of a new guest. */
   const respond = async (
     address: string,
     fields: Fields = {},
     token = newToken()
   ): Promise<Guest> => {
-    const answer = await post(address, { token, name: 'Mia', status: 'yes', ...fields });
+    const answer = await post(address, {
+      ...{ token, name: 'Mia', status: 'yes', ...(await dateOf(address)), ...fields }
+    });
     const [found] = await db
       .select({ id: response.id })
       .from(response)
@@ -137,21 +156,24 @@ export function useParty(
     };
   };
   /** Sends the form for a response that exists. */
-  const change = (guest: Guest, fields: Fields = {}) =>
+  const change = async (guest: Guest, fields: Fields = {}) =>
     post(
       `${guest.address}/reply`,
-      { id: guest.id, name: 'Mia', status: 'yes', ...fields },
+      { id: guest.id, name: 'Mia', status: 'yes', ...(await dateOf(guest.address)), ...fields },
       guest.cookie
     );
   /** Sends the form of a host for somebody who has responded in person. */
-  const enter = (
+  const enter = async (
     party: Party,
     fields: Fields = {},
     { key = randomUUID(), cookie = party.cookie }: { key?: string; cookie?: string } = {}
   ) =>
     post(
       `${party.address}/host/guests/new`,
-      { key, name: 'Rosa', status: 'yes', age: 'adult', ...fields },
+      {
+        ...{ key, name: 'Rosa', status: 'yes', age: 'adult' },
+        ...{ ...(await dateOf(party.address)), ...fields }
+      },
       cookie
     );
   /** Sends the form of a host for a response, by default as opened a moment ago. */
@@ -164,10 +186,32 @@ export function useParty(
     const now = await read(guest);
     return post(
       `${party.address}/host/guests/change?id=${guest.id}`,
-      { state: state ?? (now ? stateOf(now) : 'x'), status: 'yes', ...fields },
+      {
+        ...{ state: state ?? (now ? stateOf(now) : 'x'), status: 'yes' },
+        ...{ ...(await dateOf(party.address)), ...fields }
+      },
       cookie
     );
   };
+  /** Sends the form with which a guest confirms the date. */
+  const confirm = async (guest: Guest, fields: Fields = {}, cookie = guest.cookie) =>
+    post(
+      `${guest.address}/reply/confirm`,
+      { id: guest.id, ...(await dateOf(guest.address)), ...fields },
+      cookie
+    );
+  /** The same for a host who has heard it from the guest. */
+  const vouch = async (
+    party: Party,
+    { id }: { id: string },
+    fields: Fields = {},
+    cookie = party.cookie
+  ) =>
+    post(
+      `${party.address}/host/guests/confirm?id=${id}`,
+      { ...(await dateOf(party.address)), ...fields },
+      cookie
+    );
   const takeOut = (party: Party, { id }: { id: string }, cookie = party.cookie) =>
     post(`${party.address}/host/guests/remove?id=${id}`, {}, cookie);
   /** What the database contains about a guest. */
@@ -195,11 +239,6 @@ export function useParty(
       [id]
     );
   };
-  const readEvent = async ({ id }: { id: string }) => {
-    const [found] = await db.select().from(event).where(eq(event.id, id));
-    if (!found) throw new Error('The event is missing');
-    return found;
-  };
   /** Changes an event past the app, for example to let time pass. */
   const set = async (party: { id: string }, values: Partial<typeof event.$inferInsert>) => {
     if (Object.keys(values).length === 0) return;
@@ -207,7 +246,8 @@ export function useParty(
   };
 
   return {
-    ...{ get, post, invite, respond, change, enter, correct, takeOut, crowd, read, readEvent, set },
+    ...{ get, post, invite, respond, change, enter, correct, confirm, vouch, takeOut },
+    ...{ statesOf, crowd, read, readEvent, set },
     questionsOf: ({ id }: { id: string }) => listQuestions(db, id),
     query: async <Row extends object>(text: string, values: unknown[] = []) =>
       (await pool.query<Row>(text, values)).rows,

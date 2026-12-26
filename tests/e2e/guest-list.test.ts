@@ -5,10 +5,10 @@ import { parse } from 'csv-parse/sync';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { listGuests, summarizeAnswers } from '#lib/server/db/guests.ts';
-import { changeResponse, createResponse, type ResponseInput } from '#lib/server/db/responses.ts';
+import { type ResponseInput } from '#lib/server/db/responses.ts';
 import { stateOf } from '#lib/server/response-state.ts';
 import { newToken } from '#lib/server/token.ts';
-import { newResponseInput } from '../response.ts';
+import { newResponseInput, respondTo, respondAgain } from '../response.ts';
 import { createEvent, databaseUrl, expectRow, openGuests, responses } from './event.ts';
 import { findOverflow } from './overflow.ts';
 
@@ -72,7 +72,7 @@ async function createParty(values: Parameters<typeof createEvent>[0] = {}) {
       given.map((value, index) => [questions[index] ?? '', value]).filter(([, value]) => value)
     ) as Record<string, string>;
     const input = newResponseInput({ ...values, answers });
-    const stored = await withDatabase((db) => createResponse(db, publicId, token, input));
+    const stored = await withDatabase((db) => respondTo(db, publicId, token, input));
     if (typeof stored !== 'object') throw new Error(`The response was not stored: ${stored}`);
     return { token, id: stored.id, input };
   };
@@ -83,7 +83,7 @@ async function createParty(values: Parameters<typeof createEvent>[0] = {}) {
   ) =>
     withDatabase(async (db) => {
       const next = { ...guest.input, ...values };
-      const result = await changeResponse(
+      const result = await respondAgain(
         ...([db, publicId, guest.token, guest.id, next, stateOf(guest.input)] as const)
       );
       expect(result).toBe('changed');

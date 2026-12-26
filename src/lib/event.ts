@@ -7,6 +7,8 @@ export const MAX_TITLE = 120;
 export const MAX_LOCATION = 80;
 export const MAX_ADDRESS = 500;
 export const MAX_DESCRIPTION = 4000;
+/** What guests read when the event is cancelled. */
+export const MAX_CANCEL_MESSAGE = 500;
 
 /** The longest value of the other fields. Names of time zones have 32 characters at most. */
 const MAX_SHORT = 64;
