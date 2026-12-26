@@ -16,7 +16,12 @@
 <section>
   <h2>{m.tell_title()}</h2>
   <p><strong>{m.tell_nobody()}</strong></p>
-  <Message label={m.tell_message()} {invitation} {message} {locale} {token} canBeCopied />
+  <Message
+    label={m.tell_message()}
+    {...{ invitation, message, locale, token }}
+    canBeCopied
+    rows={6}
+  />
 </section>
 
 <style>

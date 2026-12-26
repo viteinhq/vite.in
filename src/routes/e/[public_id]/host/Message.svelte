@@ -19,8 +19,18 @@
     token: string;
     /** Also offers to copy the whole text. */
     canBeCopied?: boolean;
+    /** How many lines the field shows. */
+    rows?: number;
   }
-  let { label, invitation, message, locale, token, canBeCopied = false }: Props = $props();
+  let {
+    label,
+    invitation,
+    message,
+    locale,
+    token,
+    canBeCopied = false,
+    rows = 4
+  }: Props = $props();
 
   // Buttons that need scripts, or something that this browser does not have, do not appear.
   let ready = $state(false);
@@ -68,6 +78,7 @@
     hint={m.share_message_hint()}
     error={isSecret ? m.share_message_secret() : undefined}
     lang={locale}
+    {rows}
     bind:value={() => text, (value) => (changed = value === message ? undefined : value)}
   />
 {:else}

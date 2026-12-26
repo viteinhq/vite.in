@@ -254,6 +254,29 @@ test('the host finds a text to send, and reads that nobody else sends it', async
   await expect(page.getByRole('heading', { name: DE.share_title })).toHaveCount(0);
 });
 
+test('the text still asks for a confirmation after another change, and is fully visible', async ({
+  page
+}) => {
+  const { invitation, hostLink } = await createParty({ title: 'Sommerfest bei Lena' });
+  await page.goto(hostLink);
+  await respond(page, invitation);
+  await edit(page, invitation, MOVE);
+  await edit(page, invitation, { location: 'Garten' });
+  await settle(page);
+  const section = page.locator('section').filter({ hasText: DE.tell_title });
+  const href = await section.getByRole('link', { name: DE.share_whatsapp }).getAttribute('href');
+  const lines = (new URL(href ?? '').searchParams.get('text') ?? '').split('\n');
+  expect(lines.slice(0, 4)).toEqual([
+    ...['Geändert: Sommerfest bei Lena', `Neuer Termin: ${dayOf(NEXT)}, 18:00 Uhr`],
+    ...['Ortszeit Europe/Zurich', DE.tell_moved_link]
+  ]);
+  if (!hasScripts()) return;
+  const hidden = await section
+    .getByLabel(DE.tell_message)
+    .evaluate((field) => field.scrollHeight - field.clientHeight);
+  expect(hidden).toBeLessThanOrEqual(0);
+});
+
 test('after the start, the invitation stays readable and the host has the list', async ({
   page
 }) => {
