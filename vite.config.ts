@@ -49,6 +49,12 @@ export default defineConfig({
             codeSplitting: {
               groups: [
                 {
+                  // Every page needs this. On its own, so that only pages with a form load the parts.
+                  name: 'framework',
+                  priority: 1,
+                  test: /node_modules\/(svelte|esm-env|@sveltejs\/kit\/src\/runtime\/(app\/env|client\/payload))|src\/lib\/paraglide\/runtime/
+                },
+                {
                   name: 'form',
                   test: /src\/lib\/ui\/(Button|Choice|Field|FieldError|More|Notice|Select|Stepper|TextArea|TextField|early-value)\b/
                 }
