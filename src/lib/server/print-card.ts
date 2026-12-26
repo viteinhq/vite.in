@@ -62,11 +62,13 @@ export const SIZES: [title: number, text: number][] = [
 const WIDTH = 84;
 const HEIGHT = 76;
 
-/** Characters that need much more room than others, such as capital letters and emojis. */
-const WIDE =
-  /[\p{Lu}\p{Extended_Pictographic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}mwMW@%—]/u;
+/** Characters that need much more room than others: capital letters, emojis and most scripts. */
+const WIDE = /[\p{Lu}\p{Extended_Pictographic}mw@%—]/u;
+const NARROW =
+  /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Common}\p{Script=Inherited}]/u;
+const isWide = (character: string) => WIDE.test(character) || !NARROW.test(character);
 const widthOf = (text: string) =>
-  Array.from(text).reduce((sum, character) => sum + (WIDE.test(character) ? 1 : 0.53), 0);
+  Array.from(text).reduce((sum, character) => sum + (isWide(character) ? 1 : 0.53), 0);
 
 /** How many lines a text needs at most. Longer words break anywhere. */
 function linesOf(text: string, size: number): number {
@@ -85,7 +87,10 @@ function linesOf(text: string, size: number): number {
   return lines;
 }
 
-/** Finds the largest text with which everything has room on the card. */
+/**
+ * Finds the largest text with which everything has room on the card. This is an estimate: what does
+ * not fit after all is cut off at the end, see `.texts` in `Card.svelte`.
+ */
 export function sizeFor(title: string, blocks: string[]): number {
   const found = SIZES.findIndex(([large, small]) => {
     const lines = blocks

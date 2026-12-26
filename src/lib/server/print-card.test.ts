@@ -26,6 +26,23 @@ test.each([
   expect(draw(qrCode(address))).toBe(address);
 });
 
+test('the code stays readable when a seventh of it is lost', () => {
+  const { path } = qrCode('https://party.example/e/V1StGXR8_Z5jdHi6B-myT');
+  const isDark = (x: number, y: number) =>
+    [...path.matchAll(/M(\d+) (\d+)h(\d+)/g)].some(([, from, row, width]) => {
+      const start = Number(from);
+      return Number(row) === y && x >= start && x < start + Number(width);
+    });
+  // Every code names its level of error correction in these two modules: level M is `10`.
+  expect([isDark(0, 8), isDark(1, 8)]).toEqual([true, false]);
+});
+
+test('letters of other scripts count as wide', () => {
+  const blocks = (letter: string) => [letter.repeat(400)];
+  expect(sizeFor('Fest', blocks('\u1200'))).toBe(sizeFor('Fest', blocks('W')));
+  expect(sizeFor('Fest', blocks('д'))).toBe(sizeFor('Fest', blocks('d')));
+});
+
 test('the more there is on the card, the smaller is the text', () => {
   const few = sizeFor('Fest', ['Samstag', 'Kim']);
   const more = sizeFor('Grosses Fest im Garten', ['Samstag\n18:00', 'x'.repeat(200), 'Kim']);

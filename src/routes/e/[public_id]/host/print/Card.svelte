@@ -103,6 +103,8 @@
     align-content: start;
     gap: 0.5em;
     min-block-size: 0;
+    /* Whatever has no room ends here, so that nothing ever reaches the code below. */
+    clip-path: inset(-100vmax -100vmax 0);
   }
 
   .title {
@@ -200,6 +202,6 @@
   }
 
   .briefkarte .texts {
-    align-content: center;
+    align-content: safe center;
   }
 </style>
