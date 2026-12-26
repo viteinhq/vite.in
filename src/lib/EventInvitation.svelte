@@ -24,8 +24,11 @@
     level?: 1 | 2;
     /** Stands above everything else. A preview has none. */
     news?: EventNews;
-    /** The address of the file for calendars. A preview has none. */
-    calendar?: string;
+    /**
+     * Offers the event for the calendar. A preview has no address, because a draft has no file. It
+     * shows the same text, which nobody can use there. Without this, nothing stands in its place.
+     */
+    calendar?: { href?: string };
     /** Guests can respond, or will be able to. */
     open?: boolean;
     /** The form for the response. In a preview, a note stands in its place. */
@@ -83,13 +86,18 @@
 {/snippet}
 
 {#snippet entry()}
-  <!-- A file, so the browser has to load it. The caller resolves the address. -->
-  <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-  <a class="standalone" href={calendar} data-sveltekit-reload>
-    {news?.kind === 'cancelled'
+  {@const label =
+    news?.kind === 'cancelled'
       ? m.calendar_add_cancelled({}, { locale })
       : m.calendar_add({}, { locale })}
-  </a>
+  {#if calendar?.href}
+    <!-- A file, so the browser has to load it. The caller resolves the address. -->
+    <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+    <a class="standalone" href={calendar.href} data-sveltekit-reload>{label}</a>
+  {:else}
+    <!-- Without an address, no key reaches it. -->
+    <a class="standalone" role="link" aria-disabled="true">{label}</a>
+  {/if}
 {/snippet}
 
 {#snippet links()}

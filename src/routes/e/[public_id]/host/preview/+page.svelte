@@ -36,6 +36,7 @@
     locale={data.invitationLocale}
     design={data.invitationDesign}
     picture={data.picture}
+    calendar={{}}
   />
 
   <div class="more">
