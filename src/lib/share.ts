@@ -4,8 +4,11 @@ import type { Locale } from './paraglide/runtime.js';
 
 // Texts and addresses with which a host passes an invitation on. The server sends nothing.
 
-/** The secret part of a link has exactly 43 characters, see `token.ts` on the server. */
-const SECRET_LINK = /\/[hra]\/[\w-]{43}(?![\w-])/;
+/**
+ * The secret part of a link has exactly 43 characters, see `token.ts` on the server. Behind it can
+ * stand what marks a text in chats, such as `_` for italics.
+ */
+const SECRET_LINK = /\/[hra]\/[\w-]{43}[_-]*(?![\w-])/;
 const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}]/gu;
 
 /** Resolves characters that are written with a percent sign, as often as that is nested. */
