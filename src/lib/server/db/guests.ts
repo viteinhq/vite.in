@@ -1,16 +1,19 @@
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { may } from '#lib/event-rules.ts';
 import type { Question } from '#lib/question.ts';
 import type { ResponseStatus } from '#lib/response-rules.ts';
 import { countPeople } from '#lib/response.ts';
+import { dateState } from '../event-state.ts';
 import { isCurrent } from '../response-state.ts';
-import { isFull, isPublicId } from './events.ts';
+import { isFull, isPublicId, isUnconfirmed } from './events.ts';
 import { findHostedEvent, lockHosted } from './host-links.ts';
 import { listQuestions } from './questions.ts';
 import {
   addDetails,
   isSame,
   responseFields,
+  rightNow,
   rowOf,
   storedFields,
   type ResponseInput
@@ -32,6 +35,8 @@ const guestFields = {
   id: response.id,
   ...withoutAnswers,
   addedByHost: response.addedByHost,
+  /** Has not agreed to the date as it is now. */
+  unconfirmed: isUnconfirmed,
   /** When the guest has decided, or when the host has added the guest. */
   decidedAt: response.guestStatusAt,
   /**
@@ -63,12 +68,18 @@ const atOneMoment = <Result>(
 export async function readNumbers(db: NodePgDatabase, eventId: string) {
   const { isChild, status, companionAdults, companionChildren } = responseFields;
   const all = await db
-    .select({ isChild, status, companionAdults, companionChildren })
+    .select({
+      ...{ isChild, status, companionAdults, companionChildren },
+      unconfirmed: isUnconfirmed
+    })
     .from(response)
+    .innerJoin(event, eq(event.id, response.eventId))
     .where(eq(response.eventId, eventId));
   const of = (status: ResponseStatus) => all.filter((it) => it.status === status).length;
   return {
     people: countPeople(all),
+    /** Those among them who have not confirmed the new date. */
+    unconfirmed: countPeople(all.filter((it) => it.unconfirmed)),
     responses: { all: all.length, yes: of('yes'), maybe: of('maybe'), no: of('no') }
   };
 }
@@ -242,23 +253,22 @@ interface Right {
   token: string;
 }
 
-/** Hosts add and correct guests as long as the event takes place, also after its start. */
-const takesPlace = ({ status }: { status: string }) => status === 'published';
-
 /**
  * Adds somebody who has told the host. Nobody gets a link for this response. The limit for
  * companions and the setting for «maybe» are for guests, so they do not count here.
  *
  * `key` belongs to the form. When the same form arrives again, nothing is added. `different` if it
  * says something else now. `closed` when the event is cancelled or a draft, `full` when it has its
- * maximum of responses, undefined without the right to it.
+ * maximum of responses, `moved` when the form was opened for another date, undefined without the
+ * right to it.
  */
 export async function addGuest(
   db: NodePgDatabase,
   { publicId, token }: Right,
   key: string,
-  input: ResponseInput
-): Promise<'added' | 'closed' | 'full' | 'different' | undefined> {
+  input: ResponseInput,
+  dateOf: string
+): Promise<'added' | 'closed' | 'full' | 'moved' | 'different' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     // New responses of guests wait for this lock, too. So nobody counts too few of them.
@@ -270,13 +280,17 @@ export async function addGuest(
       .from(response)
       .where(and(eq(response.eventId, eventId), eq(response.entryKey, key)));
     if (stored && isSame(stored, input)) return 'added';
-    if (!takesPlace(found.event)) return 'closed';
+    if (!may('enter', found.phase)) return 'closed';
     const [size] = await tx.select({ full: isFull }).from(event).where(eq(event.id, eventId));
     if (size?.full) return 'full';
+    if (dateState(found.event) !== dateOf) return 'moved';
     if (stored) return 'different';
     const [created] = await tx
       .insert(response)
-      .values({ ...rowOf(input), eventId, addedByHost: true, entryKey: key })
+      .values({
+        ...{ ...rowOf(input), eventId, addedByHost: true, entryKey: key },
+        confirmedAt: rightNow
+      })
       .returning({ id: response.id });
     if (!created) throw new Error('The guest was not added');
     await addDetails(tx, { id: created.id, eventId }, input);
@@ -292,10 +306,11 @@ export type Correction = Pick<
 
 /**
  * Corrects a response of this event. «No» deletes companions and answers. It never changes when the
- * guest has decided, so nobody becomes late.
+ * guest has decided, so nobody becomes late. Another status means that the host has asked, so it
+ * also confirms the date. Then `dateOf` counts as in `addGuest`. Other companions confirm nothing.
  *
  * `outdated` when the response is no longer as in `state`, so when the host has not seen what it
- * says now. `gone` when this event has no such response, `closed` when the event is cancelled or a
+ * says now, `moved` when the date is another one. `gone` when this event has no such response, `closed` when the event is cancelled or a
  * draft, undefined without the right to it.
  */
 export async function correctGuest(
@@ -303,8 +318,9 @@ export async function correctGuest(
   { publicId, token }: Right,
   id: string,
   state: string | undefined,
-  { status, companionAdults, companionChildren, adultNames, childNames }: Correction
-): Promise<'changed' | 'closed' | 'outdated' | 'gone' | undefined> {
+  { status, companionAdults, companionChildren, adultNames, childNames }: Correction,
+  dateOf: string
+): Promise<'changed' | 'closed' | 'moved' | 'outdated' | 'gone' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
@@ -315,23 +331,81 @@ export async function correctGuest(
     await tx.select({ id: response.id }).from(response).where(own).for('update');
     const [stored] = await tx.select(storedFields).from(response).where(own);
     if (!stored) return 'gone';
-    if (!takesPlace(found.event)) return 'closed';
+    if (!may('enter', found.phase)) return 'closed';
     const input: ResponseInput = {
       ...stored,
       ...{ status, companionAdults, companionChildren, adultNames, childNames },
       answers: status === 'no' ? {} : stored.answers
     };
     if (isSame(stored, input)) return 'changed';
+    const confirms = status !== stored.status;
+    if (confirms && dateState(found.event) !== dateOf) return 'moved';
     if (!state || !isCurrent(state, stored, await listQuestions(tx, eventId))) return 'outdated';
     await tx
       .update(response)
-      .set({ status, changedByHostAt: sql`now()` })
+      .set({ status, changedByHostAt: sql`now()`, ...(confirms && { confirmedAt: rightNow }) })
       .where(own);
     await tx.delete(companion).where(eq(companion.responseId, id));
     if (status === 'no') await tx.delete(answer).where(eq(answer.responseId, id));
     await addDetails(tx, { id, eventId }, { ...input, answers: {} });
     return 'changed';
   });
+}
+
+/**
+ * Stores that this guest has told the host to agree to the new date. Changes nothing else. `same`
+ * when there is nothing to confirm, `moved` when the form was opened for another date, `gone` when
+ * this event has no such response, `closed` when it has started or is cancelled, undefined without
+ * the right to it.
+ */
+export async function confirmGuest(
+  db: NodePgDatabase,
+  { publicId, token }: Right,
+  id: string,
+  dateOf: string
+): Promise<'confirmed' | 'same' | 'closed' | 'moved' | 'gone' | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  return db.transaction(async (tx) => {
+    const found = await lockHosted(tx, token, publicId);
+    if (!found) return undefined;
+    const own = and(eq(response.eventId, found.event.id), eq(response.id, id));
+    // The guest can delete the own response without the lock of the event.
+    await tx.select({ id: response.id }).from(response).where(own).for('update');
+    const [stored] = await tx
+      .select({ unconfirmed: isUnconfirmed })
+      .from(response)
+      .innerJoin(event, eq(event.id, response.eventId))
+      .where(own);
+    if (!stored) return 'gone';
+    if (!may('vouch', found.phase)) return 'closed';
+    if (dateState(found.event) !== dateOf) return 'moved';
+    if (!stored.unconfirmed) return 'same';
+    await tx.update(response).set({ confirmedAt: rightNow }).where(own);
+    return 'confirmed';
+  });
+}
+
+/**
+ * The responses of guests with more companions than the host allows by now, with the number of their
+ * companions. A lower limit takes nobody away. The names are in alphabetical order.
+ */
+export async function listCrowded(
+  db: NodePgDatabase,
+  { id, maxCompanions }: { id: string; maxCompanions: number }
+) {
+  const companions = sql<number>`(select count(*)::int from companion
+    where companion.response_id = response.id)`;
+  return db
+    .select({ guestName: response.guestName, companions })
+    .from(response)
+    .where(
+      and(
+        eq(response.eventId, id),
+        eq(response.addedByHost, false),
+        sql`${companions} > ${maxCompanions}`
+      )
+    )
+    .orderBy(asc(response.guestName), asc(response.id));
 }
 
 /**
@@ -346,7 +420,7 @@ export async function removeGuest(
   if (!isPublicId(publicId)) return false;
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
-    if (!found) return false;
+    if (!found || !may('remove', found.phase)) return false;
     await tx.delete(response).where(and(eq(response.eventId, found.event.id), eq(response.id, id)));
     return true;
   });

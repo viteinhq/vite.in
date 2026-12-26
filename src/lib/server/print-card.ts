@@ -1,12 +1,13 @@
 import { encode } from 'uqr';
 import { formatDay } from '#lib/deadline.ts';
 import { eventFacts } from '#lib/event-facts.ts';
+import { may } from '#lib/event-rules.ts';
 import { toLocal } from '#lib/event-time.ts';
 import { matchLocale } from '#lib/locale.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
 import { designOf, type Design } from '#lib/ui/themes.ts';
-import type { RequestEvent } from '@sveltejs/kit';
+import { error, type RequestEvent } from '@sveltejs/kit';
 import { requirePublished } from './host-page.ts';
 
 // The invitation on paper, for guests without a phone. Its texts have the language of the event.
@@ -115,6 +116,8 @@ const addressOf = (address: string) => {
 /** What both pages for printing need. Only the host sees them, and only once guests can respond. */
 export async function printCard(event: RequestEvent<{ public_id: string }>) {
   const { hosted } = await requirePublished(event);
+  // Nobody should hand out an invitation to something that does not take place.
+  if (!may('print', hosted.phase)) error(404);
   const locale = matchLocale(hosted.locale) ?? event.locals.locale;
   const { title, when, location, address, hostName } = eventFacts(hosted, locale);
   const { rsvpDate, startsAt, timezone } = hosted;

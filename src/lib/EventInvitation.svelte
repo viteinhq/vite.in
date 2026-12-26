@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { EventFacts } from './event-facts.ts';
+  import type { EventNews } from './event-news.ts';
   import MapLinks from './MapLinks.svelte';
+  import News from './News.svelte';
   import { m } from './paraglide/messages.js';
   import type { Locale } from './paraglide/runtime.js';
   import type { Picture } from './picture.ts';
@@ -20,12 +22,14 @@
     /** The language of the invitation. A host may use the app in another one. */
     locale: Locale;
     level?: 1 | 2;
+    /** Stands above everything else. A preview has none. */
+    news?: EventNews;
     /** Guests can respond, or will be able to. */
     open?: boolean;
     /** The form for the response. In a preview, a note stands in its place. */
     children?: Snippet;
   }
-  let { facts, design, picture, locale, level, open = true, children }: Props = $props();
+  let { facts, design, picture, locale, level, news, open = true, children }: Props = $props();
 </script>
 
 <div lang={locale}>
@@ -45,6 +49,7 @@
     {picture}
     {level}
     links={facts.address ? links : undefined}
+    news={news ? latest : undefined}
   >
     {#if open && facts.reply.length > 0}
       <p>{facts.reply.join(' ')}</p>
@@ -59,6 +64,10 @@
     {/if}
   </Invitation>
 </div>
+
+{#snippet latest()}
+  {#if news}<News {news} {locale} />{/if}
+{/snippet}
 
 {#snippet links()}
   {#if facts.address}<MapLinks address={facts.address} {locale} />{/if}

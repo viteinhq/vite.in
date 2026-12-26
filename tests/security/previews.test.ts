@@ -53,6 +53,7 @@ const edit = async (party: Party, values: Record<string, string> = {}) => {
   return app.post(
     `${party.address}/host/edit`,
     {
+      ...(await app.statesOf(party.address)),
       ...{ of: 'published', title, host_name: hostName, time_zone: 'Europe/Zurich' },
       ...{ locale: 'en-GB', start_date: dayOf(START), start_time: '12:00', max_companions: '3' },
       ...{ theme: 'plakat', theme_variant: '1', ...values }
@@ -145,7 +146,7 @@ describe('what chats read', () => {
     const draft = await draftOf();
     const guest = await app.respond(party.address);
     const pages: [string, string?][] = [
-      ...['', '/edit', '/image', '/questions', '/guests', '/delete'].map(
+      ...['', '/edit', '/image', '/questions', '/guests', '/delete', '/cancel'].map(
         (page): [string, string] => [`${party.address}/host${page}`, party.cookie]
       ),
       [`${draft.address}/host/preview`, draft.cookie],
@@ -396,8 +397,16 @@ describe('when it cannot be made at once', () => {
     const party = await published();
     wish('300');
     const titles = ['One', 'Two', 'Three', 'Four', 'Five'];
-    const answers = await Promise.all(titles.map((title) => edit(party, { title })));
-    for (const { status } of answers) expect(status).toBe(303);
+    /** Whoever was too late sees the new state, and saves again. */
+    const save = async (title: string) => {
+      const answers = [];
+      do answers.push((await edit(party, { title })).status);
+      while (answers.at(-1) === 409 && answers.length < 20);
+      return answers;
+    };
+    const answers = await Promise.all(titles.map(save));
+    for (const statuses of answers) expect(statuses.at(-1)).toBe(303);
+    expect(answers.flat()).toContain(409);
     const image = await imageOf(party);
     expect(image).toMatch(OWN);
     await expect.poll(files, { timeout: 20_000 }).toHaveLength(1);

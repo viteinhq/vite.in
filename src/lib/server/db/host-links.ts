@@ -2,15 +2,20 @@ import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { TransactionRollbackError } from 'drizzle-orm/errors';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { hashToken } from '../token.ts';
+import { may, type Phase } from '#lib/event-rules.ts';
 import type { EventInput } from '../event-form.ts';
+import { eventState } from '../event-state.ts';
+import { readMoment } from './clock.ts';
 import {
   createEvent,
+  hasPreview,
   isEditable,
   isLate,
   isOpen,
   isPaused,
   isPublicId,
   notExpired,
+  phase,
   updateEvent,
   type Changed,
   type Event,
@@ -18,16 +23,28 @@ import {
 } from './events.ts';
 import { event, hostLink } from './schema.ts';
 
+/** What a host has to show for a change. */
+export interface Right {
+  publicId: string;
+  token: string;
+  retentionDays: number;
+}
+
 /** The rights of a host. Every function that takes a token checks it again. */
 const validLink = (token: string) =>
   and(eq(hostLink.tokenHash, hashToken(token)), isNull(hostLink.revokedAt), notExpired);
+
+const startsLater = sql<boolean>`${event.startsAt} > now()`;
 
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 /** Finds the event that a host link opens. Undefined when the link is unknown or revoked. */
 async function findByToken(db: NodePgDatabase, token: string) {
   const [found] = await db
-    .select({ event, editable: isEditable, open: isOpen, paused: isPaused, late: isLate })
+    .select({
+      ...{ event, phase, editable: isEditable, open: isOpen, paused: isPaused, late: isLate },
+      startsLater
+    })
     .from(hostLink)
     .innerJoin(event, eq(event.id, hostLink.eventId))
     .where(validLink(token));
@@ -50,9 +67,7 @@ export async function lockHosted(tx: NodePgDatabase, token: string, publicId?: s
   // A query of its own: one that waits for the lock could still see a link that was valid before.
   const [found] = await tx
     .select({
-      event,
-      editable: isEditable,
-      startsLater: sql<boolean>`${event.startsAt} > now()`
+      ...{ event, phase, editable: isEditable, startsLater }
     })
     .from(hostLink)
     .innerJoin(event, eq(event.id, hostLink.eventId))
@@ -120,6 +135,10 @@ export async function publishEvent(
  * Changes a draft, or a published event until it starts. `of` is what the form was opened for:
  * a form for the draft changes nothing once the event is published, and the result is `published`.
  * `closed` when the event can no longer be changed, undefined without the right to it.
+ *
+ * `state` is what the form contained when it was opened. `outdated` when the event says something
+ * else now, so that the host sees that first. Not when it says the same as the form, because that
+ * is the same form once more. Nothing is written then.
  */
 export async function changeHostedEvent(
   db: NodePgDatabase,
@@ -127,15 +146,75 @@ export async function changeHostedEvent(
   token: string,
   input: EventInput,
   of: 'draft' | 'published',
+  state: string,
   retentionDays: number
-): Promise<Changed | 'published' | 'closed' | undefined> {
+): Promise<Changed | 'published' | 'closed' | 'outdated' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
     if (!found) return undefined;
     if (of === 'draft' && found.event.status !== 'draft') return 'published';
-    if (!found.editable) return 'closed';
+    if (!may('edit', found.phase)) return 'closed';
+    if (eventState(found.event) !== state) {
+      if (!saysTheSame(found.event, input)) return 'outdated';
+      // The first one may have ended before the picture for chats was made.
+      const isDue = found.event.status === 'published' && !(await hasPreview(tx, found.event.id));
+      return { ...found.event, previewDue: isDue };
+    }
     return updateEvent(tx, found.event.id, input, retentionDays);
+  });
+}
+
+/** Whether saving the form would change nothing. What it does not contain stays as it is. */
+function saysTheSame(stored: Event, input: EventInput): boolean {
+  const given = Object.entries(input).filter(([, value]) => value !== undefined);
+  const next: Event = { ...stored, ...Object.fromEntries(given) };
+  return eventState(next) === eventState(stored);
+}
+
+/**
+ * Cancels a published event until it starts. Deletes nothing, and guests keep what they were told
+ * about the date of deletion. An event that is cancelled already stays as it is, also its message.
+ * `over` when the event has started, undefined without the right to it. A draft was never announced,
+ * so it counts as `over`, too.
+ */
+export async function cancelEvent(
+  db: NodePgDatabase,
+  { publicId, token, retentionDays }: Right,
+  message: string | null
+): Promise<Changed | 'over' | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  return db.transaction(async (tx) => {
+    const found = await lockHosted(tx, token, publicId);
+    if (!found) return undefined;
+    if (found.event.status === 'cancelled') return found.event;
+    if (!may('cancel', found.phase)) return 'over';
+    const changes = { status: 'cancelled' as const, cancelMessage: message };
+    return updateEvent(tx, found.event.id, changes, retentionDays);
+  });
+}
+
+/** Whether a cancellation can still be taken back: until the start. */
+export const canReinstate = (it: { phase: Phase; startsLater: boolean }): boolean =>
+  may('reinstate', it.phase) && it.startsLater;
+
+/**
+ * Takes back a cancellation. Everybody who comes or may come needs a confirmation since. An event
+ * that takes place already stays as it is. `over` and undefined as above.
+ */
+export async function reinstateEvent(
+  db: NodePgDatabase,
+  { publicId, token, retentionDays }: Right
+): Promise<Changed | 'over' | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  return db.transaction(async (tx) => {
+    const found = await lockHosted(tx, token, publicId);
+    if (!found) return undefined;
+    if (found.event.status === 'published') return found.event;
+    if (!canReinstate(found)) return 'over';
+    const reinstatedAt = await readMoment(tx);
+    const changes = { status: 'published' as const, cancelMessage: null, reinstatedAt };
+    return updateEvent(tx, found.event.id, changes, retentionDays);
   });
 }
 
@@ -153,7 +232,7 @@ export async function pauseResponses(
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
     if (!found) return undefined;
-    if (found.event.status !== 'published' || !found.startsLater) return 'ended';
+    if (!may('pause', found.phase)) return 'ended';
     const isAlready = (found.event.responsesClosedAt !== null) === paused;
     if (isAlready) return 'changed';
     await tx

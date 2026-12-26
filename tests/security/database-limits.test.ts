@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
+import { dateState } from '#lib/server/event-state.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { usePostgres } from '../db/postgres.ts';
@@ -18,6 +19,8 @@ let port: number;
 let pool: Pool;
 let network: Awaited<ReturnType<typeof startNetwork>>;
 let invitation: string;
+/** What the form of a guest contains, read before any test slows the database down. */
+let dateOf: string;
 
 /** Stands between the app and Postgres. It can stop to forward without closing a connection. */
 async function startNetwork(database: { host: string; port: number }) {
@@ -108,6 +111,7 @@ beforeAll(async () => {
   );
   if (!event) throw new Error('The event was not created');
   invitation = `/e/${event.publicId}`;
+  dateOf = dateState(event);
 }, 180_000);
 
 afterAll(async () => {
@@ -120,7 +124,7 @@ const respond = (name: string) =>
   submit(
     port,
     invitation,
-    { name, status: 'yes', token: newToken() },
+    { name, status: 'yes', token: newToken(), date_state: dateOf },
     { origin: ORIGIN, accept: 'text/html' }
   );
 const visit = () => request(port, { path: invitation, headers: { accept: 'text/html' } });

@@ -1,11 +1,14 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { isUnconfirmed, lastChange } from '#lib/confirmation.ts';
 import { eventFacts } from '#lib/event-facts.ts';
+import { may } from '#lib/event-rules.ts';
 import { companionLimit, statusChoices } from '#lib/response-rules.ts';
 import { requireResponse } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { findQuestions } from '#lib/server/db/questions.ts';
 import { changeResponse } from '#lib/server/db/responses.ts';
+import { dateState, readDateState } from '#lib/server/event-state.ts';
 import { readResponse, responseValues } from '#lib/server/response-form.ts';
 import { readState, stateOf } from '#lib/server/response-state.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -16,12 +19,22 @@ export const load: PageServerLoad = async (event) => {
   const { token, response, changedByHost, event: invitation } = found;
   const { open, full, paused } = invitation;
   const { id, ...own } = response;
+  const last = lastChange(invitation);
+  const { confirmedAt, createdAt } = found;
+  const isDue = isUnconfirmed({ status: own.status, confirmedAt }, invitation);
   return {
     facts: eventFacts(invitation, event.locals.locale),
     maxCompanions: companionLimit(invitation, own),
     choices: statusChoices(invitation, own),
     questions: await findQuestions(getDatabase(), publicId),
     open,
+    cancelled: invitation.phase === 'cancelled',
+    /** Part of every form about the date. */
+    dateState: dateState(invitation),
+    /** What the guest is asked, as long as that is possible. */
+    asks: isDue && may('confirm', invitation.phase) ? last?.reason : undefined,
+    /** The guest has agreed again after a change. */
+    confirmed: open && own.status !== 'no' && !isDue && !!last && createdAt.getTime() < last.at,
     full,
     paused,
     id,
@@ -49,20 +62,31 @@ export const actions: Actions = {
       await findQuestions(getDatabase(), publicId)
     );
     // Keeps the state, so that the corrected form is still about what the guest has seen.
-    if (!input) return fail(400, { state, values, problems });
+    const dateOf = readDateState(form);
+    if (!input) return fail(400, { state, dateOf, values, problems });
 
-    const result = await changeResponse(getDatabase(), publicId, token, id, input, state);
+    const result = await changeResponse(
+      ...([getDatabase(), publicId, token, id, input, dateOf, state] as const)
+    );
     if (!result) error(404);
+    // The same for the date. A change of the response still counts when the form arrives again.
+    if (result === 'moved') return fail(409, { moved: true, state, values, problems });
     // The page shows what is stored now, and the form is about that from here on.
     if (result === 'outdated') {
-      return fail(409, { outdated: true, values, problems });
+      return fail(409, { outdated: true, dateOf, values, problems });
     }
     if (result === 'crowded') {
-      return fail(400, { state, values, problems: { ...problems, companions: true as const } });
+      return fail(400, {
+        state,
+        dateOf,
+        values,
+        problems: { ...problems, companions: true as const }
+      });
     }
     if (result === 'unavailable') {
       return fail(400, {
         state,
+        dateOf,
         values,
         problems: { ...problems, status: 'unavailable' as const }
       });
@@ -70,10 +94,10 @@ export const actions: Actions = {
     if (result === 'unanswered') {
       // The host has changed the questions a moment ago.
       const again = readResponse(form, await findQuestions(getDatabase(), publicId));
-      return fail(400, { state, values: again.values, problems: again.problems });
+      return fail(400, { state, dateOf, values: again.values, problems: again.problems });
     }
     // The page explains it, because `open` is false now.
-    if (result === 'closed') return fail(409, { state, values, problems });
+    if (result === 'closed') return fail(409, { state, dateOf, values, problems });
     redirect(303, `/e/${publicId}/reply`);
   }
 };

@@ -114,7 +114,9 @@ describe('answers', () => {
   test('of a repeated field count once', async () => {
     const party = await app.invite({}, QUESTIONS);
     const token = newToken();
+    const { date_state = '' } = await app.statesOf(party.address);
     const body = new URLSearchParams([
+      ['date_state', date_state],
       ...[
         ['token', token],
         ['name', 'Mia'],
@@ -191,12 +193,15 @@ describe('the answers of a guest', () => {
         '/reply',
         '/reply/delete',
         '/reply/deleted',
+        '/reply/confirm',
         '/host',
         '/host/guests',
         '/host/guests/answers',
         '/host/guests/export',
         `/host/guests/change?id=${guest.id}`,
         `/host/guests/remove?id=${guest.id}`,
+        `/host/guests/confirm?id=${guest.id}`,
+        '/host/cancel',
         '/host/print/card',
         '/host/questions'
       ]) {
@@ -416,11 +421,12 @@ test('the settings of an event only take what they offer', async () => {
   const party = await app.invite();
   const before = await app.readEvent(party);
   const start = inDays(20).toISOString().slice(0, 10);
-  const edit = (fields: Record<string, string>) =>
+  const edit = async (fields: Record<string, string>) =>
     app.post(
       `${party.address}/host/edit`,
       {
         ...{ of: 'published', title: 'Party', host_name: 'Kim', locale: 'en-GB' },
+        ...(await app.statesOf(party.address)),
         ...{ start_date: start, start_time: '18:00', time_zone: 'Europe/Zurich' },
         ...{ max_companions: '3', ...fields }
       },

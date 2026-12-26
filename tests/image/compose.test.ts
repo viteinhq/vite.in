@@ -66,10 +66,14 @@ test('compose.yaml starts the app and Postgres until both are healthy', async ()
   );
   await psql('alter table response add constraint probe_check check (length(guest_name) < 5)');
   const token = newToken();
+  // The form names the date that it was opened for.
+  const { body } = await request(port, { path: '/e/party' });
+  const state = /name="date_state" value="([^"]+)"/.exec(body)?.[1] ?? '';
+  expect(state).not.toBe('');
   const { status } = await submit(
     port,
     '/e/party',
-    { token, name: 'Secret guest', status: 'yes', note: 'Secret note' },
+    { token, date_state: state, name: 'Secret guest', status: 'yes', note: 'Secret note' },
     { origin: settings.ORIGIN, accept: 'text/html' }
   );
   expect(status).toBe(500);

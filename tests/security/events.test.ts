@@ -8,7 +8,7 @@ import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { DUMP, usePostgres } from '../db/postgres.ts';
 import { request, submit } from '../http.ts';
-import { listResponses } from '../response.ts';
+import { listResponses, withStates } from '../response.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.
 
@@ -38,8 +38,13 @@ afterAll(async () => {
 
 const get = (address: string, cookie = '') =>
   request(port, { path: address, headers: { 'accept-language': 'en', ...(cookie && { cookie }) } });
-const post = (address: string, fields: Record<string, string>, cookie = '', origin = ORIGIN) =>
-  submit(port, address, fields, {
+const post = async (
+  address: string,
+  fields: Record<string, string>,
+  cookie = '',
+  origin = ORIGIN
+) =>
+  submit(port, address, await withStates(db, address, fields), {
     ...{ origin, accept: 'text/html', 'accept-language': 'en' },
     ...(cookie && { cookie })
   });

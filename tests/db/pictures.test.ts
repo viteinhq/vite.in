@@ -520,9 +520,7 @@ describe.each(POSTGRES_VERSIONS)(
         }
         expect((await app.get(party.address)).status).toBe(200);
         expect((await app.get('/healthz')).status).toBe(200);
-        expect(
-          (await app.post(other.address, { token: newToken(), name: 'Mia', status: 'yes' })).status
-        ).toBe(303);
+        expect((await app.respond(other.address)).status).toBe(303);
         // The picture is gone for everybody, its files follow.
         const { id = '' } = (await pictureOf(party)) ?? {};
         expect((await remove(party)).status).toBe(303);

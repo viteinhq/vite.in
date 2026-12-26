@@ -4,14 +4,13 @@ import { Pool } from 'pg';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { updateEvent, type NewEvent } from '#lib/server/db/events.ts';
 import { deleteExpiredEvents } from '#lib/server/db/expired-events.ts';
-import { changeHostedEvent, createEventWithHostLink } from '#lib/server/db/host-links.ts';
+import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
-import { createResponse } from '#lib/server/db/responses.ts';
 import { event, question } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { request } from '../http.ts';
-import { newResponseInput } from '../response.ts';
+import { newResponseInput, respondTo, changeAsHost } from '../response.ts';
 import { DUMP, POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -51,7 +50,7 @@ async function newEvent(db: NodePgDatabase, due: boolean, values: Partial<NewEve
     adultNames: ['Secret companion'],
     answers: { [asked?.id ?? '']: 'Secret answer' }
   });
-  const stored = await createResponse(db, created.publicId, newToken(), input);
+  const stored = await respondTo(db, created.publicId, newToken(), input);
   if (typeof stored !== 'object') throw new Error('The response was not created');
   if (due) {
     await db
@@ -142,7 +141,7 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
       const [unchanged, edited, sentAgain] = [await draft(), await draft(), await draft()];
       await letPass(13);
       const { publicId, token, input } = edited;
-      await changeHostedEvent(db, publicId, token, input, 'draft', 30);
+      await changeAsHost(db, publicId, token, input, 'draft', 30);
       await createEventWithHostLink(
         ...([db, { ...sentAgain.input, theme: 'plakat', status: 'draft' }] as const),
         ...([sentAgain.token, 30] as const)

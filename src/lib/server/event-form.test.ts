@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { eventValues, readEvent, timeZones } from '#lib/server/event-form.ts';
+import { eventValues, movingDeadline, readEvent, timeZones } from '#lib/server/event-form.ts';
 
 const NOW = new Date('2027-01-10T12:00:00Z');
 const VALID = {
@@ -265,10 +265,66 @@ test('a deadline that has passed may stay, but not become another one that has',
   const problem = (rsvp_date: string) => {
     const form = new FormData();
     for (const [name, value] of Object.entries({ ...VALID, rsvp_date })) form.set(name, value);
-    return readEvent(form, NOW, '2027-01-05').problems.rsvpDate;
+    const start = { startsAt: new Date('2027-06-12T16:00:00Z'), timezone: 'Europe/Zurich' };
+    return readEvent(form, NOW, { ...start, rsvpDate: '2027-01-05' }).problems.rsvpDate;
   };
   expect(problem('2027-01-05')).toBeUndefined();
   expect(problem('2027-01-06')).toBe('past');
+});
+
+test('a deadline on the day of the start moves with it, and only that one', () => {
+  const stored = {
+    ...{ startsAt: new Date('2027-06-12T16:00:00Z'), timezone: 'Europe/Zurich' }
+  };
+  const move = (rsvp_date: string, start_date: string, moving_deadline = '') => {
+    const form = new FormData();
+    const fields = { ...VALID, end_date: '', end_time: '', rsvp_date, start_date, moving_deadline };
+    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+    const { input, problems } = readEvent(form, NOW, { ...stored, rsvpDate: '2027-06-12' });
+    return input?.rsvpDate ?? problems.rsvpDate;
+  };
+  expect(move('2027-06-12', '2027-06-19', '2027-06-12')).toBe('2027-06-19');
+  expect(move('2027-06-12', '2027-06-05', '2027-06-12')).toBe('2027-06-05');
+  expect(move('2027-06-01', '2027-06-19')).toBe('2027-06-01');
+  // An earlier one that now lies after the start needs another date.
+  expect(move('2027-06-10', '2027-06-05')).toBe('late');
+  // Only the form says that it moves, and not that the same day is stored.
+  expect(move('2027-06-12', '2027-06-19')).toBe('2027-06-12');
+  expect(move('2027-06-12', '2027-06-05')).toBe('late');
+});
+
+test('a deadline that was on the day of the start follows it, whatever is stored by now', () => {
+  const stored = {
+    ...{ startsAt: new Date('2027-06-05T16:00:00Z'), timezone: 'Europe/Zurich' },
+    rsvpDate: '2027-06-05'
+  };
+  const read = (start_date: string, rsvp_date: string, moving?: string) => {
+    const form = new FormData();
+    const fields = { ...VALID, end_date: '', end_time: '', start_date, rsvp_date };
+    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+    if (moving !== undefined) form.set('moving_deadline', moving);
+    const { input, problems, movingDeadline } = readEvent(form, NOW, stored);
+    return [input?.rsvpDate ?? problems.rsvpDate, movingDeadline];
+  };
+  expect(read('2027-06-05', '2027-06-12', '2027-06-12')).toEqual(['2027-06-05', '2027-06-05']);
+  expect(read('2027-06-19', '2027-06-12', '2027-06-12')).toEqual(['2027-06-19', '2027-06-19']);
+  // The host has chosen another one.
+  expect(read('2027-06-19', '2027-06-08', '2027-06-12')).toEqual(['2027-06-08', '']);
+  // With another problem, the corrected form moves it, but only if it did so before.
+  expect(read('', '2027-06-12', '2027-06-12')[1]).toBe('2027-06-12');
+  expect(read('', '2027-06-08', '2027-06-12')[1]).toBe('');
+  expect(read('', '', '2027-06-12')[1]).toBe('');
+  // Without a valid value, it stands for itself.
+  for (const moving of [undefined, '', '2027-06-31', '<b>', '2027-06-11']) {
+    expect(read('2027-06-05', '2027-06-12', moving)[0]).toBe('late');
+  }
+});
+
+test('a form knows whether its deadline is on the day of the start', () => {
+  expect(movingDeadline({ startDate: '2027-06-05', rsvpDate: '2027-06-05' })).toBe('2027-06-05');
+  expect(movingDeadline({ startDate: '2027-06-05', rsvpDate: '2027-06-03' })).toBe('');
+  expect(movingDeadline({ startDate: '2027-06-05', rsvpDate: '' })).toBe('');
+  expect(movingDeadline({ startDate: '', rsvpDate: '' })).toBe('');
 });
 
 test('silence means something only together with a deadline', () => {

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { m } from '#lib/paraglide/messages.js';
+  import { COLOR_NAMES, THEME_NAMES } from './design-names.ts';
   import DesignPicture from './DesignPicture.svelte';
   import FieldError from './FieldError.svelte';
-  import { designOf, THEMES, VARIANTS, type Theme } from './themes.ts';
+  import { designOf, THEMES, VARIANTS } from './themes.ts';
 
   /** The choice of a template and of one of its sets of colours. The two are sent separately. */
   interface Props {
@@ -27,17 +28,6 @@
   const start = $derived(designOf(theme, Number(variant)));
   let chosenTheme = $derived(start.theme);
   let chosenVariant = $derived(start.variant);
-
-  const NAMES: Record<Theme, () => string> = {
-    plakat: m.design_plakat,
-    papiergarten: m.design_papiergarten,
-    briefkarte: m.design_briefkarte
-  };
-  const COLORS: Record<Theme, (() => string)[]> = {
-    plakat: [m.design_plakat_1, m.design_plakat_2, m.design_plakat_3],
-    papiergarten: [m.design_papiergarten_1, m.design_papiergarten_2, m.design_papiergarten_3],
-    briefkarte: [m.design_briefkarte_1, m.design_briefkarte_2, m.design_briefkarte_3]
-  };
 </script>
 
 <!-- See ReplyChoice.svelte for the role. -->
@@ -64,7 +54,7 @@
           />
           <span class="face">
             <span class="picture"><DesignPicture theme={value} /></span>
-            <span class="name">{NAMES[value]()}</span>
+            <span class="name">{THEME_NAMES[value]()}</span>
           </span>
         </label>
       {/each}
@@ -100,7 +90,7 @@
                   <span class="scene"></span><span class="text"></span><span class="form"
                   ></span><span class="accent"></span>
                 </span>
-                <span class="name">{COLORS[of][index]?.()}</span>
+                <span class="name">{COLOR_NAMES[of][index]?.()}</span>
               </span>
             {/each}
           </span>

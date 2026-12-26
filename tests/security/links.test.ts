@@ -6,13 +6,12 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { NewEvent } from '#lib/server/db/events.ts';
 import { createEventWithHostLink, revokeHostLink } from '#lib/server/db/host-links.ts';
-import { createResponse } from '#lib/server/db/responses.ts';
 import { event, hostLink, response } from '#lib/server/db/schema.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { usePostgres } from '../db/postgres.ts';
 import { request, submit } from '../http.ts';
-import { newResponseInput } from '../response.ts';
+import { newResponseInput, respondTo, withStates } from '../response.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.
 
@@ -67,8 +66,8 @@ const maxAge = (answer: Answer, name: string) =>
 
 const get = (address: string, cookie = '', headers: Record<string, string> = {}, on = port) =>
   request(on, { path: address, headers: { ...headers, ...(cookie && { cookie }) } });
-const post = (address: string, fields: Record<string, string>, cookie = '') =>
-  submit(port, address, fields, {
+const post = async (address: string, fields: Record<string, string>, cookie = '') =>
+  submit(port, address, await withStates(db, address, fields), {
     origin: ORIGIN,
     accept: 'text/html',
     ...(cookie && { cookie })
@@ -97,7 +96,7 @@ const newEvent = async (values: Partial<NewEvent> = {}) => {
 };
 const newResponse = async (publicId: string, guestName = 'Ada', note: string | null = null) => {
   const token = newToken();
-  const created = await createResponse(db, publicId, token, newResponseInput({ guestName, note }));
+  const created = await respondTo(db, publicId, token, newResponseInput({ guestName, note }));
   if (typeof created !== 'object') throw new Error('The response was not created');
   return { id: created.id, token, cookie: `${GUEST}=${token}` };
 };
@@ -405,7 +404,8 @@ describe('a link that gives no access', () => {
       ...['', '/host', '/host/preview', '/host/edit', '/host/delete', '/reply', '/more'],
       ...['/host/questions', '/host/questions/delete', '/reply/delete', '/reply/deleted'],
       ...['/host/image', '/host/guests', '/host/guests/new', '/host/guests/export'],
-      ...['/host/print/card', '/host/print/sheet']
+      ...['/host/print/card', '/host/print/sheet', '/host/cancel', '/host/guests/confirm'],
+      '/reply/confirm'
     ];
     for (const cookie of ['', other.cookie, `${GUEST}=${newToken()}`]) {
       for (const page of [...pages, ...pages.map((page) => `${page}/__data.json`), '/']) {
@@ -551,6 +551,8 @@ describe('the right to one event or response', () => {
       ['/host/print/sheet/__data.json', undefined],
       ['/host/delete', undefined],
       ['/host/delete/__data.json', undefined],
+      ['/host/cancel', undefined],
+      ['/host/cancel/__data.json', undefined],
       ['/reply', guest.token],
       ['/reply/__data.json', guest.token]
     ]) {
@@ -777,6 +779,9 @@ test.each(['GET', 'HEAD'])('%s changes no data', async (method) => {
     [`${address}?name=Eve&status=no&token=${newToken()}`, 200],
     [`${address}/host`, 200],
     [`${address}/host/delete?delete=yes`, 200],
+    [`${address}/host/cancel?/cancel&message=Eve`, 200],
+    // Nothing waits for a confirmation, so this leads back to the response.
+    [`${address}/reply/confirm?id=${guest.id}`, 303],
     [`${address}/host/edit?title=Eve&of=published`, 200],
     [`${address}/reply?name=Eve&status=no&id=${guest.id}`, 200]
   ] as const) {
@@ -795,7 +800,7 @@ test('code in a title, a name or a note appears as text', async () => {
   const values = { title: code, hostName: code, locationName: code, address: code };
   const { address, publicId, cookie } = await newEvent({ ...values, description: code });
   const guest = await newResponse(publicId, code, code);
-  for (const page of ['', '/host', '/host/edit', '/host/delete', '/reply']) {
+  for (const page of ['', '/host', '/host/edit', '/host/delete', '/host/cancel', '/reply']) {
     const { status, body } = await get(address + page, `${cookie}; ${guest.cookie}`);
     expect(status).toBe(200);
     expect(body).toContain('&lt;script>alert(1)&lt;/script>');

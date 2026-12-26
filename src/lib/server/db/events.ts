@@ -1,11 +1,12 @@
-import { and, eq, gt, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { deadlineOf } from '#lib/deadline.ts';
+import { deadlineOf, followStart } from '#lib/deadline.ts';
+import { phasesFor, type Action, type Phase } from '#lib/event-rules.ts';
 import { formatEventDate, isTimeZone, toLocal } from '#lib/event-time.ts';
 import { publicUntil } from '#lib/event.ts';
 import { plainTitle } from '../preview-title.ts';
-import { readClock } from './clock.ts';
-import { asset, event } from './schema.ts';
+import { readClock, readMoment } from './clock.ts';
+import { asset, event, response, type PreviousDetails } from './schema.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const DRAFT_DAYS = 14;
@@ -16,12 +17,27 @@ export const notExpired = gt(event.deleteAfter, sql`now()`);
 /** Guests can open these events. A draft looks like an event that does not exist. */
 export const visibleToGuests = and(ne(event.status, 'draft'), notExpired);
 
-/** True while guests can respond and change their response. */
-export const isOpen = sql<boolean>`${event.status} = 'published' and ${event.startsAt} > now()`;
+/** Where the event stands. The rules of `event-rules.ts` build on it. */
+export const phase = sql<Phase>`case
+  when ${event.status} <> 'published' then ${event.status}
+  when ${event.startsAt} <= now() then 'started'
+  when ${event.responsesClosedAt} is not null then 'closed'
+  else 'open' end`;
+
+const allows = (action: Action) => sql<boolean>`${inArray(phase, [...phasesFor(action)])}`;
+
+/** True while guests can change their response, and respond unless the host has closed that. */
+export const isOpen = allows('change');
 
 /** True while the host can change the event. A draft can always get a new start. */
-export const isEditable = sql<boolean>`${event.status} = 'draft'
-  or (${event.status} = 'published' and ${event.startsAt} > now())`;
+export const isEditable = allows('edit');
+
+/**
+ * True for guests who have not agreed to the date as it is now. The same as `isUnconfirmed` in
+ * `confirmation.ts`. Both columns can be empty, and then `greatest` leaves them out.
+ */
+export const isUnconfirmed = sql<boolean>`(${response.status} <> 'no'
+  and coalesce(${response.confirmedAt} <= greatest(${event.rescheduledAt}, ${event.reinstatedAt}), false))`;
 
 /** True while the host takes no more responses, although guests could still respond. */
 export const isPaused = sql<boolean>`${event.responsesClosedAt} is not null`;
@@ -54,6 +70,12 @@ export const invitationFields = {
   allowMaybe: event.allowMaybe,
   rsvpDate: event.rsvpDate,
   silenceMeans: event.silenceMeans,
+  previousDetails: event.previousDetails,
+  detailsChangedAt: event.detailsChangedAt,
+  rescheduledAt: event.rescheduledAt,
+  reinstatedAt: event.reinstatedAt,
+  cancelMessage: event.cancelMessage,
+  phase,
   late: isLate,
   paused: isPaused,
   deleteAfter: event.deleteAfter,
@@ -62,7 +84,9 @@ export const invitationFields = {
 };
 
 export type Event = typeof event.$inferSelect;
-type Managed = 'id' | 'publicId' | 'rsvpDeadline' | 'deleteAfter' | 'createdAt' | 'updatedAt';
+type Managed =
+  | ('id' | 'publicId' | 'rsvpDeadline' | 'deleteAfter' | 'createdAt' | 'updatedAt')
+  | ('previousDetails' | 'detailsChangedAt' | 'rescheduledAt' | 'reinstatedAt' | 'cancelMessage');
 export type NewEvent = Omit<typeof event.$inferInsert, Managed>;
 /** `previewDue` when the event has no picture for chats and needs one. */
 export type Changed = Event & { previewDue?: boolean };
@@ -178,14 +202,35 @@ export async function dropPreview(
   return status !== 'draft';
 }
 
-const hasPreview = async (tx: NodePgDatabase, eventId: string) =>
+export const hasPreview = async (tx: NodePgDatabase, eventId: string) =>
   (await tx.$count(asset, and(eq(asset.eventId, eventId), eq(asset.kind, 'preview')))) > 0;
+
+/** What guests have to know when it changes. */
+const importantDetails = (it: Event): PreviousDetails => ({
+  startsAt: it.startsAt.toISOString(),
+  endsAt: it.endsAt?.toISOString() ?? null,
+  timezone: it.timezone,
+  locationName: it.locationName,
+  address: it.address
+});
+
+/** What is left of an important change. Nothing for a draft, because nobody has seen it. */
+async function traces(tx: NodePgDatabase, before: Event, after: Event) {
+  const previousDetails = importantDetails(before);
+  const isSame = JSON.stringify(previousDetails) === JSON.stringify(importantDetails(after));
+  if (before.status === 'draft' || isSame) return {};
+  const now = await readMoment(tx);
+  const isMoved = after.startsAt.getTime() !== before.startsAt.getTime();
+  return { previousDetails, detailsChangedAt: now, ...(isMoved && { rescheduledAt: now }) };
+}
+
+type Changeable = Partial<NewEvent> & Partial<Pick<Event, 'cancelMessage' | 'reinstatedAt'>>;
 
 /** Returns undefined when the event does not exist. */
 export async function updateEvent(
   db: NodePgDatabase,
   id: string,
-  changes: Partial<NewEvent>,
+  changes: Changeable,
   retentionDays: number
 ): Promise<Changed | undefined> {
   if (changes.timezone !== undefined) checkTimeZone(changes.timezone);
@@ -196,7 +241,12 @@ export async function updateEvent(
 
     const now = await readClock(tx);
     const { startsAt = before.startsAt, timezone = before.timezone } = changes;
-    const { rsvpDate = before.rsvpDate, silenceMeans = before.silenceMeans } = changes;
+    const { silenceMeans = before.silenceMeans } = changes;
+    // Whoever names a deadline has decided about it. Without one, the stored one follows the start.
+    const rsvpDate =
+      changes.rsvpDate === undefined && before.rsvpDate
+        ? followStart(before.rsvpDate, before, { startsAt, timezone })
+        : (changes.rsvpDate ?? null);
     const [after] = await tx
       .update(event)
       .set({
@@ -213,18 +263,21 @@ export async function updateEvent(
       ? await dropPreview(tx, after)
       : after.status === 'published' && after.startsAt > now && !(await hasPreview(tx, id));
 
-    // Guests were told when their data is deleted. Only a new date or status may change that,
-    // not a corrected title after the operator has changed RETENTION_DAYS.
+    // Guests were told when their data is deleted. Only a new date may change that, and publishing.
+    // A corrected title or a cancellation does not, also when the operator has changed
+    // RETENTION_DAYS since.
     const keep =
       after.status !== 'draft' &&
-      after.status === before.status &&
+      before.status !== 'draft' &&
       after.startsAt.getTime() === before.startsAt.getTime() &&
       after.endsAt?.getTime() === before.endsAt?.getTime();
-    if (keep) return { ...after, previewDue };
-
     const [updated] = await tx
       .update(event)
-      .set({ deleteAfter: deleteAfter(after, retentionDays, now), updatedAt: now })
+      .set({
+        ...(await traces(tx, before, after)),
+        ...(!keep && { deleteAfter: deleteAfter(after, retentionDays, now) }),
+        updatedAt: now
+      })
       .where(eq(event.id, id))
       .returning();
     return updated && { ...updated, previewDue };

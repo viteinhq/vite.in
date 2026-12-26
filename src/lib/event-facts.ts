@@ -82,7 +82,7 @@ function replyNotes(
 }
 
 /** Such as `Samstag, 12. Juni 2027` and `18:00 bis 23:00 Uhr`. */
-function dates(
+export function eventDates(
   startsAt: Date,
   endsAt: Date | null,
   timeZone: string,
@@ -113,7 +113,7 @@ export function eventFacts(event: Details, locale: Locale): EventFacts {
   return {
     title,
     hostName,
-    ...dates(startsAt, endsAt, timezone, locale),
+    ...eventDates(startsAt, endsAt, timezone, locale),
     timeZone: timezone,
     location: event.locationName,
     address,
@@ -158,7 +158,7 @@ export function liveFacts(
     title: values.title || m.live_title({}, { locale }),
     hostName,
     ...(startsAt
-      ? dates(startsAt, endsAt, timeZone, locale)
+      ? eventDates(startsAt, endsAt, timeZone, locale)
       : { when: [m.live_when({}, { locale })] }),
     timeZone,
     location: values.location || null,

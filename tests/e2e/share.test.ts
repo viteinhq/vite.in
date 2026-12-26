@@ -7,7 +7,7 @@ import type { NewEvent } from '#lib/server/db/events.ts';
 import { THEMES } from '../../src/lib/ui/themes.ts';
 import DE from '../../messages/de-CH.json' with { type: 'json' };
 import EN from '../../messages/en-GB.json' with { type: 'json' };
-import { change, createEvent, start } from './event.ts';
+import { change, createEvent, refuseChanges, start } from './event.ts';
 import { findOverflow } from './overflow.ts';
 
 test.describe.configure({ mode: 'parallel' });
@@ -212,6 +212,59 @@ test.describe('the section to share', () => {
     await expect(page.locator('#state')).toBeFocused();
     await expect(notice).toHaveCount(0);
     await expect(page.getByLabel(DE.share_message)).toHaveValue('Komm bitte!');
+  });
+
+  test('with scripts, the state is right even when the page cannot load it anew', async ({
+    page
+  }) => {
+    test.skip(!hasScripts(), 'Without scripts, the browser loads the whole page');
+    await open(page);
+    await page.getByLabel(DE.share_message).fill('Komm bitte!');
+    await page.route('**/host/__data.json*', (route) => route.abort('connectionreset'));
+    for (const [name, state, next] of [
+      [DE.host_close, DE.host_closed, DE.host_reopen],
+      [DE.host_reopen, DE.host_open, DE.host_close]
+    ] as const) {
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(page.locator('#state')).toHaveText(state);
+      await expect(page.locator('#state')).toBeFocused();
+      await expect(page.getByRole('button', { name: next, exact: true })).toBeVisible();
+    }
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByLabel(DE.share_message)).toHaveValue('Komm bitte!');
+  });
+
+  test('with scripts, a double click closes the responses once', async ({ page }) => {
+    test.skip(!hasScripts(), 'Without scripts, the browser sends one form at a time');
+    await open(page);
+    let requests = 0;
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/host?/close', async (route) => {
+      requests += 1;
+      if (requests > 1) return route.abort('connectionreset');
+      await answered;
+      return route.continue();
+    });
+    const button = page.locator('.state button');
+    await button.dblclick();
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('#state')).toHaveText(DE.host_open);
+    answer();
+    await expect(page.locator('#state')).toHaveText(DE.host_closed);
+    await expect(button).toHaveText(DE.host_reopen);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(requests).toBe(1);
+  });
+
+  test('an error of the app is not shown as a lost connection', async ({ page }) => {
+    const { path } = await open(page);
+    await refuseChanges(path);
+    const answer = page.waitForResponse('**/host?/close');
+    await page.getByRole('button', { name: DE.host_close, exact: true }).click();
+    expect((await answer).status()).toBe(500);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(DE.error_title);
+    await expect(page.getByText(DE.host_connection)).toHaveCount(0);
   });
 
   test('says which picture the chat shows, and when saving helps', async ({ page }) => {

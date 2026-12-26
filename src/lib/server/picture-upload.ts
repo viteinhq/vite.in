@@ -17,7 +17,7 @@ import { getDatabase } from './db/client.ts';
 import type { Changed } from './db/events.ts';
 import { findHostedEvent } from './db/host-links.ts';
 import { announceFiles, dropFiles, storePicture } from './db/pictures.ts';
-import type { Right } from './db/questions.ts';
+import type { Right } from './db/host-links.ts';
 import { deleteFilesSoon } from './jobs.ts';
 import {
   fileNamesOf,

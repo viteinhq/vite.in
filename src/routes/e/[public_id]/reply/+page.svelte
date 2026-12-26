@@ -4,6 +4,8 @@
   import { m } from '#lib/paraglide/messages.js';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
+  import Confirm from '../Confirm.svelte';
+  import DateMoved from '../DateMoved.svelte';
   import Facts from '../Facts.svelte';
   import LinkToKeep from '../LinkToKeep.svelte';
   import ResponseForm from '../ResponseForm.svelte';
@@ -26,12 +28,26 @@
   <p>{m.invitation_from({ host: data.facts.hostName })}</p>
   <Facts facts={data.facts} />
   <h2>{m.response_own()}</h2>
+  {#if form?.moved && data.open}
+    <DateMoved when={data.facts.when} />
+  {:else if data.asks}
+    <Confirm
+      id={data.id}
+      status={data.response.status}
+      reason={data.asks}
+      dateState={data.dateState}
+      changes={false}
+    />
+  {/if}
   {#if form?.outdated && data.open}
     <Notice variant="error" focused>{m.response_stale()}</Notice>
   {/if}
   <ul role="list">
     <ResponseRow response={data.response} questions={data.questions} />
   </ul>
+  {#if data.confirmed}
+    <p>{m.confirm_done()}</p>
+  {/if}
   {#if data.changedByHost}
     <p>{m.response_changed_by_host()}</p>
   {/if}
@@ -43,7 +59,7 @@
     <ResponseForm
       values={form?.values ?? data.values}
       problems={form?.problems}
-      rejected={form !== null && !form.outdated}
+      rejected={form !== null && !form.outdated && !form.moved}
       choices={data.choices}
       maxCompanions={data.maxCompanions}
       questions={data.questions}
@@ -52,6 +68,7 @@
     >
       <input type="hidden" name="id" value={data.id} />
       <input type="hidden" name="state" value={state} />
+      <input type="hidden" name="date_state" value={form?.dateOf ?? data.dateState} />
     </ResponseForm>
     {#if !data.full && !data.paused}
       <a class="standalone" href={resolve('/e/[public_id]', params)}>
@@ -60,7 +77,9 @@
     {/if}
   {:else}
     <!-- Only after a form, the guest does not expect it. -->
-    <Notice focused={form !== null}>{m.response_closed()}</Notice>
+    <Notice focused={form !== null}>
+      {data.cancelled ? m.response_cancelled() : m.response_closed()}
+    </Notice>
   {/if}
   <p>{m.response_deletion({ date: data.facts.keptUntil ?? '' })}</p>
   <a class="standalone" href={resolve('/e/[public_id]/reply/delete', params)}>

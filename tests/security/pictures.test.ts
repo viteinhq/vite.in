@@ -172,7 +172,7 @@ describe('the address of a picture', () => {
     const { party, picture } = await withPicture();
     await app.respond(party.address);
     const pages = [
-      ...['', '/host', '/host/image', '/host/edit', '/host/preview'],
+      ...['', '/host', '/host/image', '/host/edit', '/host/preview', '/host/cancel'],
       ...['/host/guests', '/host/guests/new', '/host/guests/answers', '/host/guests/export']
     ];
     for (const page of pages) {

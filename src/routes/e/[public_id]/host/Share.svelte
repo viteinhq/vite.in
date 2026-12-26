@@ -4,9 +4,8 @@
   import { page } from '$app/state';
   import { m } from '#lib/paraglide/messages.js';
   import type { Locale } from '#lib/paraglide/runtime.js';
-  import { leaksSecretLink, messageOf, whatsAppLink } from '#lib/share.ts';
   import Button from '#lib/ui/Button.svelte';
-  import TextArea from '#lib/ui/TextArea.svelte';
+  import Message from './Message.svelte';
 
   /** Everything with which a host passes the invitation on. Nothing here comes from the server. */
   interface Props {
@@ -27,20 +26,11 @@
   const params = $derived({ public_id: page.params.public_id ?? '' });
 
   // Buttons that need scripts, or something that this browser does not have, do not appear.
-  let ready = $state(false);
   let canCopy = $state(false);
-  let canShare = $state(false);
   onMount(() => {
-    ready = true;
-    // Browsers only offer them on pages with https.
+    // Browsers only offer it on pages with https.
     canCopy = 'clipboard' in navigator;
-    canShare = 'share' in navigator;
   });
-
-  /** What the host has made of the message. It stays when the page loads its data again. */
-  let changed = $state<string>();
-  const text = $derived(changed ?? message);
-  const isSecret = $derived(leaksSecretLink(text, token));
   let result = $state('');
 
   async function copy() {
@@ -51,17 +41,6 @@
       result = m.share_copied();
     } catch {
       result = m.share_failed();
-    }
-  }
-  async function share() {
-    result = '';
-    try {
-      await navigator.share({ text: messageOf(text, invitation) });
-    } catch (error) {
-      // Closing the menu is no failure.
-      if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        result = m.share_failed();
-      }
     }
   }
 </script>
@@ -80,27 +59,7 @@
     <p role="status">{result}</p>
   </div>
 
-  {#if ready}
-    <TextArea
-      label={m.share_message()}
-      hint={m.share_message_hint()}
-      error={isSecret ? m.share_message_secret() : undefined}
-      lang={locale}
-      bind:value={() => text, (value) => (changed = value === message ? undefined : value)}
-    />
-  {:else}
-    <h3>{m.share_message()}</h3>
-    <p class="message" lang={locale}>{messageOf(message, invitation)}</p>
-  {/if}
-  {#if !isSecret}
-    <div class="ways">
-      <Button href={whatsAppLink(text, invitation)} rel="noreferrer">{m.share_whatsapp()}</Button>
-      {#if canShare}
-        <Button type="button" variant="secondary" onclick={share}>{m.share_menu()}</Button>
-      {/if}
-    </div>
-  {/if}
-  <p class="hint">{m.share_whatsapp_hint()}</p>
+  <Message label={m.share_message()} {invitation} {message} {locale} {token} />
   <p class="hint">
     <span>{hasPreview ? m.share_preview_own() : m.share_preview_ready()}</span>
     {#if !hasPreview && canRetry}<span>{m.share_preview_retry()}</span>{/if}
@@ -138,12 +97,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3) var(--space-5);
-  }
-
-  .message {
-    padding: var(--space-3) var(--space-4);
-    border: var(--border) solid var(--color-line);
-    white-space: pre-line;
   }
 
   .hint {

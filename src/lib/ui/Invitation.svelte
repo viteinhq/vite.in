@@ -37,6 +37,8 @@
     level?: 1 | 2 | 3;
     /** Links below the place, such as the one to a map. */
     links?: Snippet;
+    /** What guests have to know first, such as that the event is cancelled. */
+    news?: Snippet;
     /** The form for the reply. An example has none. */
     children?: Snippet;
   }
@@ -56,6 +58,7 @@
     picture,
     level = 1,
     links,
+    news,
     children
   }: Props = $props();
 
@@ -69,6 +72,11 @@
 </script>
 
 <article data-theme={design.theme} data-variant={design.variant}>
+  {#if news}
+    <div class="news" data-surface="invite-form">
+      <div class="column">{@render news()}</div>
+    </div>
+  {/if}
   <div class={['ground', { both: children }]} data-surface="invite-ground">
     <header data-surface="invite">
       <div class="scene">
@@ -342,6 +350,10 @@
     hyphens: auto;
   }
 
+  .news {
+    padding: var(--space-6) var(--gutter);
+  }
+
   .form {
     position: relative; /* above the hills */
     max-inline-size: var(--invite-form-width);
@@ -380,6 +392,15 @@
 
   /* On wide screens, the invitation and the form stand beside each other. */
   @container invitation (inline-size >= 64rem) {
+    /* Starts where the invitation below does. */
+    .news {
+      padding-inline: var(--invite-wide-news-side);
+    }
+
+    .news > .column {
+      max-inline-size: none;
+    }
+
     .both {
       display: grid;
       grid-template-columns: var(--invite-wide-columns);

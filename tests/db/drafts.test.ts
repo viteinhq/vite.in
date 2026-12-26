@@ -4,16 +4,14 @@ import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import type { NewEvent } from '#lib/server/db/events.ts';
 import {
-  changeHostedEvent,
   createEventWithHostLink,
   findHostedEvent,
   publishEvent
 } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
-import { createResponse } from '#lib/server/db/responses.ts';
 import { event, hostLink } from '#lib/server/db/schema.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
-import { listResponses, newResponseInput } from '../response.ts';
+import { listResponses, newResponseInput, respondTo, changeAsHost } from '../response.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 // An assertion that fails prints its values. So none of them contains a token.
@@ -148,12 +146,12 @@ describe.each(POSTGRES_VERSIONS)('drafts and their hosts on Postgres %i', (versi
     test('opens the event for guests, and its data follows the date of the event', async () => {
       const { id, publicId, token } = await create({ endsAt: inDays(8) });
       const guest = newToken();
-      expect(await createResponse(db, publicId, guest, newResponseInput())).toBeUndefined();
+      expect(await respondTo(db, publicId, guest, newResponseInput())).toBeUndefined();
       const published = await publishEvent(db, publicId, token, 10);
       expect(published).toMatchObject({ id, status: 'published' });
       const { endsAt, deleteAfter } = await read(id);
       expect(deleteAfter.getTime() - (endsAt?.getTime() ?? 0)).toBe(10 * DAY);
-      expect(await createResponse(db, publicId, guest, newResponseInput())).toBeTypeOf('object');
+      expect(await respondTo(db, publicId, guest, newResponseInput())).toBeTypeOf('object');
     });
 
     test('twice changes nothing, also with another setting of the operator', async () => {
@@ -198,7 +196,7 @@ describe.each(POSTGRES_VERSIONS)('drafts and their hosts on Postgres %i', (versi
       values: Partial<NewEvent>,
       of: 'draft' | 'published' = 'published',
       retentionDays = 30
-    ) => changeHostedEvent(db, publicId, token, input(values), of, retentionDays);
+    ) => changeAsHost(db, publicId, token, input(values), of, retentionDays);
 
     test('gives a draft 14 more days', async () => {
       const draft = await create();
@@ -280,7 +278,7 @@ describe.each(POSTGRES_VERSIONS)('drafts and their hosts on Postgres %i', (versi
     test('with fewer companions leaves the stored responses as they are', async () => {
       const { id, publicId, token } = await create({ status: 'published' });
       const response = newResponseInput({ companionAdults: 3 });
-      await createResponse(db, publicId, newToken(), response);
+      await respondTo(db, publicId, newToken(), response);
       await edit({ publicId, token }, { maxCompanions: 1 });
       expect((await read(id)).maxCompanions).toBe(1);
       expect(await listResponses(db, id)).toEqual([{ ...response, late: false }]);
@@ -293,7 +291,7 @@ describe.each(POSTGRES_VERSIONS)('drafts and their hosts on Postgres %i', (versi
       const [, taken, edited] = await Promise.all([
         publishEvent(db, publicId, token, 30),
         send(token, { title: 'Taken', hostName: 'Taken' }),
-        changeHostedEvent(
+        changeAsHost(
           ...([db, publicId, token] as const),
           ...([input({ title: 'Edited', hostName: 'Edited' }), 'draft', 30] as const)
         )
@@ -337,7 +335,7 @@ describe.each(POSTGRES_VERSIONS)('drafts and their hosts on Postgres %i', (versi
         return rows[0]?.days;
       };
       expect(await left()).toBeCloseTo(14, 1);
-      await changeHostedEvent(db, publicId, token, input(), 'draft', 30);
+      await changeAsHost(db, publicId, token, input(), 'draft', 30);
       expect(await left()).toBeCloseTo(14, 1);
       expect(await findHostedEvent(db, publicId, token)).toBeDefined();
     } finally {

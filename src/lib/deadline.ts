@@ -31,6 +31,17 @@ export function deadlineOf(date: string, startsAt: Date, timeZone: string): Date
   return new Date(Math.min(startOfDay(next, timeZone).getTime(), startsAt.getTime()));
 }
 
+interface Start {
+  startsAt: Date;
+  timezone: string;
+}
+
+/** A deadline on the day of the start moves with it. An earlier one keeps its date. */
+export function followStart(date: string, before: Start, after: Start): string {
+  const dayOf = ({ startsAt, timezone }: Start) => toLocal(startsAt, timezone).date;
+  return date === dayOf(before) ? dayOf(after) : date;
+}
+
 /** Such as `5. Juni`. The year follows unless it is the one of the event. */
 export function formatDay(date: string, locale: string, yearOfEvent?: string): string {
   const year = yearOfEvent === undefined || date.startsWith(yearOfEvent) ? undefined : 'numeric';

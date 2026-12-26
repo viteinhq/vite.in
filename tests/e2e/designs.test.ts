@@ -628,6 +628,13 @@ test.describe('the first visit', () => {
           [idOf(invitation), text(200), Array.from({ length: 8 }, () => text(80)), position]
         );
       }
+      // Everything has changed, so the old values stand on the page, too.
+      await query(
+        `update event set details_changed_at = now(), previous_details = jsonb_build_object(
+           'startsAt', starts_at - interval '1 day', 'endsAt', null, 'timezone', 'Asia/Tokyo',
+           'locationName', $2::text, 'address', $3::text) where public_id = $1`,
+        [idOf(invitation), text(80), text(500)]
+      );
       const sizes: Promise<number>[] = [];
       page.on('requestfinished', (request) => {
         sizes.push(

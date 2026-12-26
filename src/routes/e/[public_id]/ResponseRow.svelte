@@ -21,6 +21,8 @@
       answers?: Answers;
       /** Only the host sees that the guest has decided after the deadline. */
       late?: boolean;
+      /** The same for a guest who has not agreed to the date as it is now. */
+      unconfirmed?: boolean;
     };
     questions?: Question[];
     /** Also names the questions without an answer. */
@@ -42,7 +44,12 @@
       .filter(Boolean)
       .join('\n');
   });
-  const status = $derived(RESPONSE_LABELS[response.status]());
+  const status = $derived.by(() => {
+    const status = RESPONSE_LABELS[response.status]();
+    if (response.late && response.unconfirmed) return m.host_late_unconfirmed({ status });
+    if (response.unconfirmed) return m.host_unconfirmed_one({ status });
+    return response.late ? m.host_late({ status }) : status;
+  });
   const shown = $derived(
     questions
       .map((question) => ({ question, value: response.answers?.[question.id] }))
@@ -50,11 +57,7 @@
   );
 </script>
 
-<ListRow
-  title={response.guestName}
-  {detail}
-  status={response.late ? m.host_late({ status }) : status}
->
+<ListRow title={response.guestName} {detail} {status}>
   {@render children?.()}
   {#if shown.length > 0}
     <dl>

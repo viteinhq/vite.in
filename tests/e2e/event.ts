@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -67,6 +68,24 @@ export async function start(invitation: string): Promise<void> {
     await pool.query(
       "update event set starts_at = now() - interval '1 hour' where public_id = $1",
       [invitation.slice('/e/'.length)]
+    );
+  } finally {
+    await pool.end();
+  }
+}
+
+/** Lets the database refuse every change of this event, so that the app has a real error. */
+export async function refuseChanges(invitation: string): Promise<void> {
+  const publicId = invitation.slice('/e/'.length);
+  if (!/^[\w-]+$/.test(publicId)) throw new Error('This is not an address of an event');
+  const name = `refuse_${randomBytes(8).toString('hex')}`;
+  const pool = new Pool({ connectionString: databaseUrl() });
+  try {
+    await pool.query(
+      `create function ${name}() returns trigger language plpgsql
+       as $$ begin raise exception 'The test refuses this change'; end $$;
+       create trigger ${name} before update on event for each row
+       when (old.public_id = '${publicId}') execute function ${name}()`
     );
   } finally {
     await pool.end();

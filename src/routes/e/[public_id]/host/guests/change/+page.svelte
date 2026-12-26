@@ -4,6 +4,7 @@
   import { m } from '#lib/paraglide/messages.js';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
+  import DateMoved from '../../../DateMoved.svelte';
   import ResponseRow from '../../../ResponseRow.svelte';
   import GuestForm from '../GuestForm.svelte';
   import type { PageProps } from './$types';
@@ -30,6 +31,8 @@
     <Notice focused={form !== null}>{m.guests_cancelled()}</Notice>
   {:else if isOutdated}
     <Notice variant="error" focused>{m.guest_change_stale()}</Notice>
+  {:else if form?.reason === 'moved'}
+    <DateMoved when={data.when} host />
   {:else}
     <p>{guest.addedByHost ? m.guest_change_intro_own() : m.guest_change_intro()}</p>
   {/if}
@@ -50,6 +53,7 @@
       submitLabel={m.guest_change_save()}
     >
       <input type="hidden" name="state" value={state} />
+      <input type="hidden" name="date_state" value={form?.dateOf ?? data.dateState} />
     </GuestForm>
   {/if}
   <!-- eslint-disable svelte/no-navigation-without-resolve -- the ID follows the resolved address -->

@@ -59,6 +59,7 @@
   --underline-offset-switch: 0.3em;
 
   /* Narrowest columns, before they move below each other */
+  --column-news: 3.75rem;
   --column-reply: 5.875rem;
   --column-number: 8rem;
   --column-fact: 9rem;
@@ -266,6 +267,7 @@
   --invite-wide-scene-top: var(--space-12);
   --invite-wide-scene-end: 0px;
   --invite-wide-side: var(--space-12);
+  --invite-wide-news-side: var(--space-12);
   --invite-wide-details-side: var(--space-12);
   --invite-wide-head-margin: 0px;
   --invite-wide-form-margin: 0px;
@@ -443,6 +445,7 @@
   --invite-wide-scene-top: 9.5rem;
   --invite-wide-scene-end: 14.5rem;
   --invite-wide-side: max(var(--gutter), (100% - 70rem) / 2);
+  --invite-wide-news-side: max(var(--gutter), (100% - 70rem) / 2);
   --invite-wide-details-side: 0px var(--space-12); /* the form begins there */
   --invite-wide-head-margin: 0px;
   --invite-wide-form-margin: -7rem;
@@ -620,6 +623,7 @@
   --invite-wide-scene-top: 4.5rem;
   --invite-wide-scene-end: 0px;
   --invite-wide-side: var(--space-12);
+  --invite-wide-news-side: max(var(--gutter), (100% - 70rem) / 2);
   --invite-wide-details-side: var(--space-12);
   --invite-wide-head-margin: var(--space-12);
   --invite-wide-form-margin: var(--invite-wide-head-margin); /* as high as the card */

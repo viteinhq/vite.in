@@ -69,7 +69,7 @@ test('every other page and every answer to a form stays uncompressed', async () 
     ...[
       ...['/reply', '/reply/delete', '/host', '/host/edit', '/host/questions', '/host/delete'],
       ...['/host/image', '/host/guests', '/host/guests/export'],
-      ...['/host/print/card', '/host/print/sheet']
+      ...['/host/print/card', '/host/print/sheet', '/host/cancel']
     ].map((page) => [party.address + page, both]),
     [`${party.address}/__data.json`, both],
     [`${draft.address}/host/preview`, draft.cookie],

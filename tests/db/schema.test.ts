@@ -383,7 +383,7 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       expect(changed?.deleteAfter).toEqual(after(changed?.updatedAt ?? startsAt, 14));
     });
 
-    test('follows every change of date or status', async () => {
+    test('follows every change of the date, and publishing', async () => {
       const { id } = await newEvent({ status: 'draft' });
       const update = async (changes: Partial<NewEvent>) =>
         (await updateEvent(db, id, changes, RETENTION_DAYS))?.deleteAfter;
@@ -396,12 +396,17 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       expect(await update({ status: 'cancelled' })).toEqual(after(later, RETENTION_DAYS));
     });
 
-    test('keeps the announced date when neither date nor status change', async () => {
+    test('keeps the announced date when beginning and end stay the same', async () => {
       const { id, deleteAfter } = await newEvent();
       const same = await updateEvent(db, id, { title: 'Summer', startsAt }, 1);
       expect(same).toMatchObject({ title: 'Summer', deleteAfter });
-      const cancelled = await updateEvent(db, id, { status: 'cancelled' }, 1);
-      expect(cancelled?.deleteAfter).toEqual(after(startsAt, 1));
+      // Neither a cancellation nor taking it back changes what guests were told.
+      for (const status of ['cancelled', 'published'] as const) {
+        const changed = await updateEvent(db, id, { status }, 1);
+        expect(changed).toMatchObject({ status, deleteAfter });
+      }
+      const moved = await updateEvent(db, id, { startsAt: after(startsAt, 1) }, 1);
+      expect(moved?.deleteAfter).toEqual(after(startsAt, 2));
     });
 
     test('is not set for an event that does not exist', async () => {

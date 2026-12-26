@@ -98,3 +98,15 @@
 - Hosts print the invitation as a card in A6 or as four cards on A4, with a QR code that the app makes itself.
 - Two migrations add the picture for chats and the deletion of its file.
 - The image contains HarfBuzz, with the libraries that are compiled into it, and `uqr`, together with their licenses.
+- When the date, the time zone, the place or the address changes, the invitation says when and shows the old and the new value. Changes of a draft and of anything else say nothing.
+- When the start moves, earlier responses with "Yes" and "Maybe" count as not confirmed. The invitation asks these guests, who confirm with one tap. Hosts see who has not confirmed in the numbers, in the list and in a new column of the CSV file, and enter what a guest has told them.
+- Hosts cancel an event with an optional message, and take that back until the start. The invitation and the text for chats then say "Cancelled". Nothing is deleted earlier, and the date of deletion stays the same.
+- After a change or a cancellation, hosts find a finished text to send. It asks for a confirmation as long as one is missing, names the time zone together with a date to confirm, and otherwise when it has changed. vite.in notifies nobody.
+- A form that was opened before the start has moved stores nothing. It comes back with the new date and keeps what was entered.
+- Two devices that edit the same event no longer overwrite each other. The second one sees both versions and decides. The same form that arrives twice changes nothing the second time.
+- A deadline on the day of the event moves with the start, unless the host chooses another one in the same form.
+- `RETENTION_DAYS` now applies again only when an event is published or when its start or end changes, no longer when it is cancelled.
+- The page of an event names the guests who bring more companions than the host allows now.
+- A cancelled event has no card to print.
+- A migration adds what has changed and when, the message of a cancellation, and when a guest has confirmed. Stored responses count as confirmed at the moment of the update. An older version of the app keeps working with the new database. It does not record that it has moved a start, so earlier responses still count as confirmed then.
+- The page of the host shows the true state of the responses after closing and opening them, also when loading fails, and sends the form only once.
