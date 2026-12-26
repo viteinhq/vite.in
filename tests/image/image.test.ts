@@ -539,6 +539,9 @@ describe('the container', () => {
     'LGPL-3.txt': 'GNU LESSER GENERAL PUBLIC LICENSE',
     'GPL-3.txt': 'GNU GENERAL PUBLIC LICENSE',
     'harfbuzz.txt': 'HarfBuzz is licensed under',
+    'emscripten.txt': 'Emscripten is available under 2 licenses',
+    'musl.txt': 'musl as a whole is licensed under the following standard MIT license',
+    'compiler-rt.txt': 'Apache License v2.0 with LLVM Exceptions',
     'harfbuzzjs.txt': 'Permission is hereby granted, free of charge',
     'uqr.txt': 'Permission is hereby granted, free of charge'
   };

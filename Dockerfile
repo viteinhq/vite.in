@@ -17,8 +17,9 @@ RUN mkdir /licenses && cd node_modules/@fontsource-variable && \
 FROM base AS dependencies
 RUN pnpm install --frozen-lockfile --ignore-scripts --prod
 # The same for the libraries that process pictures. Their list names all parts and licenses.
-# HarfBuzz is a part of harfbuzzjs, which does not contain its license.
-COPY src/lib/server/licenses/harfbuzz.txt /licenses/
+# HarfBuzz and what is compiled together with it are a part of harfbuzzjs, which does not contain
+# their licenses.
+COPY src/lib/server/licenses /licenses/
 RUN cp node_modules/sharp/LICENSE /licenses/sharp.txt && \
   for name in harfbuzzjs uqr; do cp "node_modules/$name/LICENSE" "/licenses/$name.txt" || exit 1; done && \
   cp node_modules/.pnpm/node_modules/@img/sharp-libvips-linux-*/README.md /licenses/libvips.txt && \
