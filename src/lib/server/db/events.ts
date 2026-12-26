@@ -1,10 +1,11 @@
 import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { deadlineOf } from '#lib/deadline.ts';
-import { isTimeZone, toLocal } from '#lib/event-time.ts';
+import { formatEventDate, isTimeZone, toLocal } from '#lib/event-time.ts';
 import { publicUntil } from '#lib/event.ts';
+import { plainTitle } from '../preview-title.ts';
 import { readClock } from './clock.ts';
-import { event } from './schema.ts';
+import { asset, event } from './schema.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const DRAFT_DAYS = 14;
@@ -40,6 +41,7 @@ export const invitationFields = {
   title: event.title,
   hostName: event.hostName,
   description: event.description,
+  locale: event.locale,
   theme: event.theme,
   themeVariant: event.themeVariant,
   highlight: event.highlight,
@@ -62,6 +64,8 @@ export const invitationFields = {
 export type Event = typeof event.$inferSelect;
 type Managed = 'id' | 'publicId' | 'rsvpDeadline' | 'deleteAfter' | 'createdAt' | 'updatedAt';
 export type NewEvent = Omit<typeof event.$inferInsert, Managed>;
+/** `previewDue` when the event has no picture for chats and needs one. */
+export type Changed = Event & { previewDue?: boolean };
 
 /** Everything else can only be a wrong address. Postgres would reject some of it with an error. */
 export const isPublicId = (value: string) => /^[\w-]+$/.test(value);
@@ -143,13 +147,47 @@ export async function findEventLocale(
   return found?.locale;
 }
 
+/** Everything about an event that its picture for chats shows, except the picture of the host. */
+export const seenInPreview = ({
+  title,
+  theme,
+  themeVariant,
+  locale,
+  startsAt,
+  timezone
+}: Pick<Event, 'title' | 'theme' | 'themeVariant' | 'locale' | 'startsAt' | 'timezone'>): string =>
+  JSON.stringify([
+    plainTitle(title),
+    theme,
+    themeVariant,
+    locale,
+    formatEventDate(startsAt, timezone, 'en')
+  ]);
+
+/**
+ * Removes the picture for chats together with the change that makes it outdated. So one that exists
+ * shows the event as it is, as long as every change goes through here. A version of the app from
+ * before these pictures does not know them and leaves them as they are. Its file is on the list of `file_deletion` afterwards. Returns
+ * whether the event needs a new one: a draft has none.
+ */
+export async function dropPreview(
+  tx: NodePgDatabase,
+  { id, status }: Pick<Event, 'id' | 'status'>
+): Promise<boolean> {
+  await tx.delete(asset).where(and(eq(asset.eventId, id), eq(asset.kind, 'preview')));
+  return status !== 'draft';
+}
+
+const hasPreview = async (tx: NodePgDatabase, eventId: string) =>
+  (await tx.$count(asset, and(eq(asset.eventId, eventId), eq(asset.kind, 'preview')))) > 0;
+
 /** Returns undefined when the event does not exist. */
 export async function updateEvent(
   db: NodePgDatabase,
   id: string,
   changes: Partial<NewEvent>,
   retentionDays: number
-): Promise<Event | undefined> {
+): Promise<Changed | undefined> {
   if (changes.timezone !== undefined) checkTimeZone(changes.timezone);
   return db.transaction(async (tx) => {
     // The lock keeps two simultaneous changes from calculating with outdated dates.
@@ -169,6 +207,11 @@ export async function updateEvent(
       .where(eq(event.id, id))
       .returning();
     if (!after) return undefined;
+    const isNew = before.status === 'draft' || seenInPreview(before) !== seenInPreview(after);
+    // One that is missing, for whatever reason, is made up for with every change until the start.
+    const previewDue = isNew
+      ? await dropPreview(tx, after)
+      : after.status === 'published' && after.startsAt > now && !(await hasPreview(tx, id));
 
     // Guests were told when their data is deleted. Only a new date or status may change that,
     // not a corrected title after the operator has changed RETENTION_DAYS.
@@ -177,13 +220,13 @@ export async function updateEvent(
       after.status === before.status &&
       after.startsAt.getTime() === before.startsAt.getTime() &&
       after.endsAt?.getTime() === before.endsAt?.getTime();
-    if (keep) return after;
+    if (keep) return { ...after, previewDue };
 
     const [updated] = await tx
       .update(event)
       .set({ deleteAfter: deleteAfter(after, retentionDays, now), updatedAt: now })
       .where(eq(event.id, id))
       .returning();
-    return updated;
+    return updated && { ...updated, previewDue };
   });
 }

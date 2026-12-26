@@ -32,7 +32,8 @@ import {
 } from '../../../tests/pictures.ts';
 import type { PictureFormat } from './picture-format.ts';
 import code from './picture-process.ts?raw';
-import { PROCESS_ENV, processArguments, processPicture } from './picture-processing.ts';
+import { PROCESS_ENV } from './own-process.ts';
+import { processArguments, processPicture } from './picture-processing.ts';
 
 vi.mock('node:child_process', { spy: true });
 afterEach(() => {

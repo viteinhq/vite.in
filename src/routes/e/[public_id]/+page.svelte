@@ -17,6 +17,13 @@
 
 <svelte:head>
   <title>{data.facts.title}</title>
+  <!-- Chats read this, and everybody in the chat sees it. -->
+  <meta property="og:title" content={data.preview.title} />
+  <meta property="og:description" content={data.preview.description} />
+  <meta property="og:url" content={data.preview.url} />
+  <meta property="og:image" content={data.preview.image} />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
 </svelte:head>
 
 <main>

@@ -1,8 +1,10 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import type { NewEvent } from '#lib/server/db/events.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
+import { event } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 
 /** The database of the app under test, see playwright.config.ts. */
@@ -66,6 +68,17 @@ export async function start(invitation: string): Promise<void> {
       "update event set starts_at = now() - interval '1 hour' where public_id = $1",
       [invitation.slice('/e/'.length)]
     );
+  } finally {
+    await pool.end();
+  }
+}
+
+/** Changes an event past the app. */
+export async function change(invitation: string, values: Partial<NewEvent>): Promise<void> {
+  const pool = new Pool({ connectionString: databaseUrl() });
+  try {
+    const isThisOne = eq(event.publicId, invitation.slice('/e/'.length));
+    await drizzle({ client: pool }).update(event).set(values).where(isThisOne);
   } finally {
     await pool.end();
   }

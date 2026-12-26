@@ -10,6 +10,7 @@ import { readConfig } from '#lib/server/config.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { publishEvent } from '#lib/server/db/host-links.ts';
 import { findOwnPicture } from '#lib/server/db/pictures.ts';
+import { renewPreview } from '#lib/server/previews.ts';
 import { designOf } from '#lib/ui/themes.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -48,6 +49,7 @@ export const actions: Actions = {
     if (!published) error(404);
     if (published === 'past') return fail(400, { past: true });
     rememberToken(event, 'host', token, published);
+    await renewPreview(published);
     redirect(303, `/e/${publicId}/host`);
   }
 };

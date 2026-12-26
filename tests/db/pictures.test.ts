@@ -17,7 +17,12 @@ import {
 import { deleteFiles } from '#lib/server/db/file-deletion.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
-import { fileNamesOf, newStorageKey, writeFiles } from '#lib/server/picture-files.ts';
+import {
+  fileNamesOf,
+  newStorageKey,
+  previewNameOf,
+  writeFiles
+} from '#lib/server/picture-files.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { DAY, inDays, ORIGIN, useParty, type Party } from '../party.ts';
@@ -246,13 +251,19 @@ describe.each(POSTGRES_VERSIONS)(
     const pictureOf = async ({ id }: { id: string }) =>
       (
         await app.query<{ id: string; storage_key: string; alt: string | null; focus: string }>(
-          'select id, storage_key, alt, focus from asset where event_id = $1',
+          `select id, storage_key, alt, focus from asset where event_id = $1 and kind = 'picture'`,
           [id]
         )
       )[0];
-    const filesOf = async (party: Party) => {
-      const picture = await pictureOf(party);
-      return picture ? fileNamesOf(picture.storage_key) : [];
+    /** Every file that belongs to an event: its picture, and the one that chats show. */
+    const filesOf = async ({ id }: Party) => {
+      const all = await app.query<{ kind: string; storage_key: string }>(
+        'select kind, storage_key from asset where event_id = $1',
+        [id]
+      );
+      return all.flatMap(({ kind, storage_key }) =>
+        kind === 'preview' ? [previewNameOf(storage_key)] : fileNamesOf(storage_key)
+      );
     };
     const list = () => app.query<{ file_name: string }>('select file_name from file_deletion');
     const noneLeft = async (kept: string[] = []) => {
@@ -287,12 +298,13 @@ describe.each(POSTGRES_VERSIONS)(
       expect(first.status).toBe(303);
       expect(first.headers.location).toBe(`${party.address}/host/image#picture`);
       const old = await filesOf(party);
+      expect(old).toHaveLength(3);
       expect(await pictureOf(party)).toMatchObject({ alt: 'Cake', focus: 'top' });
       await noneLeft(old);
 
       expect((await send(party)).status).toBe(303);
       const current = await filesOf(party);
-      expect(current).not.toEqual(old);
+      expect(current.filter((name) => old.includes(name))).toEqual([]);
       expect(await pictureOf(party)).toMatchObject({ alt: null, focus: 'center' });
       await noneLeft(current);
 
@@ -302,11 +314,16 @@ describe.each(POSTGRES_VERSIONS)(
       });
       expect(changed.status).toBe(303);
       expect(await pictureOf(party)).toMatchObject({ id, alt: 'Garden', focus: 'bottom' });
-      expect(folder.files()).toEqual([...current].sort());
+      // The files of the picture stay. The one for chats shows another part of it now.
+      const same = await filesOf(party);
+      expect(same.filter((name) => current.includes(name))).toHaveLength(2);
+      await noneLeft(same);
 
       expect((await remove(party)).status).toBe(303);
       expect(await pictureOf(party)).toBeUndefined();
-      await noneLeft();
+      const [preview = ''] = await filesOf(party);
+      expect(same).not.toContain(preview);
+      await noneLeft([preview]);
     });
 
     test('removing works after the start and when the event is cancelled, the rest does not', async () => {
@@ -319,7 +336,11 @@ describe.each(POSTGRES_VERSIONS)(
         expect((await send(party, { id }, Buffer.alloc(0))).status).toBe(409);
         expect((await pictureOf(party))?.id).toBe(id);
         expect((await remove(party)).status).toBe(303);
-        await noneLeft();
+        expect(await pictureOf(party)).toBeUndefined();
+        await noneLeft(await filesOf(party));
+        await app.query('delete from event');
+        await app.query('delete from file_deletion');
+        for (const name of folder.files()) rmSync(path.join(folder.path, name));
       }
     });
 
@@ -389,7 +410,8 @@ describe.each(POSTGRES_VERSIONS)(
       for (const one of [party, draft, other]) await send(one);
       const kept = await filesOf(other);
       for (const one of [party, draft]) await app.set(one, { deleteAfter: inDays(-1) });
-      expect(folder.files()).toHaveLength(6);
+      // The draft has none for chats.
+      expect(folder.files()).toHaveLength(8);
       const planned = () =>
         app.query('select name from pgboss.schedule').then(
           (rows) => rows.length,
@@ -405,9 +427,9 @@ describe.each(POSTGRES_VERSIONS)(
       const party = await app.invite();
       const answers = await Promise.all([send(party), send(party), send(party)]);
       expect(answers.map(({ status }) => status)).toEqual([303, 303, 303]);
-      expect(await app.query('select 1 from asset where event_id = $1', [party.id])).toHaveLength(
-        1
-      );
+      expect(
+        await app.query('select kind from asset where event_id = $1 order by 1', [party.id])
+      ).toEqual([{ kind: 'picture' }, { kind: 'preview' }]);
       await noneLeft(await filesOf(party));
     });
 
@@ -482,7 +504,7 @@ describe.each(POSTGRES_VERSIONS)(
       expect((await app.get(`${party.address}/image/${id}/800`)).status).toBe(200);
       expect((await app.get(party.address)).status).toBe(200);
       expect((await remove(party)).status).toBe(303);
-      await noneLeft();
+      await noneLeft(await filesOf(party));
     });
 
     test('while nothing can be written, only the upload fails, and deleting is made up for', async () => {
@@ -505,8 +527,8 @@ describe.each(POSTGRES_VERSIONS)(
         const { id = '' } = (await pictureOf(party)) ?? {};
         expect((await remove(party)).status).toBe(303);
         expect((await app.get(`${party.address}/image/${id}/800`)).status).toBe(404);
-        await expect.poll(app.output).toContain('Files that could not be deleted: 2 (code EACCES)');
-        expect(folder.files()).toHaveLength(2);
+        await expect.poll(app.output).toContain('Files that could not be deleted: 3 (code EACCES)');
+        expect(folder.files()).toHaveLength(3);
       } finally {
         chmodSync(folder.path, 0o700);
       }
@@ -687,13 +709,13 @@ describe.each(POSTGRES_VERSIONS)(
       await kill();
       await start();
       // The first file is gone, its entry is about to go.
-      await expect.poll(() => readdirSync(folder.path).length, { timeout: 30_000 }).toBe(1);
+      await expect.poll(() => readdirSync(folder.path).length, { timeout: 30_000 }).toBe(2);
       await expect.poll(() => waiting("wait_event = 'PgSleep'")).toBe(1);
       await kill();
       await pool.query(`select pg_terminate_backend(pid) from pg_stat_activity
       where wait_event = 'PgSleep' and datname = current_database()`);
       await pool.query('drop function wait cascade');
-      expect(await count('file_deletion')).toBe(2);
+      expect(await count('file_deletion')).toBe(3);
       await start();
       await expect.poll(folder.files, { timeout: 30_000 }).toEqual([]);
       await expect.poll(() => count('file_deletion')).toBe(0);

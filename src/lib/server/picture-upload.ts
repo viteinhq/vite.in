@@ -14,7 +14,7 @@ import { BODY_LIMIT } from './body-limits.ts';
 import { readLimited, refuseBody } from './body.ts';
 import { readConfig } from './config.ts';
 import { getDatabase } from './db/client.ts';
-import type { Event } from './db/events.ts';
+import type { Changed } from './db/events.ts';
 import { findHostedEvent } from './db/host-links.ts';
 import { announceFiles, dropFiles, storePicture } from './db/pictures.ts';
 import type { Right } from './db/questions.ts';
@@ -26,6 +26,7 @@ import {
   reportStorage,
   writeFiles
 } from './picture-files.ts';
+import { PATIENCE, processing } from './own-process.ts';
 import { readPictureForm } from './picture-form.ts';
 import { detectFormat } from './picture-format.ts';
 import { processPicture } from './picture-processing.ts';
@@ -34,21 +35,24 @@ import { createPlaces, type Leave } from './places.ts';
 /** The largest picture in bytes, unless `BODY_SIZE_LIMIT` allows less. */
 const MAX_PICTURE = 10 * 1024 * 1024;
 
-/** How long an upload waits for its turn, in milliseconds. */
-const PATIENCE = 15_000;
 /**
  * Uploads whose content is in memory, see `docs/betrieb.md` for how much they need. All others wait in
  * the network, before they are read. More than are processed, because a slow phone needs minutes.
  */
 const bodies = createPlaces(4, PATIENCE);
-/** Pictures that are processed. This needs far more memory than the upload itself. */
-const processing = createPlaces(2, PATIENCE);
 
 /**
  * The content of the uploads that `readUpload` has not taken yet. Not as the body of a request:
  * packing and unpacking it would need its memory several times.
  */
 const contents = new WeakMap<Request, Buffer<ArrayBuffer>>();
+const taken = new WeakMap<Request, Leave>();
+
+/**
+ * Frees the place of an upload before its answer is ready. Only for a caller that has nothing of
+ * the content left.
+ */
+export const leaveUpload = (request: Request): void => taken.get(request)?.();
 
 /** The only form that may be larger, see `body-limits.ts` for all others. */
 const ROUTE = '/e/[public_id]/host/image';
@@ -103,6 +107,7 @@ export async function admitUpload(
     const { method, headers, signal, url } = request;
     const admitted = new Request(url, { method, headers, signal });
     contents.set(admitted, content);
+    taken.set(admitted, leave);
     return { request: admitted, leave };
   } catch (cause) {
     leave();
@@ -204,7 +209,7 @@ export async function savePicture(
   right: Right,
   details: PictureDetails,
   signal: AbortSignal
-): Promise<Event | PictureProblem | 'closed' | undefined> {
+): Promise<Changed | PictureProblem | 'closed' | undefined> {
   const pictures = await convert(file, signal);
   if (typeof pictures === 'string') return pictures;
 

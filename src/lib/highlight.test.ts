@@ -202,7 +202,8 @@ describe('the room a figure needs', () => {
       }
     }
     expect(all).toHaveLength(0x3000);
-  });
+    // Many thousand texts, which take a while next to other work.
+  }, 60_000);
 
   test('is lower for digits and capital letters without marks', () => {
     for (const text of ['40', 'JA!', '14', '€50', '¥99']) expect(isFlat(text)).toBe(true);

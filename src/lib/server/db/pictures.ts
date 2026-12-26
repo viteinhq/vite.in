@@ -3,13 +3,32 @@ import { TransactionRollbackError } from 'drizzle-orm/errors';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { PictureDetails, StoredPicture } from '#lib/picture.ts';
 import { isUuid } from '#lib/uuid.ts';
-import { isPublicId, notExpired, updateEvent, visibleToGuests, type Event } from './events.ts';
+import {
+  dropPreview,
+  isPublicId,
+  notExpired,
+  updateEvent,
+  visibleToGuests,
+  type Changed,
+  type Event
+} from './events.ts';
 import { lockHosted } from './host-links.ts';
 import type { Right } from './questions.ts';
 import { asset, event, fileDeletion } from './schema.ts';
 
 const fields = { id: asset.id, alt: asset.alt, focus: asset.focus };
 const isPicture = eq(asset.kind, 'picture');
+
+/** Stores that an event has another picture now. The one for chats contains it, so that one goes. */
+async function changeSeen(
+  tx: NodePgDatabase,
+  found: Event,
+  retentionDays: number
+): Promise<Changed | undefined> {
+  const previewDue = await dropPreview(tx, found);
+  const updated = await updateEvent(tx, found.id, {}, retentionDays);
+  return updated && { ...updated, previewDue };
+}
 
 /** The picture of an event, for its host. */
 export async function findOwnPicture(
@@ -81,7 +100,7 @@ export async function storePicture(
     alt,
     focus
   }: PictureDetails & { storageKey: string; fileNames: string[] }
-): Promise<Event | 'closed' | 'late' | undefined> {
+): Promise<Changed | 'closed' | 'late' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   try {
     return await db.transaction(async (tx) => {
@@ -96,7 +115,7 @@ export async function storePicture(
       if (kept.length < fileNames.length) tx.rollback();
       await tx.delete(asset).where(and(eq(asset.eventId, eventId), isPicture));
       await tx.insert(asset).values({ eventId, kind: 'picture', storageKey, alt, focus });
-      return updateEvent(tx, eventId, {}, retentionDays);
+      return changeSeen(tx, found.event, retentionDays);
     });
   } catch (error) {
     if (error instanceof TransactionRollbackError) return 'late';
@@ -113,20 +132,20 @@ export async function changePicture(
   { publicId, token, retentionDays }: Right,
   id: string,
   { alt, focus }: PictureDetails
-): Promise<Event | 'closed' | 'gone' | undefined> {
+): Promise<Changed | 'closed' | 'gone' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
     if (!found) return undefined;
     if (!found.editable) return 'closed';
     const eventId = found.event.id;
-    const changed = await tx
-      .update(asset)
-      .set({ alt, focus })
-      .where(and(eq(asset.eventId, eventId), eq(asset.id, id), isPicture))
-      .returning({ id: asset.id });
-    if (changed.length === 0) return 'gone';
-    return updateEvent(tx, eventId, {}, retentionDays);
+    const isThisOne = and(eq(asset.eventId, eventId), eq(asset.id, id), isPicture);
+    const [before] = await tx.select({ focus: asset.focus }).from(asset).where(isThisOne);
+    if (!before) return 'gone';
+    await tx.update(asset).set({ alt, focus }).where(isThisOne);
+    return before.focus === focus
+      ? updateEvent(tx, eventId, {}, retentionDays)
+      : changeSeen(tx, found.event, retentionDays);
   });
 }
 
@@ -138,7 +157,7 @@ export async function removePicture(
   db: NodePgDatabase,
   { publicId, token, retentionDays }: Right,
   id: string
-): Promise<Event | undefined> {
+): Promise<Changed | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
@@ -149,6 +168,6 @@ export async function removePicture(
       .where(and(eq(asset.eventId, eventId), eq(asset.id, id), isPicture))
       .returning({ id: asset.id });
     if (removed.length === 0) return found.event;
-    return updateEvent(tx, eventId, {}, retentionDays);
+    return changeSeen(tx, found.event, retentionDays);
   });
 }

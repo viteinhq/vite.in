@@ -47,7 +47,9 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['src/**/*.test.ts', 'scripts/**/*.test.ts']
+          include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+          // Vitest leaves out all others. The pictures for chats read their colours from this one.
+          css: { include: [/\/tokens\.css/] }
         }
       },
       {
@@ -78,7 +80,10 @@ export default defineConfig({
           name: 'image',
           environment: 'node',
           include: ['tests/image/**/*.test.ts'],
-          testTimeout: 60_000
+          testTimeout: 60_000,
+          // One file after the other. They create and remove networks of Docker, and on Linux a
+          // browser on the same computer then ends what it is loading: ERR_NETWORK_CHANGED.
+          fileParallelism: false
         }
       }
     ]

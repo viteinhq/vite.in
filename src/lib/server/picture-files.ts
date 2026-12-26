@@ -16,7 +16,12 @@ export const fileNameOf = (storageKey: string, width: PictureWidth) =>
 export const fileNamesOf = (storageKey: string) =>
   PICTURE_WIDTHS.map((width) => fileNameOf(storageKey, width));
 
-const FILE_NAME = new RegExp(`^[\\da-f]{32}-(?:${PICTURE_WIDTHS.join('|')})\\.webp$`);
+/** The only file of a picture for chats. */
+export const previewNameOf = (storageKey: string) => `${storageKey}-1200.jpg`;
+
+const FILE_NAME = new RegExp(
+  `^[\\da-f]{32}-(?:(?:${PICTURE_WIDTHS.join('|')})\\.webp|1200\\.jpg)$`
+);
 
 /** Every path comes from here, so no value of the database can lead out of the folder. */
 function pathOf(folder: string, fileName: string): string | undefined {

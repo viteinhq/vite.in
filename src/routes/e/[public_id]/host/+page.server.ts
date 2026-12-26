@@ -1,16 +1,17 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eventFacts } from '#lib/event-facts.ts';
+import { matchLocale } from '#lib/locale.ts';
 import { hostToken, requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { readNumbers } from '#lib/server/db/guests.ts';
 import { pauseResponses } from '#lib/server/db/host-links.ts';
 import { findOwnPicture } from '#lib/server/db/pictures.ts';
+import { findPreview } from '#lib/server/db/previews.ts';
 import { deadlineOfHost } from '#lib/server/host-page.ts';
+import { canShow } from '#lib/server/previews.ts';
+import { shareText } from '#lib/share.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
-
-/** Nothing here needs scripts. */
-export const csr = false;
 
 export const load: PageServerLoad = async (event) => {
   const publicId = event.params.public_id;
@@ -18,6 +19,8 @@ export const load: PageServerLoad = async (event) => {
   if (hosted.status === 'draft') redirect(303, `/e/${publicId}/host/preview`);
   const { origin } = event.url;
   const { locale } = event.locals;
+  // Guests read the message, so it has their language and not the one of the host.
+  const invitationLocale = matchLocale(hosted.locale) ?? locale;
   return {
     facts: eventFacts(hosted, locale),
     editable: hosted.editable,
@@ -28,6 +31,11 @@ export const load: PageServerLoad = async (event) => {
     deadline: deadlineOfHost(hosted, locale),
     ...(await readNumbers(getDatabase(), hosted.id)),
     invitation: `${origin}/e/${publicId}`,
+    invitationLocale,
+    message: shareText(hosted, invitationLocale, token),
+    token,
+    hasPreview: !!(await findPreview(getDatabase(), publicId)),
+    canRetry: hosted.editable && canShow(hosted),
     /** Only for this host. The database does not know it. */
     link: `${origin}/h/${token}`
   };

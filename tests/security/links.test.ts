@@ -404,7 +404,8 @@ describe('a link that gives no access', () => {
     const pages = [
       ...['', '/host', '/host/preview', '/host/edit', '/host/delete', '/reply', '/more'],
       ...['/host/questions', '/host/questions/delete', '/reply/delete', '/reply/deleted'],
-      ...['/host/image', '/host/guests', '/host/guests/new', '/host/guests/export']
+      ...['/host/image', '/host/guests', '/host/guests/new', '/host/guests/export'],
+      ...['/host/print/card', '/host/print/sheet']
     ];
     for (const cookie of ['', other.cookie, `${GUEST}=${newToken()}`]) {
       for (const page of [...pages, ...pages.map((page) => `${page}/__data.json`), '/']) {
@@ -544,6 +545,10 @@ describe('the right to one event or response', () => {
       ['/host/image/__data.json', undefined],
       ['/host/guests', undefined],
       ['/host/guests/__data.json', undefined],
+      ['/host/print/card', undefined],
+      ['/host/print/card/__data.json', undefined],
+      ['/host/print/sheet', undefined],
+      ['/host/print/sheet/__data.json', undefined],
       ['/host/delete', undefined],
       ['/host/delete/__data.json', undefined],
       ['/reply', guest.token],
@@ -878,8 +883,9 @@ describe('headers', () => {
       [await get('/'), true],
       [await get('/nothing'), true],
       [await get(address), true],
+      [await get(`${address}/host`, cookie), true],
       // This page works without scripts, so it allows none inside of it.
-      [await get(`${address}/host`, cookie), false],
+      [await get(`${address}/host/guests`, cookie), false],
       [await get(`${address}/reply`, guest.cookie), true],
       [await get(`/h/${newToken()}`), true]
     ] as const) {

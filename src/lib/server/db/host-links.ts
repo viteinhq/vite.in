@@ -12,6 +12,7 @@ import {
   isPublicId,
   notExpired,
   updateEvent,
+  type Changed,
   type Event,
   type NewEvent
 } from './events.ts';
@@ -105,7 +106,7 @@ export async function publishEvent(
   publicId: string,
   token: string,
   retentionDays: number
-): Promise<Event | 'past' | undefined> {
+): Promise<Changed | 'past' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
@@ -127,7 +128,7 @@ export async function changeHostedEvent(
   input: EventInput,
   of: 'draft' | 'published',
   retentionDays: number
-): Promise<Event | 'published' | 'closed' | undefined> {
+): Promise<Changed | 'published' | 'closed' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);

@@ -8,14 +8,24 @@
     busy?: boolean;
     /** Leads to another page. It is a link then, and only looks like a button. */
     href?: string;
+    /** For a link to somebody else. */
+    rel?: 'noreferrer';
   }
-  let { variant = 'primary', busy = false, href, onclick, children, ...rest }: Props = $props();
+  let {
+    variant = 'primary',
+    busy = false,
+    href,
+    rel,
+    onclick,
+    children,
+    ...rest
+  }: Props = $props();
 </script>
 
 {#if href !== undefined}
   <!-- A full load, for forms that have to know how the visitor came. The caller resolves it. -->
   <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-  <a {href} class={['button', variant]} data-sveltekit-reload>{@render children?.()}</a>
+  <a {href} {rel} class={['button', variant]} data-sveltekit-reload>{@render children?.()}</a>
 {:else}
   <button
     {...rest}

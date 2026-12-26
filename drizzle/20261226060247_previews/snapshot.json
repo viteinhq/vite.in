@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3e704883-189d-435b-8e75-7c9a60d5ee81",
+  "prevIds": [
+    "0bbfa6a9-3541-4bc7-8a1c-7c942f7f7297"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "asset"
+      ],
+      "writes": [
+        "s|ck|public.asset.asset_kind_check"
+      ],
+      "reads": [
+        "n|tbl|public.asset",
+        "n|sch|public",
+        "n|col|public.asset.kind",
+        "e|col|public.asset.kind"
+      ],
+      "sqlHash": "68e6852d31306ce9"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"asset\",\"asset_kind_check\"]",
+      "set": {
+        "value": "\"kind\" in ('picture', 'preview')"
+      }
+    }
+  ]
+}
