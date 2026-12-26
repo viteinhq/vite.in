@@ -494,12 +494,15 @@ describe('the container', () => {
           .map((file) => [file, fs.readFileSync('/app/licenses/' + file, 'utf8')]))`
       )
     ) as [string, string][];
-  /** The libraries that process pictures. All others are fonts. */
+  /** The libraries that draw and process pictures. All others are fonts. */
   const LIBRARIES = {
     'sharp.txt': 'Apache License',
     'libvips.txt': 'LGPLv3',
     'LGPL-3.txt': 'GNU LESSER GENERAL PUBLIC LICENSE',
-    'GPL-3.txt': 'GNU GENERAL PUBLIC LICENSE'
+    'GPL-3.txt': 'GNU GENERAL PUBLIC LICENSE',
+    'harfbuzz.txt': 'HarfBuzz is licensed under',
+    'harfbuzzjs.txt': 'Permission is hereby granted, free of charge',
+    'uqr.txt': 'Permission is hereby granted, free of charge'
   };
 
   test('contains the licenses of the libraries for pictures', async () => {
