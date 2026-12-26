@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { freePort } from '../app.ts';
 import { request, submit } from '../http.ts';
@@ -233,13 +234,13 @@ describe('one image on two domains', () => {
 });
 
 /** Creates an event with the form of the app. */
-const createDraft = async ({ port, origin }: Instance) => {
+const createDraft = async ({ port, origin }: Instance, title = 'Party') => {
   const token = randomBytes(32).toString('base64url');
   const event = await submit(
     port,
     '/new',
     {
-      ...{ token, title: 'Party', host_name: 'Ada', time_zone: 'Europe/Zurich', locale: 'en-GB' },
+      ...{ token, title, host_name: 'Ada', time_zone: 'Europe/Zurich', locale: 'en-GB' },
       ...{ start_date: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10) },
       ...{ start_time: '18:00', max_companions: '2' }
     },
@@ -272,6 +273,9 @@ describe('a picture', () => {
     const sent = await upload(port, address, { cookie, origin, picture: await turned(6) });
     expect(sent.status).toBe(303);
     expect(await files()).toHaveLength(2);
+    // Chats show the picture as well, from its own file.
+    const [, preview = ''] = await publish(instance(0), { address, cookie });
+    expect(await files()).toHaveLength(3);
     const { body } = await get(`${address}/host/image`);
     const source = `${address}/image/${body.split(`${address}/image/`)[1]?.slice(0, 36)}`;
     const show = async () => {
@@ -280,6 +284,8 @@ describe('a picture', () => {
         expect([status, headers['content-type']]).toEqual([200, 'image/webp']);
         expect(await readCorners(bytes)).toEqual(Object.keys(CORNERS));
       }
+      const { status, headers } = await request(port, { path: preview });
+      expect([status, headers['content-type']]).toEqual([200, 'image/jpeg']);
     };
     await show();
 
@@ -297,6 +303,38 @@ describe('a picture', () => {
     await waitFor('the files are deleted', async () => (await files()).length === 0);
     expect((await get(`${source}/800`)).status).toBe(404);
   });
+});
+
+/** Publishes a draft. Returns what the page says about the picture for chats: its origin and path. */
+const publish = async (
+  { port, origin }: Instance,
+  { address, cookie }: { address: string; cookie: string }
+) => {
+  const headers = { origin, cookie, accept: 'text/html' };
+  expect((await submit(port, `${address}/host/preview`, {}, headers)).status).toBe(303);
+  const { body } = await request(port, { path: address });
+  const [, image = ''] = /property="og:image" content="([^"]+)"/.exec(body) ?? [];
+  const url = new URL(image);
+  return [url.origin, url.pathname] as const;
+};
+
+// The last test of the container looks at all its connections, so also at those of these titles.
+test.each([
+  ['emojis', 'Party \u{1F389}\u{1F468}\u200D\u{1F469}\u200D\u{1F467}', true],
+  ['Cyrillic letters', 'Летний праздник', false],
+  ['Arabic letters', 'حفلة صيفية', false]
+])('a title with %s is published with a picture for chats', async (_, title, isDrawn) => {
+  const { port, origin } = instance(0);
+  const draft = await createDraft(instance(0), title);
+  const [at, path] = await publish(instance(0), draft);
+  expect(at).toBe(origin);
+  // The fonts lack some letters. Then the picture of the template without text applies.
+  expect(path.startsWith(`${draft.address}/preview/`)).toBe(isDrawn);
+  const { status, headers, bytes } = await request(port, { path });
+  expect([status, headers['content-type']]).toEqual([200, 'image/jpeg']);
+  const { width, height } = await sharp(bytes).metadata();
+  expect([width, height]).toEqual([1200, 630]);
+  expect(bytes.length).toBeLessThan(300_000);
 });
 
 test('when memory is short, a picture fails and the app stays', async () => {
