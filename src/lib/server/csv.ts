@@ -22,12 +22,13 @@ const SIGN = new RegExp(String.raw`^[${BLANK}"]*[+\-@＋－＠﹢﹣﹫]`, 'u');
  * What a formula needs to call something: a bracket after a name, a sheet or file as in `'…'!`,
  * `]…!` or `'…'#$`, or `|`. A bracket with a space in front of it is usual text when it contains
  * only words and whole numbers, and at least one word, like the one in `- Bread (dark)`. Each match
- * is one character long, so that none hides another one.
+ * is one character long, so that none hides another one. Some invisible characters count as letters,
+ * so a name has to end with a visible one. The time only grows with the length of the text then.
  */
 const NEEDED = new RegExp(
   [
     String.raw`[\p{L}\p{N}_.](?=[(（])`,
-    String.raw`[\p{L}\p{N}_.](?=[\s\p{Cf}]+[(（](?!(?:\d+ )*[\p{L}\p{M}]+(?: (?:[\p{L}\p{M}]+|\d+))*\)))`,
+    String.raw`(?![${BLANK}])[\p{L}\p{N}_.](?=[${BLANK}]+[(（](?!(?:\d+ )*[\p{L}\p{M}]+(?: (?:[\p{L}\p{M}]+|\d+))*\)))`,
     String.raw`'(?=[!！])`,
     String.raw`\](?=[^\]]*[!！])`,
     String.raw`#(?=\$)`,
