@@ -1,0 +1,505 @@
+import { describe, expect, test } from 'vitest';
+import { toLocal } from '#lib/event-time.ts';
+import type { event } from '#lib/server/db/schema.ts';
+import { DAY, inDays, useParty, type Guest, type Party } from '../party.ts';
+import { POSTGRES_VERSIONS } from './postgres.ts';
+
+// What a new date and a cancellation mean for the guests, through the forms of the app.
+
+const ZONE = 'Europe/Zurich';
+type Fields = Record<string, string>;
+type Changes = Partial<typeof event.$inferInsert>;
+
+/** What the form of the host contains for an event. */
+const formOf = (it: typeof event.$inferSelect): Fields => {
+  const start = toLocal(it.startsAt, it.timezone);
+  const end = it.endsAt && toLocal(it.endsAt, it.timezone);
+  return {
+    ...{ of: 'published', title: it.title, host_name: it.hostName, locale: 'en-GB' },
+    ...{ start_date: start.date, start_time: start.time, time_zone: it.timezone },
+    ...{ end_date: end?.date ?? '', end_time: end?.time ?? '' },
+    ...{ location: it.locationName ?? '', address: it.address ?? '', allow_maybe: 'on' },
+    ...{ max_companions: String(it.maxCompanions), rsvp_date: it.rsvpDate ?? '' },
+    ...{ silence_means: it.silenceMeans }
+  };
+};
+const plain = (html: string) =>
+  html
+    .replace(/<script[\s\S]*?<\/script>/g, ' ')
+    .replace(/<!--.*?-->/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ');
+
+describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i', (version) => {
+  const app = useParty(version);
+  /** The form has no seconds. So an event as the app stores it has none either. */
+  const invite = (values: Parameters<typeof app.invite>[0] = {}) =>
+    app.invite({ startsAt: new Date(inDays(20).setSeconds(0, 0)), ...values });
+  const save = async (party: Party, fields: Fields = {}, cookie = party.cookie) =>
+    app.post(
+      `${party.address}/host/edit`,
+      {
+        ...formOf(await app.readEvent(party)),
+        ...(await app.statesOf(party.address)),
+        ...fields
+      },
+      cookie
+    );
+  const cancel = (party: Party, message = '', cookie = party.cookie) =>
+    app.post(`${party.address}/host/cancel?/cancel`, { message }, cookie);
+  const takeBack = (party: Party, cookie = party.cookie) =>
+    app.post(`${party.address}/host/cancel?/reinstate`, {}, cookie);
+  const textOf = async (path: string, cookie = '') => plain((await app.get(path, cookie)).body);
+  const numbers = async (party: Party) => {
+    const text = await textOf(`${party.address}/host`, party.cookie);
+    return [...text.matchAll(/of these not confirmed: (\d+)/g)].map(([, count]) => Number(count));
+  };
+  const at = (days: number, time = '18:00') => ({
+    start_date: toLocal(inDays(days), ZONE).date,
+    start_time: time
+  });
+  /** The host moves the start by exactly one day more than the last time. */
+  const move = async (party: Party, days: number) => {
+    expect((await save(party, at(days))).status).toBe(303);
+  };
+  const MOVED = 'The date has changed. Does it still suit you?';
+  const BACK = 'The party is taking place after all. Are you coming?';
+  const asks = async (guest: Guest) => {
+    const text = await textOf(`${guest.address}/reply`, guest.cookie);
+    return [MOVED, BACK].filter((question) => text.includes(question));
+  };
+
+  test('moved, confirmed and moved again, status and numbers are right after each step', async () => {
+    const party = await invite();
+    const [yes, maybe, no, other] = [
+      await app.respond(party.address, { name: 'Ada', companion_adults: '2' }),
+      await app.respond(party.address, { name: 'Bob', status: 'maybe' }),
+      await app.respond(party.address, { name: 'Cem', status: 'no' }),
+      await app.respond(party.address, { name: 'Dan' })
+    ];
+    const asked = async () => [
+      await asks(yes),
+      await asks(maybe),
+      await asks(no),
+      await asks(other)
+    ];
+    expect(await numbers(party)).toEqual([]);
+    expect(await asked()).toEqual([[], [], [], []]);
+
+    await move(party, 21);
+    // The persons, with everybody they bring. Those who do not come are asked nothing.
+    expect(await numbers(party)).toEqual([4, 1]);
+    expect(await asked()).toEqual([[MOVED], [MOVED], [], [MOVED]]);
+
+    expect((await app.confirm(yes)).status).toBe(303);
+    expect(await numbers(party)).toEqual([1, 1]);
+    expect(await asked()).toEqual([[], [MOVED], [], [MOVED]]);
+    // Whoever stores the response again has seen the date, too, also without any change.
+    expect((await app.change(other, { name: 'Dan' })).status).toBe(303);
+    expect(await numbers(party)).toEqual([1]);
+    // Saying no needs no confirmation.
+    expect((await app.change(maybe, { name: 'Bob', status: 'no' })).status).toBe(303);
+    expect(await numbers(party)).toEqual([]);
+
+    await move(party, 22);
+    expect(await numbers(party)).toEqual([4]);
+    expect(await asked()).toEqual([[MOVED], [], [], [MOVED]]);
+    expect((await app.vouch(party, yes)).status).toBe(303);
+    expect(await numbers(party)).toEqual([1]);
+    // Back to a date that was confirmed before is a new date all the same.
+    await move(party, 21);
+    expect(await numbers(party)).toEqual([4]);
+  });
+
+  test.each<[string, Changes, Fields, boolean]>([
+    ['another title', {}, { title: 'Partly' }, false],
+    ['another description', {}, { description: 'Bring cake' }, false],
+    ['fewer companions', {}, { max_companions: '0' }, false],
+    ['another place', {}, { location: 'Barn' }, true],
+    ['no place any more', { locationName: 'Barn' }, { location: '' }, true],
+    ['another end', {}, { end_date: toLocal(inDays(21), ZONE).date, end_time: '02:00' }, true],
+    [
+      'no end any more',
+      { endsAt: new Date(inDays(20.2).setSeconds(0, 0)) },
+      { end_date: '', end_time: '' },
+      true
+    ]
+  ])('%s needs no confirmation', async (_, before, fields, isShown) => {
+    const party = await invite();
+    await app.set(party, before);
+    const guest = await app.respond(party.address);
+    const { updatedAt } = await app.readEvent(party);
+    expect((await save(party, fields)).status).toBe(303);
+    expect((await app.readEvent(party)).updatedAt).not.toEqual(updatedAt);
+    expect(await numbers(party)).toEqual([]);
+    expect(await asks(guest)).toEqual([]);
+    expect((await textOf(party.address)).includes('Changed on')).toBe(isShown);
+  });
+
+  test('a time zone with another moment moves the start, one with the same moment does not', async () => {
+    const party = await invite({ timezone: 'Europe/Zurich' });
+    await app.respond(party.address);
+    expect((await save(party, { time_zone: 'Europe/Berlin' })).status).toBe(303);
+    expect(await numbers(party)).toEqual([]);
+    expect(await textOf(party.address)).toContain('Time zone');
+    expect((await save(party, { time_zone: 'Asia/Tokyo' })).status).toBe(303);
+    expect(await numbers(party)).toEqual([1]);
+  });
+
+  test('reading changes nothing', async () => {
+    const party = await invite();
+    const guest = await app.respond(party.address);
+    await move(party, 21);
+    const everything = () =>
+      app.query(
+        `select event.*, response.* from response join event on event.id = event_id
+         where event.id = $1`,
+        [party.id]
+      );
+    const before = await everything();
+    const pages: [string, string][] = [
+      [`/reply/confirm?id=${guest.id}`, guest.cookie],
+      ['/reply/confirm', guest.cookie],
+      ['/reply', guest.cookie],
+      ['', guest.cookie],
+      [`/host/guests/confirm?id=${guest.id}`, party.cookie],
+      ['/host/cancel', party.cookie],
+      ['/host/cancel?/cancel', party.cookie],
+      ['/host/cancel?/reinstate', party.cookie]
+    ];
+    for (const [path, cookie] of pages) {
+      expect((await app.get(`${party.address}${path}`, cookie)).status).toBe(200);
+      expect(await everything()).toEqual(before);
+    }
+    expect(await numbers(party)).toEqual([1]);
+  });
+
+  test('a year later, the data is deleted a year later, and guests read that', async () => {
+    const party = await invite();
+    const before = await app.readEvent(party);
+    const { date } = toLocal(before.startsAt, ZONE);
+    const next = `${Number(date.slice(0, 4)) + 1}${date.slice(4)}`;
+    expect((await save(party, { start_date: next })).status).toBe(303);
+    const after = await app.readEvent(party);
+    const moved = after.startsAt.getTime() - before.startsAt.getTime();
+    expect(moved).toBeGreaterThan(364 * DAY);
+    expect(after.deleteAfter.getTime() - before.deleteAfter.getTime()).toBe(moved);
+    const kept = (time: Date) =>
+      new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeZone: ZONE }).format(time);
+    const text = await textOf(party.address);
+    const [day] = /\d+ \w+ \d{4}/.exec(kept(after.deleteAfter)) ?? [];
+    expect(text).toMatch(new RegExp(`kept until \\w+, ${day}`));
+  });
+
+  test('a cancellation that is taken back loses nobody, and guests are asked again', async () => {
+    const party = await invite();
+    const [ada, cem] = [
+      await app.respond(party.address, { name: 'Ada', companion_adults: '1', note: 'Cake' }),
+      await app.respond(party.address, { name: 'Cem', status: 'no' })
+    ];
+    const stored = async () => [await app.read(ada), await app.read(cem)];
+    const before = await stored();
+    const { deleteAfter } = await app.readEvent(party);
+
+    expect((await cancel(party, 'We are ill.\r\nSorry!')).status).toBe(303);
+    expect(await app.readEvent(party)).toMatchObject({
+      ...{ status: 'cancelled', cancelMessage: 'We are ill.\nSorry!', deleteAfter }
+    });
+    expect(await textOf(party.address)).toContain('Cancelled');
+    expect(await asks(ada)).toEqual([]);
+    expect(await stored()).toEqual(before);
+
+    expect((await takeBack(party)).status).toBe(303);
+    expect(await app.readEvent(party)).toMatchObject({
+      ...{ status: 'published', cancelMessage: null, deleteAfter }
+    });
+    expect(await stored()).toEqual(before);
+    expect(await asks(ada)).toEqual([BACK]);
+    expect(await asks(cem)).toEqual([]);
+    expect(await numbers(party)).toEqual([2]);
+    // Once more changes nothing: whoever has confirmed since then is not asked again.
+    expect((await app.confirm(ada)).status).toBe(303);
+    expect((await takeBack(party)).status).toBe(303);
+    expect(await asks(ada)).toEqual([]);
+
+    // The last of both decides about the question.
+    await move(party, 23);
+    expect(await asks(ada)).toEqual([MOVED]);
+    await cancel(party);
+    await takeBack(party);
+    expect(await asks(ada)).toEqual([BACK]);
+  });
+
+  test('a cancellation can be taken back until the start, and only then', async () => {
+    const party = await invite();
+    await cancel(party);
+    await app.set(party, { startsAt: inDays(-1 / 24) });
+    expect((await takeBack(party)).status).toBe(409);
+    expect((await app.readEvent(party)).status).toBe('cancelled');
+    const page = await app.get(`${party.address}/host/cancel`, party.cookie);
+    expect(page.body).not.toContain('?/reinstate');
+    expect(plain(page.body)).toContain('You can no longer take back the cancellation');
+    const started = await invite();
+    await app.set(started, { startsAt: inDays(-1 / 24) });
+    expect((await cancel(started)).status).toBe(409);
+    expect((await app.readEvent(started)).status).toBe('published');
+  });
+
+  const turns: [string, (party: Party) => Promise<void>][] = [
+    ['the date has moved', (party) => move(party, 21)],
+    [
+      'the event was cancelled and takes place after all',
+      async (party) => {
+        expect((await cancel(party)).status).toBe(303);
+        expect((await takeBack(party)).status).toBe(303);
+      }
+    ]
+  ];
+  describe.each(turns)('a form from before %s', (_, turn) => {
+    test('stores no response, shows the date as it is now, and keeps everything', async () => {
+      const party = await invite();
+      const guest = await app.respond(party.address, { name: 'Ada' });
+      const { date_state = '' } = await app.statesOf(party.address);
+      await turn(party);
+      const before = await app.read(guest);
+      const typed = { name: 'Adalina', note: 'Two cakes', companion_adults: '2', status: 'yes' };
+      const answers = {
+        new: (await app.respond(party.address, { ...typed, date_state })).answer,
+        own: await app.change(guest, { ...typed, date_state }),
+        missing: await app.change(guest, { ...typed, date_state: '' }),
+        invalid: (await app.respond(party.address, { ...typed, date_state: '<b>' })).answer
+      };
+      const { startsAt } = await app.readEvent(party);
+      const day = String(Number(toLocal(startsAt, ZONE).date.slice(8)));
+      const { date_state: now = '' } = await app.statesOf(party.address);
+      expect(now).not.toBe(date_state);
+      for (const [name, { status, body }] of Object.entries(answers)) {
+        expect({ name, status }).toEqual({ name, status: 409 });
+        expect(plain(body)).toContain('Your response is not stored yet.');
+        expect(plain(body)).toMatch(new RegExp(`\\b${day}\\b`));
+        expect(body).toContain('value="Adalina"');
+        expect(body).toContain('>Two cakes</textarea>');
+        expect(body).toMatch(/name="companion_adults"[^>]*value="2"/);
+        // Sent once more, it is about the date that the guest sees now.
+        expect(body).toContain(`name="date_state" value="${now}"`);
+      }
+      expect(await app.read(guest)).toEqual(before);
+      expect(
+        await app.query('select 1 from response where event_id = $1', [party.id])
+      ).toHaveLength(1);
+      expect(await asks(guest)).toHaveLength(1);
+      // The form in the answer works.
+      expect((await app.change(guest, { ...typed, date_state: now })).status).toBe(303);
+      expect(await app.read(guest)).toMatchObject({ guestName: 'Adalina', note: 'Two cakes' });
+      expect(await asks(guest)).toEqual([]);
+    });
+
+    test('declines nothing either, until the guest has seen the date', async () => {
+      const party = await invite();
+      const guest = await app.respond(party.address);
+      const { date_state = '' } = await app.statesOf(party.address);
+      await turn(party);
+      expect((await app.change(guest, { status: 'no', date_state })).status).toBe(409);
+      expect((await app.read(guest))?.status).toBe('yes');
+    });
+
+    test('confirms nothing, for the guest and for the host', async () => {
+      const party = await invite();
+      const guest = await app.respond(party.address);
+      await move(party, 25);
+      const { date_state = '' } = await app.statesOf(party.address);
+      await turn(party);
+      for (const state of [date_state, '', '<b>', 'x'.repeat(22)]) {
+        const answers = [
+          await app.confirm(guest, { date_state: state }),
+          await app.vouch(party, guest, { date_state: state })
+        ];
+        for (const { status, body } of answers) {
+          expect(status).toBe(409);
+          expect(plain(body)).toMatch(/Nothing is (confirmed|stored) yet/);
+        }
+      }
+      expect(await asks(guest)).toHaveLength(1);
+      expect(await numbers(party)).toEqual([1]);
+    });
+
+    test('of the host enters and corrects no status, and keeps what was typed', async () => {
+      const party = await invite();
+      const guest = await app.respond(party.address, { status: 'maybe' });
+      const { date_state = '' } = await app.statesOf(party.address);
+      await turn(party);
+      const typed = { companion_adults: '2', adult_names: 'Eva\nFred', date_state };
+      const entered = await app.enter(party, { name: 'Rosalind', ...typed });
+      const corrected = await app.correct(party, guest, { status: 'yes', ...typed });
+      for (const { status, body } of [entered, corrected]) {
+        expect(status).toBe(409);
+        expect(plain(body)).toContain('Nothing is stored yet.');
+        expect(body).toContain('>Eva\nFred</textarea>');
+        expect(body).toMatch(/name="companion_adults"[^>]*value="2"/);
+      }
+      expect(entered.body).toContain('value="Rosalind"');
+      expect((await app.read(guest))?.status).toBe('maybe');
+      expect(await app.query('select 1 from response where added_by_host')).toEqual([]);
+      // Only the companions say nothing about the date. They are stored, and confirm nothing.
+      expect((await app.correct(party, guest, { status: 'maybe', ...typed })).status).toBe(303);
+      expect((await app.read(guest))?.companionAdults).toBe(2);
+      expect(await asks(guest)).toHaveLength(1);
+      // Another status that the host has heard for this date is a confirmation.
+      expect((await app.correct(party, guest, { status: 'yes' })).status).toBe(303);
+      expect(await asks(guest)).toEqual([]);
+      expect(await numbers(party)).toEqual([]);
+    });
+  });
+
+  test('a form from before the cancellation is explained and never counts', async () => {
+    const party = await invite();
+    const guest = await app.respond(party.address, { status: 'maybe' });
+    const { date_state = '' } = await app.statesOf(party.address);
+    await cancel(party, 'We are ill.');
+    const answers = [
+      (await app.respond(party.address, { name: 'Bob', date_state })).answer,
+      await app.change(guest, { status: 'yes', date_state })
+    ];
+    for (const { status, body } of answers) {
+      expect(status).toBe(409);
+      expect(plain(body)).toContain('The party is cancelled. You can no longer respond.');
+      expect(body).not.toContain('name="status"');
+    }
+    expect((await app.read(guest))?.status).toBe('maybe');
+    expect(await app.query('select 1 from response where event_id = $1', [party.id])).toHaveLength(
+      1
+    );
+  });
+
+  describe('a deadline', () => {
+    const YEAR = new Date().getFullYear() + 1;
+    const june = async (rsvpDate: string) => {
+      const party = await invite();
+      const fields = { start_date: `${YEAR}-06-05`, start_time: '18:00', rsvp_date: rsvpDate };
+      expect((await save(party, fields)).status).toBe(303);
+      return party;
+    };
+    const read = async (party: Party) => {
+      const { rsvpDate, rsvpDeadline, startsAt } = await app.readEvent(party);
+      return { rsvpDate, ends: rsvpDeadline?.getTime() === startsAt.getTime() };
+    };
+
+    test('on the day of the start follows it, to another time and to another day', async () => {
+      const party = await june(`${YEAR}-06-05`);
+      expect(await read(party)).toEqual({ rsvpDate: `${YEAR}-06-05`, ends: true });
+      for (const start_time of ['17:00', '20:00']) {
+        expect((await save(party, { start_time })).status).toBe(303);
+        expect(await read(party)).toEqual({ rsvpDate: `${YEAR}-06-05`, ends: true });
+      }
+      expect((await save(party, { start_date: `${YEAR}-06-12` })).status).toBe(303);
+      expect(await read(party)).toEqual({ rsvpDate: `${YEAR}-06-12`, ends: true });
+    });
+
+    test('before the day of the start keeps its date, and never ends after the start', async () => {
+      const party = await june(`${YEAR}-06-01`);
+      expect((await save(party, { start_date: `${YEAR}-06-12` })).status).toBe(303);
+      expect(await read(party)).toEqual({ rsvpDate: `${YEAR}-06-01`, ends: false });
+      const early = await save(party, { start_date: `${YEAR}-05-20` });
+      expect(early.status).toBe(400);
+      expect(early.body).toMatch(
+        /name="rsvp_date"[^>]*aria-invalid="true"|aria-invalid="true"[^>]*name="rsvp_date"/
+      );
+      expect((await app.readEvent(party)).startsAt.getUTCMonth()).toBe(5);
+    });
+  });
+
+  test('two devices never overwrite each other unnoticed', async () => {
+    const party = await invite({ description: 'Bring cake' });
+    const opened = {
+      ...formOf(await app.readEvent(party)),
+      ...(await app.statesOf(party.address)),
+      description: 'Bring cake'
+    };
+    const send = (fields: Fields) =>
+      app.post(`${party.address}/host/edit`, { ...opened, ...fields }, party.cookie);
+    expect((await send({ title: 'Garden party', location: 'Barn' })).status).toBe(303);
+    const first = await app.readEvent(party);
+
+    const late = await send({ title: 'Barbecue', description: 'Bring <b>salad</b>' });
+    expect(late.status).toBe(409);
+    expect(await app.readEvent(party)).toEqual(first);
+    const text = plain(late.body);
+    expect(text).toContain('The event has changed since you opened this page');
+    for (const value of ['Garden party', 'Barbecue', 'Barn', 'Bring cake']) {
+      expect(text).toContain(value);
+    }
+    expect(late.body).toContain('value="Barbecue"');
+    expect(late.body).toContain('Bring &lt;b>salad&lt;/b>');
+    expect(late.body).not.toContain('<b>salad');
+    // Whoever has seen it decides.
+    const { event_state = '' } = await app.statesOf(party.address);
+    expect(late.body).toContain(`name="event_state" value="${event_state}"`);
+    expect((await send({ title: 'Barbecue', event_state })).status).toBe(303);
+    expect((await app.readEvent(party)).title).toBe('Barbecue');
+
+    for (const state of ['', '<b>', 'x'.repeat(22)]) {
+      expect((await send({ title: 'Other', event_state: state })).status).toBe(409);
+    }
+    expect((await app.readEvent(party)).title).toBe('Barbecue');
+  });
+
+  test('of many changes at the same moment, one is stored, and the same form twice is fine', async () => {
+    const party = await invite();
+    const opened = {
+      ...formOf(await app.readEvent(party)),
+      ...(await app.statesOf(party.address))
+    };
+    const send = (title: string) =>
+      app.post(`${party.address}/host/edit`, { ...opened, title }, party.cookie);
+    const answers = await Promise.all(['One', 'Two', 'Three', 'Four'].map(send));
+    expect(answers.map(({ status }) => status).sort()).toEqual([303, 409, 409, 409]);
+    const other = await invite();
+    const same = { ...formOf(await app.readEvent(other)), ...(await app.statesOf(other.address)) };
+    const double = [1, 2].map(() =>
+      app.post(`${other.address}/host/edit`, { ...same, ...at(21) }, other.cookie)
+    );
+    expect((await Promise.all(double)).map(({ status }) => status)).toEqual([303, 303]);
+  });
+
+  test('what was before is kept once, and goes with the event', async () => {
+    const party = await invite({ locationName: 'First barn', address: 'First lane 1' });
+    expect((await save(party, { location: 'Second barn', address: 'Second lane 2' })).status).toBe(
+      303
+    );
+    expect((await save(party, { location: 'Third barn', address: 'Third lane 3' })).status).toBe(
+      303
+    );
+    const { previousDetails } = await app.readEvent(party);
+    expect(previousDetails).toMatchObject({
+      locationName: 'Second barn',
+      address: 'Second lane 2'
+    });
+    const text = await textOf(party.address);
+    expect(text).toContain('Second barn');
+    expect(text).not.toContain('First');
+    expect(
+      (await app.post(`${party.address}/host/delete`, { confirmed: 'on' }, party.cookie)).status
+    ).toBe(303);
+    expect(
+      await app.query("select 1 from event where previous_details::text like '%barn%'")
+    ).toEqual([]);
+  });
+});
+
+describe('with a smaller RETENTION_DAYS than before', () => {
+  const app = useParty(19, () => ({ RETENTION_DAYS: '5' }));
+
+  test('cancelling and taking it back leave the date of deletion as it was', async () => {
+    // The party was created with 30 days.
+    const party = await app.invite();
+    const guest = await app.respond(party.address);
+    const { deleteAfter, startsAt } = await app.readEvent(party);
+    expect(deleteAfter.getTime() - startsAt.getTime()).toBe(30 * DAY);
+    for (const action of ['cancel', 'reinstate']) {
+      const path = `${party.address}/host/cancel?/${action}`;
+      expect((await app.post(path, {}, party.cookie)).status).toBe(303);
+      expect((await app.readEvent(party)).deleteAfter).toEqual(deleteAfter);
+    }
+    expect(await app.read(guest)).toBeDefined();
+  });
+});
