@@ -1,0 +1,17 @@
+import { expect, test } from 'vitest';
+import { may, PHASES, type Action } from './event-rules.ts';
+
+// The table «Wer wann was darf» of docs/specs/1.7. `tests/db/permissions.test.ts` asks the server.
+test.each<[Action, open: boolean, closed: boolean, started: boolean, cancelled: boolean]>([
+  ['respond', true, false, false, false],
+  ['change', true, true, false, false],
+  ['confirm', true, true, false, false],
+  ['withdraw', true, true, true, true],
+  ['enter', true, true, true, false],
+  ['vouch', true, true, false, false],
+  ['remove', true, true, true, true],
+  ['removePicture', true, true, true, true]
+])('%s', (action, ...expected) => {
+  const phases = PHASES.filter((phase) => phase !== 'draft');
+  expect(phases.map((phase) => may(action, phase))).toEqual(expected);
+});

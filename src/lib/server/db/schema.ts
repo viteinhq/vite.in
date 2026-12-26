@@ -7,6 +7,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   primaryKey,
   snakeCase,
   text,
@@ -22,6 +23,8 @@ import {
 
 const id = () => uuid().primaryKey().defaultRandom();
 const instant = () => timestamp({ withTimezone: true });
+/** For moments that are compared with each other. JavaScript knows nothing smaller either. */
+const moment = () => timestamp({ withTimezone: true, precision: 3 });
 const createdAt = () => instant().notNull().defaultNow();
 const updatedAt = () => createdAt().$onUpdate(() => new Date());
 const name = () => varchar({ length: 80 });
@@ -36,6 +39,15 @@ const QUESTION_TYPE = ['text', 'choice', 'yes_no', 'diet'] as const;
 /** What the host has uploaded, and what chats show for the invitation. */
 const ASSET_KIND = ['picture', 'preview'] as const;
 const FOCUS = ['top', 'center', 'bottom'] as const;
+
+/** What an important change has replaced. The dates are texts such as `2027-06-12T16:00:00.000Z`. */
+export interface PreviousDetails {
+  startsAt: string;
+  endsAt: string | null;
+  timezone: string;
+  locationName: string | null;
+  address: string | null;
+}
 
 /** 128 random bits, so that nobody can guess the address of an invitation. */
 const newPublicId = () => randomBytes(16).toString('base64url');
@@ -70,6 +82,16 @@ export const event = snakeCase.table(
     /** Since when the host takes no more responses. */
     responsesClosedAt: instant(),
     status: text({ enum: EVENT_STATUS }).notNull().default('draft'),
+    /** What date and place were before their last change, once the event was published. */
+    previousDetails: jsonb().$type<PreviousDetails>(),
+    /** When that was. */
+    detailsChangedAt: moment(),
+    /** When the start has last moved. Earlier responses need a confirmation since. */
+    rescheduledAt: moment(),
+    /** When the host has taken back a cancellation. Has the same effect. */
+    reinstatedAt: moment(),
+    /** What the host tells the guests about the cancellation. */
+    cancelMessage: varchar({ length: 500 }),
     hostName: name().notNull(),
     /** Set by `createEvent` and `updateEvent`, never by hand. */
     deleteAfter: instant().notNull(),
@@ -119,6 +141,8 @@ export const response = snakeCase.table(
     editTokenHash: text().unique(),
     /** When the guest has last changed `status`. A change by anybody else does not count. */
     guestStatusAt: createdAt(),
+    /** When the guest, or the host on their behalf, has last agreed to the date. */
+    confirmedAt: moment().notNull().defaultNow(),
     addedByHost: boolean().notNull().default(false),
     /** When the host has corrected the response. Empty again once the guest has changed it. */
     changedByHostAt: instant(),
