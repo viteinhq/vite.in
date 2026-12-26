@@ -491,29 +491,38 @@ describe.each(POSTGRES_VERSIONS)('the guest list on Postgres %i', (version) => {
     expect(await list(party, '?status=no&page=2')).toContain('Yes (60)');
   });
 
-  test('500 responses are listed, summarized and exported in less than a second', async () => {
-    const party = await app.invite(
-      {},
-      Array.from({ length: 5 }, () => ({ label: '🎉'.repeat(100) }))
-    );
-    await app.crowd(party);
-    for (const path of ['', '?status=yes&page=10', '/answers', '/export']) {
-      const address = `${party.address}/host/guests${path}`;
-      const times: number[] = [];
-      // Another test may keep the computer busy for a moment.
-      while (times.length < 5 && !times.some((time) => time < 1000)) {
-        const start = performance.now();
-        expect((await app.get(address, party.cookie)).status).toBe(200);
-        times.push(performance.now() - start);
+  test(
+    '500 responses are listed, summarized and exported in less than a second',
+    {
+      timeout: 150_000
+    },
+    async () => {
+      const party = await app.invite(
+        {},
+        Array.from({ length: 5 }, () => ({ label: '🎉'.repeat(100) }))
+      );
+      await app.crowd(party);
+      for (const path of ['', '?status=yes&page=10', '/answers', '/export']) {
+        const address = `${party.address}/host/guests${path}`;
+        // The fastest one counts. Other work can keep the computer busy for a while, but the app is
+        // never faster than it is. So this waits for one quiet moment within half a minute.
+        let fastest = Infinity;
+        const end = performance.now() + 30_000;
+        while (fastest >= 1000 && performance.now() < end) {
+          if (fastest < Infinity) await new Promise((resolve) => setTimeout(resolve, 500));
+          const start = performance.now();
+          expect((await app.get(address, party.cookie)).status).toBe(200);
+          fastest = Math.min(fastest, performance.now() - start);
+        }
+        expect(fastest).toBeLessThan(1000);
       }
-      expect(Math.min(...times)).toBeLessThan(1000);
+      const size = async (path: string) =>
+        (await app.get(`${party.address}/host/${path}`, party.cookie)).bytes.length;
+      expect(await size('guests')).toBeLessThan(500_000);
+      expect(await size('guests/answers')).toBeLessThan(100_000);
+      expect(await file(party)).toHaveLength(500 * 11);
     }
-    const size = async (path: string) =>
-      (await app.get(`${party.address}/host/${path}`, party.cookie)).bytes.length;
-    expect(await size('guests')).toBeLessThan(500_000);
-    expect(await size('guests/answers')).toBeLessThan(100_000);
-    expect(await file(party)).toHaveLength(500 * 11);
-  });
+  );
 
   test('times stand in the zone of the event', async () => {
     const party = await app.invite({ timezone: 'Asia/Tokyo', startsAt: inDays(5) });
