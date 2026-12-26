@@ -92,6 +92,11 @@ export const event = snakeCase.table(
     reinstatedAt: moment(),
     /** What the host tells the guests about the cancellation. */
     cancelMessage: varchar({ length: 500 }),
+    /**
+     * Which version of the event a file for calendars contains. Counted by `updateEvent`, never by
+     * hand.
+     */
+    calendarSequence: integer().notNull().default(0),
     hostName: name().notNull(),
     /** Set by `createEvent` and `updateEvent`, never by hand. */
     deleteAfter: instant().notNull(),

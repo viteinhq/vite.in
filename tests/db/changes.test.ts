@@ -128,6 +128,58 @@ describe.each(POSTGRES_VERSIONS)('changes on Postgres %i', (version) => {
     });
   });
 
+  describe('the version in calendars', () => {
+    const sequence = async (id: string, values: Parameters<typeof updateEvent>[2]) =>
+      (await update(id, values)).calendarSequence;
+
+    test('rises by one with everything that changes the entry, and with nothing else', async () => {
+      const created = await create({ locationName: 'Garden', address: 'Lane 1' });
+      const { id } = created;
+      expect(created.calendarSequence).toBe(0);
+      const steps: [Parameters<typeof updateEvent>[2], number][] = [
+        [{ startsAt: at('12') }, 1],
+        [{ endsAt: at('12', '23:00') }, 2],
+        [{ timezone: 'Europe/Berlin' }, 3],
+        [{ locationName: 'Beach' }, 4],
+        [{ address: null }, 5],
+        // All at once are one change.
+        [{ startsAt: at('13'), endsAt: null, locationName: null, address: 'Lane 2' }, 6],
+        [{ startsAt: at('13'), address: 'Lane 2' }, 6],
+        [{ title: 'Summer', hostName: 'Lena', description: 'Cake', locale: 'en-GB' }, 6],
+        [{ theme: 'briefkarte', highlight: '40', maxCompanions: 3, rsvpDate: '2027-06-01' }, 6],
+        [{}, 6],
+        [{ status: 'cancelled', cancelMessage: 'Sorry' }, 7],
+        [{ cancelMessage: 'So sorry' }, 7],
+        [{ status: 'published', cancelMessage: null, reinstatedAt: new Date() }, 8],
+        // There and back are two changes, because somebody may have loaded the one in between.
+        [{ startsAt: at('12') }, 9],
+        [{ startsAt: at('13') }, 10]
+      ];
+      for (const [values, expected] of steps) expect(await sequence(id, values)).toBe(expected);
+    });
+
+    test('stays 0 for a draft and when it is published', async () => {
+      const { id } = await create({ status: 'draft' });
+      expect(await sequence(id, { startsAt: at('12'), address: 'Lane 2' })).toBe(0);
+      expect(await sequence(id, { status: 'published' })).toBe(0);
+      expect(await sequence(id, { address: 'Lane 3' })).toBe(1);
+    });
+
+    test('counts each of many changes at the same moment', async () => {
+      const { id } = await create();
+      const all = await Promise.all(
+        Array.from({ length: 8 }, (_, index) => sequence(id, { address: `Lane ${index}` }))
+      );
+      expect(all.sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    });
+
+    test('does not rise when the change is not stored', async () => {
+      const { id } = await create();
+      await expect(update(id, { address: 'x'.repeat(501) })).rejects.toThrow();
+      expect(await sequence(id, {})).toBe(0);
+    });
+  });
+
   describe('a deadline', () => {
     const start = (startsAt: Date, timezone = 'Europe/Zurich') => ({ startsAt, timezone });
 

@@ -792,6 +792,39 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
     expect((await Promise.all(double)).map(({ status }) => status)).toEqual([303, 303]);
   });
 
+  test('forms count the version in calendars once, also when they arrive twice', async () => {
+    const party = await invite();
+    const guest = await app.respond(party.address);
+    const sequence = async () => (await app.readEvent(party)).calendarSequence;
+    const twice = async (send: () => Promise<{ status: number | undefined }>, expected: number) => {
+      const answers = await Promise.all([send(), send()]);
+      expect(answers.map(({ status }) => status)).toEqual([303, 303]);
+      expect((await send()).status).toBe(303);
+      expect(await sequence()).toBe(expected);
+    };
+    /** The same form each time, as it was opened before the change. */
+    const form = async (fields: Fields) => {
+      const opened = {
+        ...formOf(await app.readEvent(party)),
+        ...(await app.statesOf(party.address)),
+        ...fields
+      };
+      return () => app.post(`${party.address}/host/edit`, opened, party.cookie);
+    };
+    await twice(await form(at(21)), 1);
+    await twice(await form({ location: 'Barn' }), 2);
+    await twice(await form({ title: 'Summer', max_companions: '1' }), 2);
+    await twice(await form({}), 2);
+    await twice(() => cancel(party), 3);
+    await twice(() => takeBack(party), 4);
+    // Nothing that a guest does, and nothing that the app refuses.
+    await app.confirm(guest);
+    await app.change(guest, { status: 'maybe' });
+    expect((await save(party, { ...at(22), title: '' })).status).toBe(400);
+    expect((await save(party, { ...at(22), event_state: 'x' })).status).toBe(409);
+    expect(await sequence()).toBe(4);
+  });
+
   test('what was before is kept once, and goes with the event', async () => {
     const party = await invite({ locationName: 'First barn', address: 'First lane 1' });
     expect((await save(party, { location: 'Second barn', address: 'Second lane 2' })).status).toBe(
