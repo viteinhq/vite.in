@@ -29,3 +29,11 @@
     <a class="standalone" {href} data-sveltekit-reload>{label}</a>
   {/if}
 </div>
+
+<style>
+  div {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+  }
+</style>

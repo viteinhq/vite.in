@@ -221,6 +221,8 @@ test('previews show the entry, but nobody can use it, because a draft has no fil
       return document.activeElement === element;
     });
     expect(takesFocus).toBe(false);
+    // It looks like a link, as on the page of the guests.
+    await expect(entry).toHaveCSS('text-decoration-line', 'underline');
     await expect(files(page)).toHaveCount(0);
   };
   await check();

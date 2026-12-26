@@ -71,6 +71,8 @@ textarea {
 }
 
 a {
+  /* Browsers do this only for links with an address. */
+  text-decoration-line: underline;
   color: var(--color-action);
   font-weight: var(--weight-strong);
   text-underline-offset: var(--underline-offset);
