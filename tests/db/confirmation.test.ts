@@ -1,3 +1,4 @@
+import { parse } from 'csv-parse/sync';
 import { describe, expect, test } from 'vitest';
 import { toLocal } from '#lib/event-time.ts';
 import type { event } from '#lib/server/db/schema.ts';
@@ -109,6 +110,38 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
     // Back to a date that was confirmed before is a new date all the same.
     await move(party, 21);
     expect(await numbers(party)).toEqual([4]);
+  });
+
+  test('the file says for each person whether the date is confirmed', async () => {
+    const party = await invite();
+    const ada = await app.respond(party.address, { name: 'Ada', companion_adults: '1' });
+    await app.respond(party.address, { name: 'Bob', status: 'maybe' });
+    await app.respond(party.address, { name: 'Cem', status: 'no' });
+    const file = async () => {
+      const { body } = await app.get(`${party.address}/host/guests/export`, party.cookie);
+      const rows = parse<Fields>(body, { bom: true, columns: true, record_delimiter: '\r\n' });
+      return rows.map((row) => row['Not confirmed']);
+    };
+    expect(await file()).toEqual(['', '', '', '']);
+    await move(party, 21);
+    expect((await file()).sort()).toEqual(['', 'Yes', 'Yes', 'Yes']);
+    expect((await app.vouch(party, ada)).status).toBe(303);
+    expect((await file()).sort()).toEqual(['', '', '', 'Yes']);
+  });
+
+  test('the host reads who brings more than is allowed now, and nobody is taken away', async () => {
+    const party = await invite();
+    const ada = await app.respond(party.address, { name: 'Ada', companion_adults: '3' });
+    await app.respond(party.address, { name: 'Bob', companion_adults: '1' });
+    await app.enter(party, { name: 'Rosa', companion_adults: '3' });
+    const read = () => textOf(`${party.address}/host`, party.cookie);
+    expect(await read()).not.toContain('More companions than you allow now');
+    expect((await save(party, { max_companions: '1' })).status).toBe(303);
+    const text = await read();
+    expect(text).toContain('More companions than you allow now (1 at most)');
+    expect(text).toContain('Ada with 3');
+    expect(text).not.toMatch(/(Bob|Rosa) with/);
+    expect((await app.read(ada))?.companionAdults).toBe(3);
   });
 
   test.each<[string, Changes, Fields, boolean]>([
@@ -339,7 +372,9 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
       }
       expect(entered.body).toContain('value="Rosalind"');
       expect((await app.read(guest))?.status).toBe('maybe');
-      expect(await app.query('select 1 from response where added_by_host')).toEqual([]);
+      expect(
+        await app.query('select 1 from response where event_id = $1 and added_by_host', [party.id])
+      ).toEqual([]);
       // Only the companions say nothing about the date. They are stored, and confirm nothing.
       expect((await app.correct(party, guest, { status: 'maybe', ...typed })).status).toBe(303);
       expect((await app.read(guest))?.companionAdults).toBe(2);

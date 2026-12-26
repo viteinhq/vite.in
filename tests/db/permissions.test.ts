@@ -142,7 +142,11 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
       "insert into asset (event_id, kind, storage_key) values ($1, 'picture', $2) on conflict do nothing",
       [party.id, `${PIXEL.slice(0, 20)}${party.id.replaceAll('-', '').slice(0, 12)}`]
     );
-    await app.set(party, { rescheduledAt: new Date(), ...STATES[state]() });
+    // By the clock of the database, like the confirmations that are compared with it.
+    await app.query('update event set rescheduled_at = clock_timestamp() where id = $1', [
+      party.id
+    ]);
+    await app.set(party, STATES[state]());
     return { party, guest };
   };
 
