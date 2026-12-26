@@ -42,23 +42,6 @@ export function followStart(date: string, before: Start, after: Start): string {
   return date === dayOf(before) ? dayOf(after) : date;
 }
 
-/**
- * The same form can arrive once more after it has moved the start and the deadline with it. It still
- * contains the day from before. Returns the stored day then, and otherwise the one of the form.
- */
-export function alreadyFollowed(
-  date: string,
-  stored: Start & {
-    rsvpDate: string | null;
-    previousDetails: { startsAt: string; timezone: string } | null;
-  }
-): string {
-  const { previousDetails: previous, rsvpDate } = stored;
-  if (!previous || !rsvpDate) return date;
-  const before = { startsAt: new Date(previous.startsAt), timezone: previous.timezone };
-  return followStart(date, before, stored) === rsvpDate ? rsvpDate : date;
-}
-
 /** Such as `5. Juni`. The year follows unless it is the one of the event. */
 export function formatDay(date: string, locale: string, yearOfEvent?: string): string {
   const year = yearOfEvent === undefined || date.startsWith(yearOfEvent) ? undefined : 'numeric';

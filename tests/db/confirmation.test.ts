@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { toLocal } from '#lib/event-time.ts';
 import type { event } from '#lib/server/db/schema.ts';
 import { DAY, inDays, useParty, type Guest, type Party } from '../party.ts';
+import { visibleText } from '../text.ts';
 import { POSTGRES_VERSIONS } from './postgres.ts';
 
 // What a new date and a cancellation mean for the guests, through the forms of the app.
@@ -21,15 +22,10 @@ const formOf = (it: typeof event.$inferSelect): Fields => {
     ...{ end_date: end?.date ?? '', end_time: end?.time ?? '' },
     ...{ location: it.locationName ?? '', address: it.address ?? '', allow_maybe: 'on' },
     ...{ max_companions: String(it.maxCompanions), rsvp_date: it.rsvpDate ?? '' },
-    ...{ silence_means: it.silenceMeans }
+    ...{ silence_means: it.silenceMeans },
+    moving_deadline: it.rsvpDate === start.date ? start.date : ''
   };
 };
-const plain = (html: string) =>
-  html
-    .replace(/<script[\s\S]*?<\/script>/g, ' ')
-    .replace(/<!--.*?-->/g, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ');
 
 describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i', (version) => {
   const app = useParty(version);
@@ -50,7 +46,8 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
     app.post(`${party.address}/host/cancel?/cancel`, { message }, cookie);
   const takeBack = (party: Party, cookie = party.cookie) =>
     app.post(`${party.address}/host/cancel?/reinstate`, {}, cookie);
-  const textOf = async (path: string, cookie = '') => plain((await app.get(path, cookie)).body);
+  const textOf = async (path: string, cookie = '') =>
+    visibleText((await app.get(path, cookie)).body);
   const numbers = async (party: Party) => {
     const text = await textOf(`${party.address}/host`, party.cookie);
     return [...text.matchAll(/of these not confirmed: (\d+)/g)].map(([, count]) => Number(count));
@@ -271,7 +268,7 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
     expect((await app.readEvent(party)).status).toBe('cancelled');
     const page = await app.get(`${party.address}/host/cancel`, party.cookie);
     expect(page.body).not.toContain('?/reinstate');
-    expect(plain(page.body)).toContain('You can no longer take back the cancellation');
+    expect(visibleText(page.body)).toContain('You can no longer take back the cancellation');
     const started = await invite();
     await app.set(started, { startsAt: inDays(-1 / 24) });
     expect((await cancel(started)).status).toBe(409);
@@ -308,8 +305,8 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
       expect(now).not.toBe(date_state);
       for (const [name, { status, body }] of Object.entries(answers)) {
         expect({ name, status }).toEqual({ name, status: 409 });
-        expect(plain(body)).toContain('Your response is not stored yet.');
-        expect(plain(body)).toMatch(new RegExp(`\\b${day}\\b`));
+        expect(visibleText(body)).toContain('Your response is not stored yet.');
+        expect(visibleText(body)).toMatch(new RegExp(`\\b${day}\\b`));
         expect(body).toContain('value="Adalina"');
         expect(body).toContain('>Two cakes</textarea>');
         expect(body).toMatch(/name="companion_adults"[^>]*value="2"/);
@@ -349,7 +346,7 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
         ];
         for (const { status, body } of answers) {
           expect(status).toBe(409);
-          expect(plain(body)).toMatch(/Nothing is (confirmed|stored) yet/);
+          expect(visibleText(body)).toMatch(/Nothing is (confirmed|stored) yet/);
         }
       }
       expect(await asks(guest)).toHaveLength(1);
@@ -366,7 +363,7 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
       const corrected = await app.correct(party, guest, { status: 'yes', ...typed });
       for (const { status, body } of [entered, corrected]) {
         expect(status).toBe(409);
-        expect(plain(body)).toContain('Nothing is stored yet.');
+        expect(visibleText(body)).toContain('Nothing is stored yet.');
         expect(body).toContain('>Eva\nFred</textarea>');
         expect(body).toMatch(/name="companion_adults"[^>]*value="2"/);
       }
@@ -397,7 +394,7 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
     ];
     for (const { status, body } of answers) {
       expect(status).toBe(409);
-      expect(plain(body)).toContain('The party is cancelled. You can no longer respond.');
+      expect(visibleText(body)).toContain('The party is cancelled. You can no longer respond.');
       expect(body).not.toContain('name="status"');
     }
     expect((await app.read(guest))?.status).toBe('maybe');
@@ -482,8 +479,96 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
       const other = await app.readEvent(party);
       const late = await send();
       expect(late.status).toBe(409);
-      expect(plain(late.body)).toContain('Garden party');
+      expect(visibleText(late.body)).toContain('Garden party');
       expect(await app.readEvent(party)).toEqual(other);
+    });
+
+    /** A draft, or an event that guests know. */
+    const KINDS = ['draft', 'published'] as const;
+    /** The form as the page contains it, with everything that nobody sees. */
+    const open = async (party: Party, of: string): Promise<Fields> => {
+      const { body } = await app.get(`${party.address}/host/edit`, party.cookie);
+      const hidden = Object.fromEntries(
+        [...body.matchAll(/type="hidden" name="(\w+)" value="([^"]*)"/g)].map((it) => it.slice(1))
+      ) as Fields;
+      expect(Object.keys(hidden)).toEqual(
+        expect.arrayContaining(['event_state', 'moving_deadline'])
+      );
+      return { ...formOf(await app.readEvent(party)), ...hidden, of };
+    };
+    const withDeadline = async (kind: (typeof KINDS)[number], deadline: string) => {
+      const party = await invite({
+        ...{ startsAt: new Date(`${YEAR}-06-05T16:00:00Z`), status: kind, rsvpDate: deadline }
+      });
+      const send = (form: Fields) => app.post(`${party.address}/host/edit`, form, party.cookie);
+      return { party, send, form: await open(party, kind) };
+    };
+
+    test.each(KINDS)('of a %s event stays when its form arrives again', async (kind) => {
+      for (const day of ['12', '02']) {
+        const { party, send, form } = await withDeadline(kind, `${YEAR}-06-05`);
+        const moved = { ...form, start_date: `${YEAR}-06-${day}` };
+        expect((await send(moved)).status).toBe(303);
+        const first = await app.readEvent(party);
+        expect(first.rsvpDate).toBe(`${YEAR}-06-${day}`);
+        expect((await send(moved)).status).toBe(303);
+        expect(await app.readEvent(party)).toEqual(first);
+      }
+    });
+
+    test.each(KINDS)(
+      'of a %s event that somebody chooses is never lost unnoticed',
+      async (kind) => {
+        const { party, send, form } = await withDeadline(kind, `${YEAR}-06-05`);
+        expect((await send({ ...form, start_date: `${YEAR}-06-12` })).status).toBe(303);
+        // Two devices with the same title, and one of them also has another deadline.
+        const both = { ...(await open(party, kind)), title: 'Fest' };
+        expect((await send(both)).status).toBe(303);
+        const late = await send({ ...both, rsvp_date: `${YEAR}-06-05` });
+        expect(late.status).toBe(409);
+        expect(late.body).toContain(`value="${YEAR}-06-05"`);
+        expect((await app.readEvent(party)).rsvpDate).toBe(`${YEAR}-06-12`);
+      }
+    );
+
+    test.each(KINDS)(
+      'of a %s event that was earlier and is chosen anew is not taken for the same',
+      async (kind) => {
+        const { party, send, form } = await withDeadline(kind, `${YEAR}-06-03`);
+        const moved = { ...form, start_date: `${YEAR}-06-12` };
+        expect((await send({ ...moved, rsvp_date: `${YEAR}-06-12` })).status).toBe(303);
+        expect((await send({ ...moved, rsvp_date: `${YEAR}-06-05` })).status).toBe(409);
+        expect((await app.readEvent(party)).rsvpDate).toBe(`${YEAR}-06-12`);
+      }
+    );
+
+    test('still follows after a problem and after a conflict', async () => {
+      const { party, send, form } = await withDeadline('published', `${YEAR}-06-05`);
+      const moved = { ...form, start_date: `${YEAR}-06-12` };
+      const wrong = await send({ ...moved, title: '' });
+      expect(wrong.status).toBe(400);
+      expect(wrong.body).toContain(`name="moving_deadline" value="${YEAR}-06-05"`);
+      expect((await save(party, { title: 'Fest' })).status).toBe(303);
+      const late = await send(moved);
+      expect(late.status).toBe(409);
+      // The page shows what would be stored: the day that the deadline has moved to.
+      expect(late.body).toMatch(new RegExp(`name="rsvp_date"[^>]*value="${YEAR}-06-12"`));
+      expect(late.body).toContain(`name="moving_deadline" value="${YEAR}-06-12"`);
+      const { event_state = '' } = await app.statesOf(party.address);
+      const next = { ...moved, event_state, rsvp_date: `${YEAR}-06-12` };
+      const again = { ...next, start_date: `${YEAR}-06-10`, moving_deadline: `${YEAR}-06-12` };
+      expect((await send(again)).status).toBe(303);
+      expect((await app.readEvent(party)).rsvpDate).toBe(`${YEAR}-06-10`);
+    });
+
+    test('that has gone there and back is not moved by the first form once more', async () => {
+      const { party, send, form } = await withDeadline('published', `${YEAR}-06-05`);
+      const moved = { ...form, start_date: `${YEAR}-06-12` };
+      expect((await send(moved)).status).toBe(303);
+      expect((await save(party, { start_date: `${YEAR}-06-05` })).status).toBe(303);
+      const back = await app.readEvent(party);
+      expect((await send(moved)).status).toBe(409);
+      expect(await app.readEvent(party)).toEqual(back);
     });
 
     test('that the host sets earlier counts, also after it has moved with the start', async () => {
@@ -516,7 +601,7 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
     expect((await cancel(party)).status).toBe(303);
     const read = async () => [
       await textOf(`${party.address}/host/edit`, party.cookie),
-      plain((await save(party, { title: 'Barbecue', ...at(21) })).body)
+      visibleText((await save(party, { title: 'Barbecue', ...at(21) })).body)
     ];
     for (const text of await read()) expect(text).toContain('Take back the cancellation first');
     await app.set(party, { startsAt: new Date(inDays(-0.1).setSeconds(0, 0)) });
@@ -563,7 +648,7 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
     const late = await send({ title: 'Barbecue', description: 'Bring <b>salad</b>' });
     expect(late.status).toBe(409);
     expect(await app.readEvent(party)).toEqual(first);
-    const text = plain(late.body);
+    const text = visibleText(late.body);
     expect(text).toContain('The event has changed since you opened this page');
     for (const value of ['Garden party', 'Barbecue', 'Barn', 'Bring cake']) {
       expect(text).toContain(value);

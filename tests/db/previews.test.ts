@@ -220,7 +220,11 @@ describe.each(POSTGRES_VERSIONS)('pictures for chats on Postgres %i', (version) 
   test('the same form once more changes nothing, but makes up for a missing one', async () => {
     await pool.query("update event set rsvp_date = '2099-06-12', silence_means = 'no'");
     const { event: state } = await statesOf(db, event.publicId);
-    const later = { ...event, startsAt: new Date('2099-06-19T16:00:00Z') };
+    // Like a form, it contains only what the host can enter.
+    const later = {
+      ...event,
+      ...{ startsAt: new Date('2099-06-19T16:00:00Z'), detailsChangedAt: undefined }
+    };
     const send = (rsvpDate: string) =>
       changeHostedEvent(
         ...([db, event.publicId, right.token] as const),
@@ -230,10 +234,9 @@ describe.each(POSTGRES_VERSIONS)('pictures for chats on Postgres %i', (version) 
     const { previewDue, ...first } = (await send('2099-06-12')) as Changed;
     expect(previewDue).toBe(true);
     expect(first.rsvpDate).toBe('2099-06-19');
-    // The form still contains the day from before.
-    expect(await send('2099-06-12')).toEqual({ ...first, previewDue: true });
+    expect(await send('2099-06-19')).toEqual({ ...first, previewDue: true });
     await make();
-    expect(await send('2099-06-12')).toEqual({ ...first, previewDue: false });
+    expect(await send('2099-06-19')).toEqual({ ...first, previewDue: false });
     expect(await send('2099-06-10')).toBe('outdated');
   });
 

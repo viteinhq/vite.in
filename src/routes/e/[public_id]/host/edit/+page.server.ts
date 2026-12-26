@@ -10,7 +10,7 @@ import { canReinstate, changeHostedEvent } from '#lib/server/db/host-links.ts';
 import { findOwnPicture } from '#lib/server/db/pictures.ts';
 import { eventDifferences } from '#lib/server/event-differences.ts';
 import { eventState, readEventState } from '#lib/server/event-state.ts';
-import { eventValues, readEvent, timeZones } from '#lib/server/event-form.ts';
+import { eventValues, movingDeadline, readEvent, timeZones } from '#lib/server/event-form.ts';
 import { renewPreview } from '#lib/server/previews.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -25,6 +25,7 @@ export const load: PageServerLoad = async (event) => {
     canReinstate: canReinstate(hosted),
     /** What the form is about. */
     state: eventState(hosted),
+    movingDeadline: movingDeadline(values),
     /** Part of the form, so that one for the draft never changes a published event. */
     of: hosted.status === 'draft' ? ('draft' as const) : ('published' as const),
     values,
@@ -48,34 +49,39 @@ const complete = (values: EventValues, stored: EventValues): EventValues => ({
 export const actions: Actions = {
   default: async (event) => {
     const publicId = event.params.public_id;
-    /** Shows what is stored now beside what the host has entered. */
-    const compare = async (values: EventValues, reason: 'closed' | 'outdated') => {
-      const { hosted } = await requireHost(event, publicId);
-      const stored = eventValues(hosted);
-      const entered = complete(values, stored);
-      const differences = eventDifferences(stored, entered, event.locals.locale);
-      return fail(409, {
-        // From the same reading as the differences, so that the next form is about what they show.
-        state: eventState(hosted),
-        ...{ reason, differences, values: entered, timeZones: timeZones(values.timeZone) }
-      });
-    };
     const form = await readForm(event.request);
     const { token, hosted } = await requireHost(event, publicId);
     const of = form.get('of');
     if (of !== 'draft' && of !== 'published') error(400);
     const hostPage = `/e/${publicId}/host`;
     if (of === 'draft' && hosted.status !== 'draft') redirect(303, hostPage);
-    const state = readEventState(form);
-    const { input, values, problems } = readEvent(
-      ...([form, await readClock(getDatabase()), hosted, state !== eventState(hosted)] as const)
-    );
+    const now = await readClock(getDatabase());
+    const { input, values, problems, movingDeadline: moving } = readEvent(form, now, hosted);
+    /** Shows what is stored now beside what the host has entered. */
+    const compare = async (reason: 'closed' | 'outdated') => {
+      const { hosted } = await requireHost(event, publicId);
+      const stored = eventValues(hosted);
+      // With the day that the deadline has moved to, because that is what would be stored.
+      const rsvpDate = input?.rsvpDate ?? values.rsvpDate;
+      const entered = complete({ ...values, rsvpDate }, stored);
+      const differences = eventDifferences(stored, entered, event.locals.locale);
+      return fail(409, {
+        // From the same reading as the differences, so that the next form is about what they show.
+        state: eventState(hosted),
+        movingDeadline: moving,
+        ...{ reason, differences, values: entered, timeZones: timeZones(values.timeZone) }
+      });
+    };
     // The page explains it, because `editable` is false now. It shows no form any more.
-    if (!hosted.editable) return compare(values, 'closed');
+    if (!hosted.editable) return compare('closed');
+    const state = readEventState(form);
     if (!input) {
       // Keeps the state, so that the corrected form is still about what the host has seen.
       const kept = complete(values, eventValues(hosted));
-      return fail(400, { state, values: kept, problems, timeZones: timeZones(values.timeZone) });
+      return fail(400, {
+        ...{ state, movingDeadline: moving, values: kept, problems },
+        timeZones: timeZones(values.timeZone)
+      });
     }
     const { retentionDays } = readConfig();
     // Checks everything once more, because the event may have changed in the meantime.
@@ -90,7 +96,7 @@ export const actions: Actions = {
     );
     if (!changed) error(404);
     if (changed === 'published') redirect(303, hostPage);
-    if (changed === 'closed' || changed === 'outdated') return compare(values, changed);
+    if (changed === 'closed' || changed === 'outdated') return compare(changed);
     rememberToken(event, 'host', token, changed);
     await renewPreview(changed);
     redirect(303, changed.status === 'draft' ? `${hostPage}/preview` : hostPage);

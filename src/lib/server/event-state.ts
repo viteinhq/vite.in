@@ -16,13 +16,17 @@ export const dateState = ({
   reinstatedAt
 }: Changes & { startsAt: Date }): string => digest([startsAt, rescheduledAt, reinstatedAt]);
 
-/** Another one with every change of something that the form of the host contains. */
-export const eventState = (event: EventInput): string =>
+/**
+ * Another one with every change of something that the form of the host contains. Also when an
+ * important change of a published event is taken back.
+ */
+export const eventState = (event: EventInput & { detailsChangedAt: Date | null }): string =>
   digest([
     ...[event.title, event.hostName, event.description, event.locale],
     ...[event.startsAt, event.endsAt, event.timezone, event.locationName, event.address],
     ...[event.maxCompanions, event.theme, event.themeVariant, event.highlight],
-    ...[event.rsvpDate, event.silenceMeans, event.allowMaybe]
+    ...[event.rsvpDate, event.silenceMeans, event.allowMaybe],
+    event.detailsChangedAt
   ]);
 
 const read = (form: FormData, name: string): string => {

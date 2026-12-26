@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { eventValues, readEvent, timeZones } from '#lib/server/event-form.ts';
+import { eventValues, movingDeadline, readEvent, timeZones } from '#lib/server/event-form.ts';
 
 const NOW = new Date('2027-01-10T12:00:00Z');
 const VALID = {
@@ -292,29 +292,34 @@ test('a deadline on the day of the start moves with it, and only that one', () =
   expect(move('2027-06-12', '2027-06-19', '2027-06-01')).toBe('2027-06-12');
 });
 
-test('a deadline that the same form has moved before is not chosen anew', () => {
-  const zone = { timezone: 'Europe/Zurich' };
+test('a deadline that was on the day of the start follows it, whatever is stored by now', () => {
   const stored = {
-    ...{ startsAt: new Date('2027-06-05T16:00:00Z'), rsvpDate: '2027-06-05', ...zone },
-    previousDetails: {
-      ...{ startsAt: '2027-06-12T16:00:00.000Z', endsAt: null, ...zone },
-      ...{ locationName: null, address: null }
-    }
+    ...{ startsAt: new Date('2027-06-05T16:00:00Z'), timezone: 'Europe/Zurich' },
+    rsvpDate: '2027-06-05'
   };
-  const read = (fields: Record<string, string>, isOutdated: boolean) => {
+  const read = (start_date: string, rsvp_date: string, moving?: string) => {
     const form = new FormData();
-    const all = { ...VALID, end_date: '', end_time: '', start_time: '18:00', ...fields };
-    for (const [name, value] of Object.entries(all)) form.set(name, value);
-    const { input, problems } = readEvent(form, NOW, stored, isOutdated);
-    return input?.rsvpDate ?? problems.rsvpDate;
+    const fields = { ...VALID, end_date: '', end_time: '', start_date, rsvp_date };
+    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+    if (moving !== undefined) form.set('moving_deadline', moving);
+    const { input, problems, movingDeadline } = readEvent(form, NOW, stored);
+    return [input?.rsvpDate ?? problems.rsvpDate, movingDeadline];
   };
-  const again = { start_date: '2027-06-05', rsvp_date: '2027-06-12' };
-  expect(read(again, true)).toBe('2027-06-05');
-  // Whoever knows the event as it is now has chosen it.
-  expect(read(again, false)).toBe('late');
-  // Another start is another form.
-  expect(read({ ...again, start_date: '2027-06-04' }, true)).toBe('late');
-  expect(read({ ...again, rsvp_date: '2027-06-01' }, true)).toBe('2027-06-01');
+  expect(read('2027-06-05', '2027-06-12', '2027-06-12')).toEqual(['2027-06-05', '2027-06-05']);
+  expect(read('2027-06-19', '2027-06-12', '2027-06-12')).toEqual(['2027-06-19', '2027-06-19']);
+  // The host has chosen another one.
+  expect(read('2027-06-19', '2027-06-08', '2027-06-12')).toEqual(['2027-06-08', '2027-06-12']);
+  // Without a valid value, it stands for itself.
+  for (const moving of [undefined, '', '2027-06-31', '<b>', '2027-06-11']) {
+    expect(read('2027-06-05', '2027-06-12', moving)[0]).toBe('late');
+  }
+});
+
+test('a form knows whether its deadline is on the day of the start', () => {
+  expect(movingDeadline({ startDate: '2027-06-05', rsvpDate: '2027-06-05' })).toBe('2027-06-05');
+  expect(movingDeadline({ startDate: '2027-06-05', rsvpDate: '2027-06-03' })).toBe('');
+  expect(movingDeadline({ startDate: '2027-06-05', rsvpDate: '' })).toBe('');
+  expect(movingDeadline({ startDate: '', rsvpDate: '' })).toBe('');
 });
 
 test('silence means something only together with a deadline', () => {

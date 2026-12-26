@@ -3,7 +3,6 @@ import { TransactionRollbackError } from 'drizzle-orm/errors';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { hashToken } from '../token.ts';
 import { may, type Phase } from '#lib/event-rules.ts';
-import { alreadyFollowed } from '#lib/deadline.ts';
 import type { EventInput } from '../event-form.ts';
 import { eventState } from '../event-state.ts';
 import { readMoment } from './clock.ts';
@@ -170,9 +169,6 @@ export async function changeHostedEvent(
 function saysTheSame(stored: Event, input: EventInput): boolean {
   const given = Object.entries(input).filter(([, value]) => value !== undefined);
   const next: Event = { ...stored, ...Object.fromEntries(given) };
-  // The first of two equal forms has moved the deadline together with the start.
-  if (next.rsvpDate) next.rsvpDate = alreadyFollowed(next.rsvpDate, stored);
-  if (!next.rsvpDate) next.silenceMeans = 'open';
   return eventState(next) === eventState(stored);
 }
 

@@ -49,6 +49,11 @@
       <input type="hidden" name="of" value={data.of} />
       <!-- After a conflict, the form is about what the host sees above it. -->
       <input type="hidden" name="event_state" value={form?.state ?? data.state} />
+      <input
+        type="hidden"
+        name="moving_deadline"
+        value={form?.movingDeadline ?? data.movingDeadline}
+      />
     </EventForm>
   {:else if !form?.reason}
     <Notice>{closed}</Notice>
