@@ -335,6 +335,7 @@
   "host_open": "Antworten sind offen.",
   "host_closed": "Antworten sind geschlossen. Gäste können nur noch absagen.",
   "host_ended": "Antworten sind nicht mehr möglich.",
+  "host_connection": "Die Verbindung ist abgebrochen. Versuche es nochmals.",
   "host_close": "Antworten schliessen",
   "host_reopen": "Antworten wieder öffnen",
   "host_deadline": "Antwortfrist: {date}.",

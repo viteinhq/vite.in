@@ -335,6 +335,7 @@
   "host_open": "Responses are open.",
   "host_closed": "Responses are closed. Guests can only decline.",
   "host_ended": "Responses are no longer possible.",
+  "host_connection": "The connection was lost. Try again.",
   "host_close": "Close responses",
   "host_reopen": "Reopen responses",
   "host_deadline": "Deadline: {date}.",

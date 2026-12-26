@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { enhance } from '$app/forms';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
@@ -7,7 +8,7 @@
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
   import Facts from '../Facts.svelte';
-  import type { PageProps } from './$types';
+  import type { PageProps, SubmitFunction } from './$types';
   import Deadline from './Deadline.svelte';
   import Numbers from './Numbers.svelte';
   import OwnLink from './OwnLink.svelte';
@@ -15,6 +16,23 @@
 
   let { data, form }: PageProps = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
+
+  /** No answer of the app has arrived for the form that closes and opens the responses. */
+  let isLost = $state(false);
+  let area: HTMLElement;
+
+  /** With scripts, the page stays, and with it a message that the host has changed. */
+  const change: SubmitFunction = () => {
+    return async ({ result, update }) => {
+      // An error of the app has a status of its own. Without it, the network has failed, or
+      // something in front of the app has answered.
+      isLost = result.type === 'error' && result.status === undefined;
+      // A failure means that the page no longer shows how things are.
+      if (!isLost) await update({ refreshAll: result.type === 'failure' });
+      await tick();
+      area?.querySelector<HTMLElement>('.notice[tabindex]')?.focus();
+    };
+  };
 </script>
 
 <svelte:head>
@@ -45,7 +63,7 @@
     canRetry={data.canRetry}
   />
   <h2>{m.host_responses()}</h2>
-  <div class="state">
+  <div class="state" bind:this={area}>
     {#if form?.ended && !data.open}
       <Notice focused>{m.host_ended()}</Notice>
     {:else}
@@ -56,8 +74,8 @@
     {/if}
     <Deadline deadline={data.deadline} />
     {#if data.open}
-      <!-- With scripts, the page stays, and with it a message that the host has changed. -->
-      <form method="POST" use:enhance action={data.paused ? '?/reopen' : '?/close'}>
+      {#if isLost}<Notice variant="error" focused>{m.host_connection()}</Notice>{/if}
+      <form method="POST" use:enhance={change} action={data.paused ? '?/reopen' : '?/close'}>
         <Button variant="secondary">{data.paused ? m.host_reopen() : m.host_close()}</Button>
       </form>
     {/if}

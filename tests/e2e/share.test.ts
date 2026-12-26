@@ -1,6 +1,6 @@
 import { inflateSync } from 'node:zlib';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import jsQR from 'jsqr';
 import sharp from 'sharp';
 import type { NewEvent } from '#lib/server/db/events.ts';
@@ -169,6 +169,49 @@ test.describe('the section to share', () => {
       await expect(page.locator('#state')).toHaveText(state);
       await expect(field).toHaveValue('Komm bitte!');
     }
+  });
+
+  test('says so when the event has begun before the host closes the responses', async ({
+    page
+  }) => {
+    const { path } = await open(page);
+    if (hasScripts()) await page.getByLabel(DE.share_message).fill('Komm bitte!');
+    await start(path);
+    await page.getByRole('button', { name: DE.host_close, exact: true }).click();
+    const notice = page.locator('.state .notice');
+    await expect(notice).toContainText(DE.host_ended);
+    await expect(notice).toBeFocused();
+    // Nothing on the page still says that guests can respond.
+    await expect(page.getByText(DE.host_open)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: DE.host_close })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: DE.edit_title })).toHaveCount(0);
+    if (hasScripts()) await expect(page.getByLabel(DE.share_message)).toHaveValue('Komm bitte!');
+  });
+
+  test('with scripts, everything stays when closing gets no answer', async ({ page }) => {
+    test.skip(!hasScripts(), 'Without scripts, the browser shows a page of its own');
+    await open(page);
+    await page.getByLabel(DE.share_message).fill('Komm bitte!');
+    const close = page.getByRole('button', { name: DE.host_close, exact: true });
+    const notice = page.getByRole('alert');
+    for (const answer of [
+      (route: Route) => route.abort('connectionreset'),
+      (route: Route) =>
+        route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502</h1>' })
+    ]) {
+      await page.route('**/host?/close', answer);
+      await close.click();
+      await expect(notice).toContainText(DE.host_connection);
+      await expect(notice).toBeFocused();
+      await expect(page.getByLabel(DE.share_message)).toHaveValue('Komm bitte!');
+      await page.unroute('**/host?/close');
+    }
+    // The next try works, and the message is gone.
+    await close.click();
+    await expect(page.locator('#state')).toHaveText(DE.host_closed);
+    await expect(page.locator('#state')).toBeFocused();
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByLabel(DE.share_message)).toHaveValue('Komm bitte!');
   });
 
   test('says which picture the chat shows, and when saving helps', async ({ page }) => {
