@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { formatEventDate, toLocal } from '#lib/event-time.ts';
 import { newToken } from '#lib/server/token.ts';
 import { DAY, inDays, useParty, type Party } from '../party.ts';
+import { visibleText } from '../text.ts';
 
 // Package 1.7: a new date, cancelling, and who may confirm. An assertion that fails prints its
 // values. So none of them contains a token.
@@ -252,7 +253,7 @@ test('the printed invitation has the date of now, and none exists for a cancelle
   const day = formatEventDate(new Date(START.getTime() + DAY), 'Europe/Zurich', 'en-GB');
   for (const { status, body } of await print()) {
     expect(status).toBe(200);
-    expect(body.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')).toContain(day.split(', ')[1]);
+    expect(visibleText(body)).toContain(day.split(', ')[1]);
   }
   await cancel(party);
   for (const { status } of await print()) expect(status).toBe(404);
