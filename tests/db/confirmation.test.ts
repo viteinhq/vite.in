@@ -1,6 +1,6 @@
 import { parse } from 'csv-parse/sync';
 import { describe, expect, test } from 'vitest';
-import { toLocal } from '#lib/event-time.ts';
+import { toInstant, toLocal } from '#lib/event-time.ts';
 import type { event } from '#lib/server/db/schema.ts';
 import { DAY, inDays, useParty, type Guest, type Party } from '../party.ts';
 import { formFields, visibleText } from '../text.ts';
@@ -9,6 +9,7 @@ import { POSTGRES_VERSIONS } from './postgres.ts';
 // What a new date and a cancellation mean for the guests, through the forms of the app.
 
 const ZONE = 'Europe/Zurich';
+const NEXT_DAY = toLocal(inDays(21), ZONE).date;
 type Fields = Record<string, string>;
 type Changes = Partial<typeof event.$inferInsert>;
 
@@ -141,26 +142,34 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
     expect((await app.read(ada))?.companionAdults).toBe(3);
   });
 
-  test.each<[string, Changes, Fields, boolean]>([
-    ['another title', {}, { title: 'Partly' }, false],
-    ['another description', {}, { description: 'Bring cake' }, false],
-    ['fewer companions', {}, { max_companions: '0' }, false],
-    ['another place', {}, { location: 'Barn' }, true],
-    ['no place any more', { locationName: 'Barn' }, { location: '' }, true],
-    ['another end', {}, { end_date: toLocal(inDays(21), ZONE).date, end_time: '02:00' }, true],
+  test.each<[string, Changes, Fields, Changes, boolean]>([
+    ['another title', {}, { title: 'Partly' }, { title: 'Partly' }, false],
+    ['another description', {}, { description: 'Cake' }, { description: 'Cake' }, false],
+    ['fewer companions', {}, { max_companions: '0' }, { maxCompanions: 0 }, false],
+    ['another place', {}, { location: 'Barn' }, { locationName: 'Barn' }, true],
+    ['no place any more', { locationName: 'Barn' }, { location: '' }, { locationName: null }, true],
+    [
+      'another end',
+      {},
+      { end_date: NEXT_DAY, end_time: '02:00' },
+      { endsAt: toInstant(NEXT_DAY, '02:00', ZONE) as Date },
+      true
+    ],
     [
       'no end any more',
       { endsAt: new Date(inDays(20.2).setSeconds(0, 0)) },
       { end_date: '', end_time: '' },
+      { endsAt: null },
       true
     ]
-  ])('%s needs no confirmation', async (_, before, fields, isShown) => {
+  ])('%s needs no confirmation', async (_, before, fields, after, isShown) => {
     const party = await invite();
     await app.set(party, before);
     const guest = await app.respond(party.address);
-    const { updatedAt } = await app.readEvent(party);
+    // The value itself. The clock of the app writes one time here, and the one of Postgres the other.
+    expect(await app.readEvent(party)).not.toMatchObject(after);
     expect((await save(party, fields)).status).toBe(303);
-    expect((await app.readEvent(party)).updatedAt).not.toEqual(updatedAt);
+    expect(await app.readEvent(party)).toMatchObject(after);
     expect(await numbers(party)).toEqual([]);
     expect(await asks(guest)).toEqual([]);
     expect((await textOf(party.address)).includes('Changed on')).toBe(isShown);
@@ -781,6 +790,39 @@ describe.each(POSTGRES_VERSIONS)('a new date and a cancellation on Postgres %i',
       app.post(`${other.address}/host/edit`, { ...same, ...at(21) }, other.cookie)
     );
     expect((await Promise.all(double)).map(({ status }) => status)).toEqual([303, 303]);
+  });
+
+  test('forms count the version in calendars once, also when they arrive twice', async () => {
+    const party = await invite();
+    const guest = await app.respond(party.address);
+    const sequence = async () => (await app.readEvent(party)).calendarSequence;
+    const twice = async (send: () => Promise<{ status: number | undefined }>, expected: number) => {
+      const answers = await Promise.all([send(), send()]);
+      expect(answers.map(({ status }) => status)).toEqual([303, 303]);
+      expect((await send()).status).toBe(303);
+      expect(await sequence()).toBe(expected);
+    };
+    /** The same form each time, as it was opened before the change. */
+    const form = async (fields: Fields) => {
+      const opened = {
+        ...formOf(await app.readEvent(party)),
+        ...(await app.statesOf(party.address)),
+        ...fields
+      };
+      return () => app.post(`${party.address}/host/edit`, opened, party.cookie);
+    };
+    await twice(await form(at(21)), 1);
+    await twice(await form({ location: 'Barn' }), 2);
+    await twice(await form({ title: 'Summer', max_companions: '1' }), 2);
+    await twice(await form({}), 2);
+    await twice(() => cancel(party), 3);
+    await twice(() => takeBack(party), 4);
+    // Nothing that a guest does, and nothing that the app refuses.
+    await app.confirm(guest);
+    await app.change(guest, { status: 'maybe' });
+    expect((await save(party, { ...at(22), title: '' })).status).toBe(400);
+    expect((await save(party, { ...at(22), event_state: 'x' })).status).toBe(409);
+    expect(await sequence()).toBe(4);
   });
 
   test('what was before is kept once, and goes with the event', async () => {

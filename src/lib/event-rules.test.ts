@@ -10,7 +10,9 @@ test.each<[Action, open: boolean, closed: boolean, started: boolean, cancelled: 
   ['enter', true, true, true, false],
   ['vouch', true, true, false, false],
   ['remove', true, true, true, true],
-  ['removePicture', true, true, true, true]
+  ['removePicture', true, true, true, true],
+  // Package 1.8. The file itself stays until the event is deleted.
+  ['calendar', true, true, false, true]
 ])('%s', (action, ...expected) => {
   const phases = PHASES.filter((phase) => phase !== 'draft');
   expect(phases.map((phase) => may(action, phase))).toEqual(expected);

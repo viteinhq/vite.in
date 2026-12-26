@@ -604,5 +604,10 @@
   "edit_stored": "Stored now",
   "edit_entered": "What you entered",
   "edit_same": "What is stored is the same as what you entered.",
-  "edit_empty": "empty"
+  "edit_empty": "empty",
+  "calendar_untitled": "Invitation",
+  "calendar_add": "Add to calendar",
+  "calendar_add_new": "Add new date to calendar",
+  "calendar_add_cancelled": "Add cancellation to calendar",
+  "calendar_outdated": "An earlier entry in your calendar is out of date."
 }

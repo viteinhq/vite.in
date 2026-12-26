@@ -86,7 +86,8 @@ export const invitationFields = {
 export type Event = typeof event.$inferSelect;
 type Managed =
   | ('id' | 'publicId' | 'rsvpDeadline' | 'deleteAfter' | 'createdAt' | 'updatedAt')
-  | ('previousDetails' | 'detailsChangedAt' | 'rescheduledAt' | 'reinstatedAt' | 'cancelMessage');
+  | ('previousDetails' | 'detailsChangedAt' | 'rescheduledAt' | 'reinstatedAt' | 'cancelMessage')
+  | 'calendarSequence';
 export type NewEvent = Omit<typeof event.$inferInsert, Managed>;
 /** `previewDue` when the event has no picture for chats and needs one. */
 export type Changed = Event & { previewDue?: boolean };
@@ -158,6 +159,28 @@ export async function findInvitation(db: NodePgDatabase, publicId: string) {
   return found;
 }
 
+/** What a file for calendars says about an event. Undefined for drafts and expired events. */
+export async function findCalendarEntry(db: NodePgDatabase, publicId: string) {
+  if (!isPublicId(publicId)) return undefined;
+  const [found] = await db
+    .select({
+      publicId: event.publicId,
+      title: event.title,
+      hostName: event.hostName,
+      locale: event.locale,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      locationName: event.locationName,
+      address: event.address,
+      status: event.status,
+      calendarSequence: event.calendarSequence,
+      updatedAt: event.updatedAt
+    })
+    .from(event)
+    .where(and(eq(event.publicId, publicId), visibleToGuests));
+  return found;
+}
+
 /** Returns undefined when guests cannot open the event, so that its language does not reveal it. */
 export async function findEventLocale(
   db: NodePgDatabase,
@@ -214,14 +237,24 @@ const importantDetails = (it: Event): PreviousDetails => ({
   address: it.address
 });
 
-/** What is left of an important change. Nothing for a draft, because nobody has seen it. */
+/**
+ * What is left of an important change, a cancellation or its withdrawal. Nothing for a draft, because
+ * nobody has seen it. Each of them makes a new version of the entry in calendars, and nothing else
+ * does.
+ */
 async function traces(tx: NodePgDatabase, before: Event, after: Event) {
+  if (before.status === 'draft') return {};
   const previousDetails = importantDetails(before);
   const isSame = JSON.stringify(previousDetails) === JSON.stringify(importantDetails(after));
-  if (before.status === 'draft' || isSame) return {};
+  if (isSame && before.status === after.status) return {};
+  const calendarSequence = before.calendarSequence + 1;
+  if (isSame) return { calendarSequence };
   const now = await readMoment(tx);
   const isMoved = after.startsAt.getTime() !== before.startsAt.getTime();
-  return { previousDetails, detailsChangedAt: now, ...(isMoved && { rescheduledAt: now }) };
+  return {
+    ...{ calendarSequence, previousDetails, detailsChangedAt: now },
+    ...(isMoved && { rescheduledAt: now })
+  };
 }
 
 type Changeable = Partial<NewEvent> & Partial<Pick<Event, 'cancelMessage' | 'reinstatedAt'>>;

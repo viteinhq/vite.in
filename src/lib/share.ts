@@ -30,8 +30,15 @@ function decoded(text: string): string {
  */
 export function leaksSecretLink(text: string, token: string): boolean {
   const plain = decoded(text.normalize('NFKC')).normalize('NFKC');
-  if (plain.replace(/[^\w-]/g, '').includes(token)) return true;
-  // Of others, only what is written as a link. Any words after `/h/` would look like one otherwise.
+  return plain.replace(/[^\w-]/g, '').includes(token) || hasSecretLink(text);
+}
+
+/**
+ * The same for a caller who knows no token. So it only finds what is written as a link. Any words
+ * after `/h/` would look like one otherwise.
+ */
+export function hasSecretLink(text: string): boolean {
+  const plain = decoded(text.normalize('NFKC')).normalize('NFKC');
   // What nobody sees can stand inside of a link or end it, such as a line break.
   return ['', ' '].some((between) => SECRET_LINK.test(plain.replace(INVISIBLE, between)));
 }

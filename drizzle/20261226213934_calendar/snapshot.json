@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e34d2a1c-cb5f-4e89-82ef-537c7938a19f",
+  "prevIds": [
+    "ca06d563-c3de-4864-8d34-5c31ae1a39d9"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "calendar_sequence"
+      ],
+      "writes": [
+        "s|col|public.event.calendar_sequence",
+        "n|col|public.event.calendar_sequence",
+        "e|col|public.event.calendar_sequence"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event",
+        "name": "calendar_sequence",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

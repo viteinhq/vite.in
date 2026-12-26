@@ -52,9 +52,10 @@ interface Result {
 /**
  * Reads the fields of a new or changed event. Never throws, whatever the form contains. `now`
  * comes from the clock of Postgres. `stored` is the event as it is now. Its deadline may have passed,
- * because the host can still change everything else. Whether the deadline moves with the start is only
- * up to the form, see `movingDeadline`, and never to what is stored. So the same form always means the
- * same, also when it arrives once more after the change that it has made.
+ * because the host can still change everything else. When the form names a deadline, it alone decides
+ * whether that moves with the start, see `movingDeadline`, and not what is stored. So such a form always
+ * means the same, also when it arrives once more after the change that it has made. Without the field,
+ * `updateEvent` decides with the deadline that is stored.
  */
 export function readEvent(form: FormData, now: Date, stored?: Pick<Event, 'rsvpDate'>): Result {
   const values = readEventValues(form);

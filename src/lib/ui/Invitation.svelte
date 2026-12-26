@@ -35,6 +35,8 @@
     picture?: PictureData;
     /** 1, except where several invitations stand on one page. */
     level?: 1 | 2 | 3;
+    /** A link below the date, such as the one to a file for calendars. */
+    calendar?: Snippet;
     /** Links below the place, such as the one to a map. */
     links?: Snippet;
     /** What guests have to know first, such as that the event is cancelled. */
@@ -57,6 +59,7 @@
     initial,
     picture,
     level = 1,
+    calendar,
     links,
     news,
     children
@@ -109,6 +112,7 @@
               </p>
             {/if}
             {#if zone}<p class="zone">{zone}</p>{/if}
+            {#if calendar}<div class="calendar">{@render calendar()}</div>{/if}
           </div>
           {#if place || address || links}
             <div class="place">
@@ -323,6 +327,10 @@
     display: grid;
     align-content: start;
     gap: var(--space-1);
+  }
+
+  .calendar {
+    justify-self: var(--invite-align);
   }
 
   .place {
