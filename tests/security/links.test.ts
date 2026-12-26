@@ -404,7 +404,8 @@ describe('a link that gives no access', () => {
       ...['', '/host', '/host/preview', '/host/edit', '/host/delete', '/reply', '/more'],
       ...['/host/questions', '/host/questions/delete', '/reply/delete', '/reply/deleted'],
       ...['/host/image', '/host/guests', '/host/guests/new', '/host/guests/export'],
-      ...['/host/print/card', '/host/print/sheet']
+      ...['/host/print/card', '/host/print/sheet', '/host/cancel', '/host/guests/confirm'],
+      '/reply/confirm'
     ];
     for (const cookie of ['', other.cookie, `${GUEST}=${newToken()}`]) {
       for (const page of [...pages, ...pages.map((page) => `${page}/__data.json`), '/']) {
@@ -550,6 +551,8 @@ describe('the right to one event or response', () => {
       ['/host/print/sheet/__data.json', undefined],
       ['/host/delete', undefined],
       ['/host/delete/__data.json', undefined],
+      ['/host/cancel', undefined],
+      ['/host/cancel/__data.json', undefined],
       ['/reply', guest.token],
       ['/reply/__data.json', guest.token]
     ]) {
@@ -776,6 +779,9 @@ test.each(['GET', 'HEAD'])('%s changes no data', async (method) => {
     [`${address}?name=Eve&status=no&token=${newToken()}`, 200],
     [`${address}/host`, 200],
     [`${address}/host/delete?delete=yes`, 200],
+    [`${address}/host/cancel?/cancel&message=Eve`, 200],
+    // Nothing waits for a confirmation, so this leads back to the response.
+    [`${address}/reply/confirm?id=${guest.id}`, 303],
     [`${address}/host/edit?title=Eve&of=published`, 200],
     [`${address}/reply?name=Eve&status=no&id=${guest.id}`, 200]
   ] as const) {
@@ -794,7 +800,7 @@ test('code in a title, a name or a note appears as text', async () => {
   const values = { title: code, hostName: code, locationName: code, address: code };
   const { address, publicId, cookie } = await newEvent({ ...values, description: code });
   const guest = await newResponse(publicId, code, code);
-  for (const page of ['', '/host', '/host/edit', '/host/delete', '/reply']) {
+  for (const page of ['', '/host', '/host/edit', '/host/delete', '/host/cancel', '/reply']) {
     const { status, body } = await get(address + page, `${cookie}; ${guest.cookie}`);
     expect(status).toBe(200);
     expect(body).toContain('&lt;script>alert(1)&lt;/script>');

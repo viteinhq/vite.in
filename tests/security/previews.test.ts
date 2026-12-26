@@ -146,7 +146,7 @@ describe('what chats read', () => {
     const draft = await draftOf();
     const guest = await app.respond(party.address);
     const pages: [string, string?][] = [
-      ...['', '/edit', '/image', '/questions', '/guests', '/delete'].map(
+      ...['', '/edit', '/image', '/questions', '/guests', '/delete', '/cancel'].map(
         (page): [string, string] => [`${party.address}/host${page}`, party.cookie]
       ),
       [`${draft.address}/host/preview`, draft.cookie],
