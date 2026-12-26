@@ -232,7 +232,7 @@ test('the host finds a text to send, and reads that nobody else sends it', async
   const section = page.locator('section').filter({ hasText: DE.tell_title });
   await expect(section.getByText(DE.tell_nobody)).toBeVisible();
   const address = new URL(page.url()).origin + invitation;
-  const expected = `New date: Garden party\n${dayOf(NEXT, 'en-GB')}, 18:00\nDoes it still suit you? Confirm your response:\n${address}`;
+  const expected = `New date: Garden party\n${dayOf(NEXT, 'en-GB')}, 18:00\nLocal time Europe/Zurich\nDoes it still suit you? Confirm your response:\n${address}`;
   const href = await section.getByRole('link', { name: DE.share_whatsapp }).getAttribute('href');
   expect(new URL(href ?? '').searchParams.get('text')).toBe(expected);
   await expect(section.getByRole('button', { name: DE.tell_copy })).toHaveCount(
@@ -298,13 +298,17 @@ test('after the start, the invitation stays readable and the host has the list',
 });
 
 const LONG = 'Donaudampfschifffahrtsgesellschaft';
-/** Opens everything that this package has added, with short and with long texts. */
+/**
+ * Opens everything that this package has added, with short and with long texts. The pages without the
+ * template of the event look the same for each of them, so they are opened for the first one only.
+ */
 async function forEachPage(
   page: Page,
   values: Parameters<typeof createEvent>[0],
   all: boolean,
   check: (name: string) => Promise<void>
 ) {
+  const plain = all && values?.theme === THEMES[0];
   const { invitation, hostLink } = await createParty({
     ...{ locationName: LONG.repeat(2), address: `${LONG.repeat(3)}\n8000 Zürich`, ...values }
   });
@@ -315,7 +319,7 @@ async function forEachPage(
   await settle(page);
   await expect(page.locator('.news')).toContainText('Geändert am');
   await check('changed');
-  if (all) {
+  if (plain) {
     await page.goto(`${invitation}/reply`);
     await check('reply that needs a confirmation');
     await page.goto(`${invitation}/reply/confirm`);
@@ -327,6 +331,8 @@ async function forEachPage(
     await check('list');
     await link(page, `Bestätigung eintragen: ${LONG.repeat(2)}`).click();
     await check('enter a confirmation');
+  }
+  if (all) {
     await page.goto(`${invitation}/host/edit`);
     await settle(page);
     await page.locator('input[name=event_state]').evaluate((field) => {
@@ -349,6 +355,8 @@ async function forEachPage(
     await button(page, 'Antwort senden').click();
     await expect(page.getByRole('alert')).toBeFocused();
     await check('outdated form');
+  }
+  if (plain) {
     await page.goto(`${invitation}/host/cancel`);
     await settle(page);
     await page.getByLabel(DE.cancel_message).fill('x'.repeat(501));
@@ -357,7 +365,7 @@ async function forEachPage(
     await check('cancel with a problem');
   }
   await cancel(page, invitation, `${LONG.repeat(3)}\n${'Es tut uns leid. '.repeat(15)}`);
-  if (all) {
+  if (plain) {
     await settle(page);
     await check('host after cancelling');
     await page.goto(`${invitation}/host/cancel`);

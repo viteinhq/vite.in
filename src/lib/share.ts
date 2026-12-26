@@ -86,8 +86,8 @@ export function tidingsOf(event: Changed, isConfirmed: boolean): Tidings | undef
 
 /**
  * The text with which the host passes this on, in the language of the event. It names the date that
- * applies now, but neither a place nor what was before. It names the time zone when that has changed,
- * because the date can look the same. The link of the invitation comes after it.
+ * applies now, but neither a place nor what was before. It names the time zone when that has changed
+ * or when a date is to confirm, because the date can look the same. The link of the invitation comes after it.
  */
 export function tidingsText(
   tidings: Tidings,
@@ -101,10 +101,10 @@ export function tidingsText(
   const when = m.event_start({ date, time }, { locale });
   const isBack =
     lastChange({ rescheduledAt: null, reinstatedAt: null, ...event })?.reason === 'reinstated';
-  // Only the last change is known. So the zone may have changed with the date before it.
-  const isNew = tidings === 'pending' && !!event.rescheduledAt;
-  const hasNewZone =
-    isNew || (!!event.previousDetails && event.previousDetails.timezone !== timezone);
+  // Whoever confirms a date has to know the zone, and it may have changed before the last change.
+  const namesZone =
+    ['moved', 'reinstated', 'pending'].includes(tidings) ||
+    (!!event.previousDetails && event.previousDetails.timezone !== timezone);
   const [heading, last] = {
     cancelled: [m.tell_cancelled, m.tell_cancelled_link] as const,
     reinstated: [m.tell_reinstated, m.tell_reinstated_link] as const,
@@ -115,10 +115,10 @@ export function tidingsText(
   const lines = [
     tidings === 'cancelled'
       ? m.tell_cancelled_when({ when }, { locale })
-      : isNew
+      : tidings === 'pending' && !isBack
         ? m.tell_new_date({ when }, { locale })
         : when,
-    ...(hasNewZone
+    ...(namesZone
       ? [m.event_time_zone({ timeZone: timezone.replaceAll('_', ' ') }, { locale })]
       : []),
     last({}, { locale })

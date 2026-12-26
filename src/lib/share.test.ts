@@ -89,8 +89,8 @@ test('an e-mail contains exactly its subject and its text', () => {
 test.each<[Tidings, string, string]>([
   [
     'moved',
-    'Neuer Termin: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nPasst es noch? Bestätige deine Antwort:',
-    'New date: Sommerfest\nSaturday, 12 June 2027, 18:00\nDoes it still suit you? Confirm your response:'
+    'Neuer Termin: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nOrtszeit Europe/Zurich\nPasst es noch? Bestätige deine Antwort:',
+    'New date: Sommerfest\nSaturday, 12 June 2027, 18:00\nLocal time Europe/Zurich\nDoes it still suit you? Confirm your response:'
   ],
   [
     'changed',
@@ -104,8 +104,8 @@ test.each<[Tidings, string, string]>([
   ],
   [
     'reinstated',
-    'Findet doch statt: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nBist du dabei? Bestätige deine Antwort:',
-    'Taking place after all: Sommerfest\nSaturday, 12 June 2027, 18:00\nAre you coming? Confirm your response:'
+    'Findet doch statt: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nOrtszeit Europe/Zurich\nBist du dabei? Bestätige deine Antwort:',
+    'Taking place after all: Sommerfest\nSaturday, 12 June 2027, 18:00\nLocal time Europe/Zurich\nAre you coming? Confirm your response:'
   ]
 ])('the text about an event that is %s has the language of the event', (tidings, de, en) => {
   expect(tidingsText(tidings, event, 'de-CH', TOKEN)).toBe(de);
@@ -126,15 +126,15 @@ test('the text about something else keeps asking for a confirmation that is miss
   );
   // The date is the one that everybody knows.
   expect(tidingsText('pending', { ...later, reinstatedAt: second }, 'de-CH', TOKEN)).toBe(
-    'Geändert: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nBist du dabei? Bestätige deine Antwort:'
+    'Geändert: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nOrtszeit Europe/Zurich\nBist du dabei? Bestätige deine Antwort:'
   );
-  // It has moved before the cancellation.
+  // It has moved before the cancellation, so it was announced already.
   expect(tidingsText('pending', { ...moved, reinstatedAt: second }, 'de-CH', TOKEN)).toBe(
-    'Geändert: Sommerfest\nNeuer Termin: Samstag, 12. Juni 2027, 18:00 Uhr\nOrtszeit Europe/Zurich\nBist du dabei? Bestätige deine Antwort:'
+    'Geändert: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nOrtszeit Europe/Zurich\nBist du dabei? Bestätige deine Antwort:'
   );
 });
 
-test('the text names the time zone when that has changed', () => {
+test('the text names the time zone when that has changed, or when a date is to confirm', () => {
   const previous = (timezone: string) => ({
     ...{ startsAt: '2027-06-12T22:00:00.000Z', endsAt: null, timezone },
     ...{ locationName: null, address: null }
@@ -143,7 +143,9 @@ test('the text names the time zone when that has changed', () => {
     tidingsText(tidings, { ...event, previousDetails: previous(timezone) }, 'de-CH', TOKEN);
   for (const tidings of ['moved', 'changed', 'cancelled', 'reinstated'] as const) {
     expect(text(tidings, 'America/New_York')).toContain('18:00 Uhr\nOrtszeit Europe/Zurich\n');
-    expect(text(tidings, 'Europe/Zurich')).not.toContain('Ortszeit');
+    // With a date to confirm, always: the zone may have changed before the last change.
+    const isNamed = tidings === 'moved' || tidings === 'reinstated';
+    expect(text(tidings, 'Europe/Zurich').includes('Ortszeit')).toBe(isNamed);
   }
   const elsewhere = { ...event, timezone: 'America/New_York' };
   expect(

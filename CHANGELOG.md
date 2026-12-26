@@ -101,7 +101,7 @@
 - When the date, the time zone, the place or the address changes, the invitation says when and shows the old and the new value. Changes of a draft and of anything else say nothing.
 - When the start moves, earlier responses with "Yes" and "Maybe" count as not confirmed. The invitation asks these guests, who confirm with one tap. Hosts see who has not confirmed in the numbers, in the list and in a new column of the CSV file, and enter what a guest has told them.
 - Hosts cancel an event with an optional message, and take that back until the start. The invitation and the text for chats then say "Cancelled". Nothing is deleted earlier, and the date of deletion stays the same.
-- After a change or a cancellation, hosts find a finished text to send. It asks for a confirmation as long as one is missing, and names the time zone when that has changed. vite.in notifies nobody.
+- After a change or a cancellation, hosts find a finished text to send. It asks for a confirmation as long as one is missing, names the time zone together with a date to confirm, and otherwise when it has changed. vite.in notifies nobody.
 - A form that was opened before the start has moved stores nothing. It comes back with the new date and keeps what was entered.
 - Two devices that edit the same event no longer overwrite each other. The second one sees both versions and decides. The same form that arrives twice changes nothing the second time.
 - A deadline on the day of the event moves with the start.
