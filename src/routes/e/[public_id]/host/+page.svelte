@@ -19,14 +19,29 @@
 
   /** No answer of the app has arrived for the form that closes and opens the responses. */
   let isLost = $state(false);
+  let isSending = $state(false);
+  /** What the page has loaded, until the app has answered that it changed. */
+  let paused = $derived(data.paused);
   let area: HTMLElement;
 
   /** With scripts, the page stays, and with it a message that the host has changed. */
-  const change: SubmitFunction = () => {
+  const change: SubmitFunction = ({ cancel }) => {
+    if (isSending) {
+      cancel();
+      return;
+    }
+    isSending = true;
+    const wanted = !paused;
     return async ({ result, update }) => {
       // An error of the app has a status of its own. Without it, the network has failed, or
       // something in front of the app has answered.
       isLost = result.type === 'error' && result.status === undefined;
+      isSending = false;
+      // The new state is certain now, even when the page cannot load its data anew.
+      if (result.type === 'redirect') paused = wanted;
+      await tick();
+      // Loading may never come to an end, so the line with the state takes the focus first.
+      if (result.type === 'redirect') area?.querySelector<HTMLElement>('#state')?.focus();
       // A failure means that the page no longer shows how things are.
       if (!isLost) await update({ refreshAll: result.type === 'failure' });
       await tick();
@@ -69,14 +84,16 @@
     {:else}
       <!-- After closing or opening, the address leads here. `tabindex` lets the line take the focus. -->
       <p id="state" tabindex="-1">
-        {data.open ? (data.paused ? m.host_closed() : m.host_open()) : m.host_ended()}
+        {data.open ? (paused ? m.host_closed() : m.host_open()) : m.host_ended()}
       </p>
     {/if}
     <Deadline deadline={data.deadline} />
     {#if data.open}
       {#if isLost}<Notice variant="error" focused>{m.host_connection()}</Notice>{/if}
-      <form method="POST" use:enhance={change} action={data.paused ? '?/reopen' : '?/close'}>
-        <Button variant="secondary">{data.paused ? m.host_reopen() : m.host_close()}</Button>
+      <form method="POST" use:enhance={change} action={paused ? '?/reopen' : '?/close'}>
+        <Button variant="secondary" busy={isSending}>
+          {paused ? m.host_reopen() : m.host_close()}
+        </Button>
       </form>
     {/if}
   </div>
