@@ -1,4 +1,4 @@
-import { lastChange } from './confirmation.ts';
+import { lastChange, type Changes } from './confirmation.ts';
 import type { Phase } from './event-rules.ts';
 import { formatEventDate, formatEventTime } from './event-time.ts';
 import { m } from './paraglide/messages.js';
@@ -65,11 +65,14 @@ interface Changed extends Shared {
   rescheduledAt: Date | null;
   reinstatedAt: Date | null;
 }
-/** What a host has to tell the guests, because nobody else does. */
-export type Tidings = 'cancelled' | 'reinstated' | 'moved' | 'changed';
+/**
+ * What a host has to tell the guests, because nobody else does. `pending` when something else has
+ * changed since the date, and somebody still has to confirm that.
+ */
+export type Tidings = 'cancelled' | 'reinstated' | 'moved' | 'changed' | 'pending';
 
 /** The last thing that has happened. Undefined when there is nothing to tell, or nobody can act on it. */
-export function tidingsOf(event: Changed): Tidings | undefined {
+export function tidingsOf(event: Changed, isConfirmed: boolean): Tidings | undefined {
   if (event.phase === 'cancelled') return 'cancelled';
   if (event.phase !== 'open' && event.phase !== 'closed') return undefined;
   const { detailsChangedAt, reinstatedAt, rescheduledAt } = event;
@@ -77,30 +80,47 @@ export function tidingsOf(event: Changed): Tidings | undefined {
   // The start has moved with the last change, or before it.
   const isMoved = rescheduledAt?.getTime() === detailsChangedAt?.getTime();
   const last = lastChange({ rescheduledAt: detailsChangedAt, reinstatedAt })?.reason;
-  return last === 'reinstated' ? last : isMoved ? 'moved' : 'changed';
+  if (last === 'reinstated') return last;
+  return isMoved ? 'moved' : isConfirmed ? 'changed' : 'pending';
 }
 
 /**
  * The text with which the host passes this on, in the language of the event. It names the date that
- * applies now, but neither a place nor what was before. The link of the invitation comes after it.
+ * applies now, but neither a place nor what was before. It names the time zone when that has changed,
+ * because the date can look the same. The link of the invitation comes after it.
  */
 export function tidingsText(
   tidings: Tidings,
-  { title, startsAt, timezone }: Shared,
+  event: Shared & Partial<Changes> & { previousDetails?: { timezone: string } | null },
   locale: Locale,
   token: string
 ): string {
+  const { title, startsAt, timezone } = event;
   const date = formatEventDate(startsAt, timezone, locale);
   const time = formatEventTime(startsAt, timezone, locale);
   const when = m.event_start({ date, time }, { locale });
+  const isBack =
+    lastChange({ rescheduledAt: null, reinstatedAt: null, ...event })?.reason === 'reinstated';
+  // Only the last change is known. So the zone may have changed with the date before it.
+  const isNew = tidings === 'pending' && !!event.rescheduledAt;
+  const hasNewZone =
+    isNew || (!!event.previousDetails && event.previousDetails.timezone !== timezone);
   const [heading, last] = {
     cancelled: [m.tell_cancelled, m.tell_cancelled_link] as const,
     reinstated: [m.tell_reinstated, m.tell_reinstated_link] as const,
     moved: [m.tell_moved, m.tell_moved_link] as const,
-    changed: [m.tell_changed, m.tell_changed_link] as const
+    changed: [m.tell_changed, m.tell_changed_link] as const,
+    pending: [m.tell_changed, isBack ? m.tell_reinstated_link : m.tell_moved_link] as const
   }[tidings];
   const lines = [
-    tidings === 'cancelled' ? m.tell_cancelled_when({ when }, { locale }) : when,
+    tidings === 'cancelled'
+      ? m.tell_cancelled_when({ when }, { locale })
+      : isNew
+        ? m.tell_new_date({ when }, { locale })
+        : when,
+    ...(hasNewZone
+      ? [m.event_time_zone({ timeZone: timezone.replaceAll('_', ' ') }, { locale })]
+      : []),
     last({}, { locale })
   ];
   const text = [heading({ title }, { locale }), ...lines].join('\n');

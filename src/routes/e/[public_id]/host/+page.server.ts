@@ -25,7 +25,12 @@ export const load: PageServerLoad = async (event) => {
   const { locale } = event.locals;
   // Guests read the message, so it has their language and not the one of the host.
   const invitationLocale = matchLocale(hosted.locale) ?? locale;
-  const tidings = tidingsOf(hosted);
+  const numbers = await readNumbers(getDatabase(), hosted.id);
+  const { yes, maybe } = numbers.unconfirmed;
+  const tidings = tidingsOf(
+    hosted,
+    yes.adults + yes.children + maybe.adults + maybe.children === 0
+  );
   const crowded = await listCrowded(getDatabase(), hosted);
   return {
     facts: eventFacts(hosted, locale),
@@ -43,7 +48,7 @@ export const load: PageServerLoad = async (event) => {
     crowded: { guests: crowded.slice(0, MAX_NAMED), more: Math.max(0, crowded.length - MAX_NAMED) },
     paused: hosted.paused,
     deadline: deadlineOfHost(hosted, locale),
-    ...(await readNumbers(getDatabase(), hosted.id)),
+    ...numbers,
     invitation: `${origin}/e/${publicId}`,
     invitationLocale,
     message: shareText(hosted, invitationLocale, token),

@@ -114,16 +114,57 @@ test.each<[Tidings, string, string]>([
   expect(tidingsText(tidings, { ...event, title: LINK }, 'en-GB', TOKEN)).not.toContain(TOKEN);
 });
 
+test('the text about something else keeps asking for a confirmation that is missing', () => {
+  const [first, second, third] = [1, 2, 3].map((day) => new Date(`2027-05-0${day}T10:00:00Z`));
+  const later = { ...event, reinstatedAt: null, rescheduledAt: null, detailsChangedAt: third };
+  const moved = { ...later, rescheduledAt: first };
+  expect(tidingsText('pending', moved, 'de-CH', TOKEN)).toBe(
+    'Geändert: Sommerfest\nNeuer Termin: Samstag, 12. Juni 2027, 18:00 Uhr\nOrtszeit Europe/Zurich\nPasst es noch? Bestätige deine Antwort:'
+  );
+  expect(tidingsText('pending', moved, 'en-GB', TOKEN)).toBe(
+    'Changed: Sommerfest\nNew date: Saturday, 12 June 2027, 18:00\nLocal time Europe/Zurich\nDoes it still suit you? Confirm your response:'
+  );
+  // The date is the one that everybody knows.
+  expect(tidingsText('pending', { ...later, reinstatedAt: second }, 'de-CH', TOKEN)).toBe(
+    'Geändert: Sommerfest\nSamstag, 12. Juni 2027, 18:00 Uhr\nBist du dabei? Bestätige deine Antwort:'
+  );
+  // It has moved before the cancellation.
+  expect(tidingsText('pending', { ...moved, reinstatedAt: second }, 'de-CH', TOKEN)).toBe(
+    'Geändert: Sommerfest\nNeuer Termin: Samstag, 12. Juni 2027, 18:00 Uhr\nOrtszeit Europe/Zurich\nBist du dabei? Bestätige deine Antwort:'
+  );
+});
+
+test('the text names the time zone when that has changed', () => {
+  const previous = (timezone: string) => ({
+    ...{ startsAt: '2027-06-12T22:00:00.000Z', endsAt: null, timezone },
+    ...{ locationName: null, address: null }
+  });
+  const text = (tidings: Tidings, timezone: string) =>
+    tidingsText(tidings, { ...event, previousDetails: previous(timezone) }, 'de-CH', TOKEN);
+  for (const tidings of ['moved', 'changed', 'cancelled', 'reinstated'] as const) {
+    expect(text(tidings, 'America/New_York')).toContain('18:00 Uhr\nOrtszeit Europe/Zurich\n');
+    expect(text(tidings, 'Europe/Zurich')).not.toContain('Ortszeit');
+  }
+  const elsewhere = { ...event, timezone: 'America/New_York' };
+  expect(
+    tidingsText('moved', { ...elsewhere, previousDetails: previous('UTC') }, 'en-GB', TOKEN)
+  ).toContain('\nLocal time America/New York\n');
+});
+
 test('the last thing that has happened is what a host has to tell', () => {
   const [first, second] = [new Date('2027-05-01T10:00:00Z'), new Date('2027-05-02T10:00:00Z')];
   const none = { ...event, detailsChangedAt: null, rescheduledAt: null, reinstatedAt: null };
-  const of = (values: Partial<Parameters<typeof tidingsOf>[0]>) =>
-    tidingsOf({ ...none, phase: 'open', ...values });
+  const of = (values: Partial<Parameters<typeof tidingsOf>[0]>, isConfirmed = true) =>
+    tidingsOf({ ...none, phase: 'open', ...values }, isConfirmed);
   expect(of({})).toBeUndefined();
   expect(of({ detailsChangedAt: first })).toBe('changed');
   expect(of({ detailsChangedAt: first, rescheduledAt: first })).toBe('moved');
   // Another place, after the date.
   expect(of({ detailsChangedAt: second, rescheduledAt: first })).toBe('changed');
+  expect(of({ detailsChangedAt: second, rescheduledAt: first }, false)).toBe('pending');
+  expect(of({ detailsChangedAt: second, reinstatedAt: first }, false)).toBe('pending');
+  expect(of({ detailsChangedAt: first, rescheduledAt: first }, false)).toBe('moved');
+  expect(of({ detailsChangedAt: first, reinstatedAt: second }, false)).toBe('reinstated');
   expect(of({ detailsChangedAt: first, rescheduledAt: first, reinstatedAt: second })).toBe(
     'reinstated'
   );

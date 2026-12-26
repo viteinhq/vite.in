@@ -572,6 +572,7 @@
   "tell_failed": "That did not work. Select the text and copy it yourself.",
   "tell_moved": "New date: {title}",
   "tell_moved_link": "Does it still suit you? Confirm your response:",
+  "tell_new_date": "New date: {when}",
   "tell_changed": "Changed: {title}",
   "tell_changed_link": "The invitation says what is new:",
   "tell_cancelled": "Cancelled: {title}",

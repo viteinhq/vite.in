@@ -572,6 +572,7 @@
   "tell_failed": "Das hat nicht geklappt. Markiere den Text und kopiere ihn von Hand.",
   "tell_moved": "Neuer Termin: {title}",
   "tell_moved_link": "Passt es noch? Bestätige deine Antwort:",
+  "tell_new_date": "Neuer Termin: {when}",
   "tell_changed": "Geändert: {title}",
   "tell_changed_link": "Was neu ist, steht auf der Einladung:",
   "tell_cancelled": "Abgesagt: {title}",
