@@ -39,6 +39,26 @@ export default defineConfig({
   ],
   // Small images and fonts stay files. As part of a style sheet, the policy above would block them.
   build: { assetsInlineLimit: 0 },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            // The parts of a form are small, and a page needs most of them. As one file, they make
+            // the first visit of an invitation lighter than with a request for each.
+            codeSplitting: {
+              groups: [
+                {
+                  name: 'form',
+                  test: /src\/lib\/ui\/(Button|Choice|Field|FieldError|More|Notice|Select|Stepper|TextArea|TextField|early-value)\b/
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
   test: {
     expect: { requireAssertions: true },
     projects: [
