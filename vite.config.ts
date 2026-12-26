@@ -80,7 +80,10 @@ export default defineConfig({
           name: 'image',
           environment: 'node',
           include: ['tests/image/**/*.test.ts'],
-          testTimeout: 60_000
+          testTimeout: 60_000,
+          // One file after the other. They create and remove networks of Docker, and on Linux a
+          // browser on the same computer then ends what it is loading: ERR_NETWORK_CHANGED.
+          fileParallelism: false
         }
       }
     ]
