@@ -7,7 +7,7 @@ import type { NewEvent } from '#lib/server/db/events.ts';
 import { THEMES } from '../../src/lib/ui/themes.ts';
 import DE from '../../messages/de-CH.json' with { type: 'json' };
 import EN from '../../messages/en-GB.json' with { type: 'json' };
-import { change, createEvent, start } from './event.ts';
+import { change, createEvent, refuseChanges, start } from './event.ts';
 import { findOverflow } from './overflow.ts';
 
 test.describe.configure({ mode: 'parallel' });
@@ -212,6 +212,16 @@ test.describe('the section to share', () => {
     await expect(page.locator('#state')).toBeFocused();
     await expect(notice).toHaveCount(0);
     await expect(page.getByLabel(DE.share_message)).toHaveValue('Komm bitte!');
+  });
+
+  test('an error of the app is not shown as a lost connection', async ({ page }) => {
+    const { path } = await open(page);
+    await refuseChanges(path);
+    const answer = page.waitForResponse('**/host?/close');
+    await page.getByRole('button', { name: DE.host_close, exact: true }).click();
+    expect((await answer).status()).toBe(500);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(DE.error_title);
+    await expect(page.getByText(DE.host_connection)).toHaveCount(0);
   });
 
   test('says which picture the chat shows, and when saving helps', async ({ page }) => {
