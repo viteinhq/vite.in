@@ -506,6 +506,12 @@ test.describe('the printed invitation', () => {
         await page.goto(`${path}/host/print/card`);
         await page.evaluate(() => document.fonts.ready);
         expect(await darkestAround(page, page.locator('.code')), theme).toBe(255);
+        // What has no room is missing at the end, so the title begins inside of its place.
+        const above = await page.locator('.card .texts').evaluate((texts) => {
+          const title = texts.querySelector('.title')?.getBoundingClientRect();
+          return texts.getBoundingClientRect().top - (title?.top ?? -Infinity);
+        });
+        expect(above, theme).toBeLessThanOrEqual(0.5);
         const code = await readCode(await page.locator('.card').screenshot());
         expect(code?.data === invitation, theme).toBe(true);
       }
