@@ -6,7 +6,7 @@ Protokoll zu [1.9](../specs/1.9-erstes-fest.md). Kim geht alle Abläufe auf echt
 
 ## Vorbereitung
 - [ ] Die Instanz läuft nach [betrieb.md](../betrieb.md) über HTTPS, mit gesetztem `CREATE_CODE` und `OPERATOR_CONTACT`.
-- [ ] Sie zeigt den Stand des Zweigs. Vor dem Bauen auf dem Server `git switch spec/1.9-erstes-fest` ausführen, `git rev-parse --short HEAD` nennt den Commit für die Tabelle unten. Nach dem Zusammenführen `git switch main` und das [Update](../betrieb.md#update).
+- [ ] Sie zeigt den Stand des Zweigs. Vor dem Bauen auf dem Server `git switch claude/project-thread-xlremw` ausführen, `git rev-parse --short HEAD` nennt den Commit für die Tabelle unten. Nach dem Zusammenführen genügt das [Update](../betrieb.md#update), es wechselt selbst zu `main`.
 - [ ] Alle Angaben sind erfunden, auch Namen, Adressen und Bilder. Echte Gäste kommen erst darauf, wenn 1.9 auf `main` ist.
 - [ ] Pro Spalte gibt es ein eigenes Event mit Beginn in einigen Wochen, damit sich die Geräte nicht stören. Für die Abläufe der Gäste dient ein privates Fenster oder ein zweites Gerät.
 - [ ] Für S5 und S6 ist VoiceOver eingeschaltet, für S7 steht die Schriftgrösse auf 200 Prozent, für S8 ist die Verbindung gedrosselt, etwa mit «Langsames 4G» in den Entwicklerwerkzeugen von Chrome.

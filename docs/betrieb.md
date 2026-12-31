@@ -72,7 +72,7 @@ Der zweite Befehl endet, sobald beide Dienste bereit sind. Im Log steht danach `
 
 ### 5. HTTPS mit Caddy
 
-Der erste Befehl übernimmt das Beispiel aus dem Abschnitt [Hinter einem Proxy](#hinter-einem-proxy) mit der eigenen Domain. Es hält geheime Links aus den Logs. `$domain` stammt aus Schritt 3. In einer neuen Shell zuerst `domain=…` wiederholen.
+Der erste Befehl übernimmt das Beispiel aus dem Abschnitt [Hinter einem Proxy](#hinter-einem-proxy) mit der eigenen Domain. Es hält geheime Links aus den Logs. `$domain` stammt aus Schritt 3. In einer neuen Shell zuerst `cd /opt/vitein` und `domain=…` wiederholen.
 
 ```sh
 mkdir -p /etc/caddy
@@ -89,6 +89,8 @@ Das Beispiel schreibt ein Zugriffslog mit den IP-Adressen der Besucher. Wer es n
 
 ### 6. Prüfen
 
+Auch dieser Befehl braucht `$domain` aus Schritt 3:
+
 ```sh
 curl "https://$domain/healthz"
 ```
@@ -103,16 +105,35 @@ Die Antwort ist `ok`. Danach im Browser:
 
 ### Auf dem eigenen Rechner ausprobieren
 
-Das geht unter Linux ohne Server und ohne Domain. Schritt 1 entfällt, und in Schritt 3 heisst es `domain=fest.localhost`. Für solche Namen stellt Caddy selbst ein Zertifikat aus und fragt niemanden. Programme vertrauen ihm nur, wenn man ihnen das Stammzertifikat von Caddy nennt:
+Das geht unter Linux ohne Server und ohne Domain. Die Ports 80, 443 und 3000 müssen frei sein, und unter `/etc/caddy` darf noch nichts liegen. Mit Docker Desktop auf macOS oder Windows funktioniert `--network host` nicht ohne Weiteres, das ist nicht getestet. Von den Schritten oben gilt:
+
+- **Schritt 1** entfällt.
+- **Schritt 2** entfällt, wenn `docker compose version` schon eine Versionsnummer zeigt. `git`, `curl`, `openssl` und für das tägliche Backup `cron` braucht es trotzdem.
+- **Schritt 3** mit `domain=fest.localhost` in der ersten Zeile. Für solche Namen stellt Caddy selbst ein Zertifikat aus und fragt niemanden. In einer neuen Shell vor den Schritten 5 und 6 und vor dem Block hier zuerst `domain=fest.localhost` wiederholen.
+- **Schritte 4 und 5** wie oben.
+- **Schritt 6** mit diesem Block statt des Befehls `curl` von dort. Programme vertrauen dem Zertifikat nur, wenn man ihnen das Stammzertifikat von Caddy nennt:
 
 ```sh
 docker cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/caddy-root.crt
 curl --cacert /tmp/caddy-root.crt "https://$domain/healthz"
 ```
 
-Ein Browser zeigt eine Warnung, bis dieses Zertifikat dort importiert ist. Die Ports 80, 443 und 3000 müssen frei sein. Mit Docker Desktop auf macOS oder Windows funktioniert `--network host` nicht ohne Weiteres, das ist nicht getestet.
+Danach im Browser `https://fest.localhost/new` öffnen und weiter wie in Schritt 6. Der Browser zeigt eine Warnung, bis das Zertifikat dort importiert ist. Ein Handy erreicht diese Adresse nicht. Den Einladungslink darum in einem privaten Fenster öffnen, dort bist du ein fremder Gast.
 
-Zum Aufräumen, mit allen Daten: `docker rm --force caddy`, `docker volume rm caddy-data caddy-config` und in `/opt/vitein` `docker compose down --volumes`.
+[Backup](#backup), [Wiederherstellung](#wiederherstellung) und [Update](#update) gehen wie auf einem Server. Der Block unter «Backup» richtet auch hier einen täglichen Lauf ein.
+
+**Aufräumen.** Dieser Block löscht alles, was die Anleitung angelegt hat, samt allen Daten, Backups und `.env`:
+
+```sh
+docker rm --force caddy
+docker volume rm caddy-data caddy-config
+cd /opt/vitein && docker compose down --volumes --rmi local
+cd /
+rm -rf /opt/vitein /etc/caddy /var/backups/vitein
+rm -f /usr/local/sbin/vitein-backup /etc/cron.d/vitein /root/vitein-previous /tmp/caddy-root.crt
+```
+
+Die Images von Caddy und Postgres bleiben, weil andere Projekte sie benutzen könnten. Ein importiertes Zertifikat auch im Browser wieder entfernen.
 
 ## Zugangscode
 
@@ -127,14 +148,14 @@ Zum Aufräumen, mit allen Daten: `docker rm --force caddy`, `docker volume rm ca
 
 ## Backup
 
-Ein Backup besteht aus zwei Dateien, die zusammengehören: `….dump` mit der Datenbank und `….tar` mit den Bildern. Es entsteht jeden Tag und verschwindet nach 7 Tagen. Gelöschte Gästedaten sind so spätestens eine Woche später auch aus den Backups weg.
+Ein Backup besteht aus drei Dateien, die zusammengehören: `….dump` mit der Datenbank, `….tar` mit den Bildern und `….sha256` mit den Prüfsummen der beiden. Es entsteht jeden Tag und verschwindet nach 7 Tagen. Gelöschte Gästedaten sind so spätestens eine Woche später auch aus den Backups weg.
 
 **Einrichten:** Diesen Block einmal ausführen.
 
 ```sh
 cat > /usr/local/sbin/vitein-backup <<'EOF'
 #!/bin/sh
-# Saves the database first and the pictures right after it. Both files belong together.
+# Saves the database first, the pictures right after it, and then the checksums of both files.
 set -eu
 umask 077
 folder=/var/backups/vitein
@@ -142,11 +163,13 @@ name=$folder/vitein-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$folder"
 cd /opt/vitein
 # A backup that is not complete never gets its final name.
-trap 'rm -f "$name.dump.part" "$name.tar.part"' EXIT
+trap 'rm -f "$name.dump.part" "$name.tar.part" "$name.sha256.part"' EXIT
 docker compose --progress quiet exec -T db pg_dump --username=vitein --format=custom vitein > "$name.dump.part"
 docker compose --progress quiet cp app:/data/. - > "$name.tar.part"
 mv "$name.dump.part" "$name.dump"
 mv "$name.tar.part" "$name.tar"
+sha256sum "$name.dump" "$name.tar" > "$name.sha256.part"
+mv "$name.sha256.part" "$name.sha256"
 echo "Backup complete: $name"
 EOF
 chmod 755 /usr/local/sbin/vitein-backup
@@ -161,30 +184,64 @@ vitein-backup
 - Der letzte Befehl erstellt gleich das erste Backup und meldet `Backup complete`. Die App läuft dabei weiter.
 - **Zeiten:** Das tägliche Backup entsteht um 05:30 nach der Uhr des Servers, in der Schweiz also nach der Löschung um 03:17 UTC. Jede Stunde löscht die letzte Zeile, was 10'020 Minuten alt ist. Das sind 7 Tage weniger eine Stunde, damit nichts länger als 7 Tage liegt.
 - **Kontrolle:** `ls -l /var/backups/vitein` zeigt die Dateien und `journalctl -t vitein-backup` die Meldungen. Regelmässig nachsehen: Scheitert das Backup jeden Tag, ist nach einer Woche keines mehr da.
-- **Kopie ausserhalb des Servers:** Fällt der Server aus, sind auch die Backups darauf weg. Dieser Befehl holt sie auf einen anderen Rechner und löscht dort, was auf dem Server schon gelöscht ist. Er muss darum ebenfalls täglich laufen:
-
-  ```sh
-  rsync --archive --delete root@fest.example.com:/var/backups/vitein/ vitein-backup/
-  ```
-
-- **Schutz:** Backups enthalten Namen, Antworten und Angaben zu Allergien im Klartext. Der andere Rechner braucht darum einen verschlüsselten Datenträger. Für Snapshots des Anbieters gilt dieselbe Frist von 7 Tagen.
+- **Schutz:** Backups enthalten Namen, Antworten und Angaben zu Allergien im Klartext. Der andere Rechner braucht darum einen verschlüsselten Datenträger. Snapshots des Anbieters enthalten dieselben Daten. Auch sie dürfen höchstens 7 Tage bleiben.
 - `.env` ist nicht im Backup, siehe [Schritt 3](#3-code-holen-und-einstellen).
+
+**Kopie ausserhalb des Servers:** Fällt der Server aus, sind auch die Backups darauf weg. Darum holt sie ein anderer Rechner jede Stunde ab. Diesen Block dort einmal ausführen, mit der eigenen Domain. Es braucht `rsync`, `cron` und einen SSH-Schlüssel, der ohne Rückfrage funktioniert:
+
+```sh
+mkdir -p -m 700 "$HOME/vitein-backup"
+cat > "$HOME/vitein-backup-copy" <<'EOF'
+#!/bin/sh
+rsync --archive --exclude='*.part' root@fest.example.com:/var/backups/vitein/ "$HOME/vitein-backup/"
+find "$HOME/vitein-backup" -type f -name 'vitein-*' -mmin +10020 -delete
+EOF
+chmod 700 "$HOME/vitein-backup-copy"
+(crontab -l 2>/dev/null; echo '10 * * * * "$HOME/vitein-backup-copy"') | crontab -
+```
+
+- `rsync` behält Zeit und Rechte der Dateien. Der Rechner löscht darum selbst, was fast 7 Tage alt ist, auch wenn der Server nicht mehr antwortet. So gilt dieselbe Frist, solange der Rechner läuft. War er aus, löscht er bei der nächsten vollen Stunde und zehn Minuten.
+- Ist der Server ausgefallen, bleiben also höchstens 7 Tage für die Wiederherstellung.
+- Der Schlüssel öffnet den Server als `root`. Er gehört nur auf diesen Rechner.
 
 ## Wiederherstellung
 
-Die Wiederherstellung **ersetzt alles**, was in der Datenbank und unter `/data` steht. Auf einem neuen Server zuerst die Schritte 1 bis 4 [von oben](#von-der-leeren-maschine-zur-ersten-einladung) ausführen und beide Dateien des Backups nach `/var/backups/vitein` kopieren. `ORIGIN` muss gleich bleiben, sonst funktionieren verschickte Links nicht mehr. Die App muss dieselbe Version haben wie beim Backup oder eine neuere.
+Die Wiederherstellung **ersetzt alles**, was in der Datenbank und unter `/data` steht. `ORIGIN` muss gleich bleiben, sonst funktionieren verschickte Links nicht mehr. Die App muss dieselbe Version haben wie beim Backup oder eine neuere.
 
-In der ersten Zeile das gewünschte Backup einsetzen, ohne `.dump` und `.tar`:
+**Läuft die Datenbank noch,** zuerst mit `vitein-backup` den jetzigen Stand sichern. War die Wiederherstellung ein Irrtum, führt dieses Backup zurück.
+
+**Auf einem neuen Server** zuerst diese Schritte, sonst gleich weiter mit der Auswahl des Backups:
+
+1. Den Eintrag der Domain auf den neuen Server ändern und die [Schritte 1 und 2](#1-server-und-domain) ausführen.
+2. Aus [Schritt 3](#3-code-holen-und-einstellen) den Code holen. Statt des Blocks mit `openssl` die `.env` aus dem Passwortmanager nach `/opt/vitein/.env` kopieren und mit `chmod 600 /opt/vitein/.env` schützen. Fehlt sie, erzeugt der Block neue Werte. Das geht auch, aber dann gilt ein neuer Zugangscode, und alle Geräte geben ihn neu ein.
+3. [Schritt 4](#4-bauen-und-starten) ausführen.
+4. Auf dem neuen Server den Ordner anlegen:
+
+   ```sh
+   install -d -m 700 /var/backups/vitein
+   ```
+
+5. Auf dem Rechner mit der Kopie die Backups hochladen. Zeit und Rechte bleiben erhalten:
+
+   ```sh
+   rsync --archive --chown=root:root "$HOME/vitein-backup/" root@fest.example.com:/var/backups/vitein/
+   ```
+
+6. Wie unten beschrieben wiederherstellen.
+7. Danach [Schritt 5](#5-https-mit-caddy) und [Schritt 6](#6-prüfen) ausführen und das [Backup](#backup) neu einrichten, denn auch der tägliche Lauf fehlt auf dem neuen Server.
+
+**Backup auswählen:** `ls -l /var/backups/vitein` zeigt die Namen mit Datum und Uhrzeit. In dieser Zeile den gewünschten einsetzen, ohne `.dump`, `.tar` und `.sha256`:
 
 ```sh
 backup=/var/backups/vitein/vitein-20261231-053000
 ```
 
-Der nächste Block prüft zuerst, ob sich beide Dateien lesen lassen. Scheitert ein Schritt, führt er die folgenden nicht aus:
+Der nächste Block vergleicht zuerst die Prüfsummen und liest das ganze Backup der Datenbank. Scheitert ein Schritt, führt er die folgenden nicht aus. Ist ein Backup beschädigt oder unvollständig, bleiben die jetzigen Daten also stehen:
 
 ```sh
 cd /opt/vitein &&
-docker compose run --rm --no-deps -T db pg_restore --list < "$backup.dump" > /dev/null &&
+sha256sum --check --quiet "$backup.sha256" &&
+docker compose run --rm --no-deps -T db pg_restore --file=/dev/null < "$backup.dump" &&
 tar -tf "$backup.tar" > /dev/null &&
 docker compose down --volumes &&
 docker compose up --detach --wait db &&
@@ -195,6 +252,7 @@ docker compose up --detach --wait &&
 docker compose cp app:/data/. - | tar -tv --numeric-owner
 ```
 
+- Die Prüfsummen gelten für den Ordner `/var/backups/vitein`. Dort müssen alle drei Dateien liegen, auch auf einem neuen Server.
 - Zum Schluss erscheint die Liste der Bilder. Alle gehören `65532/65532`, dem Benutzer der App.
 - Danach eine Einladung mit Bild öffnen.
 - Beim Start löscht die App alle Events, deren Frist inzwischen abgelaufen ist. Was Gastgeber oder Gäste nach dem Backup selbst gelöscht haben, ist dagegen wieder da, siehe [Löschung](#löschung). Antworten und Änderungen seit dem Backup fehlen.
@@ -208,14 +266,17 @@ Vorher im `CHANGELOG.md` nachlesen, was sich ändert. Während des Neustarts ist
 cd /opt/vitein &&
 vitein-backup &&
 git rev-parse HEAD > /root/vitein-previous &&
+git switch main &&
 git pull --ff-only &&
 docker compose build &&
 docker compose pull db &&
-docker compose up --detach --wait &&
-docker image prune --force
+docker compose up --detach --wait
 ```
 
-Die alte Version endet, bevor die neue startet. Die Datenbank passt die neue Version beim Start selbst an. `docker image prune` löscht alte Images, die niemand mehr braucht. Wird der Speicherplatz knapp, leert `docker builder prune --force` zusätzlich den Zwischenspeicher vom Bauen.
+- Die alte Version endet, bevor die neue startet. Die Datenbank passt die neue Version beim Start selbst an.
+- `/root/vitein-previous` nennt danach die Version, die vorher lief, auch wenn das nach einer Rückkehr eine ältere war.
+- Bricht der Block nach `git pull` ab, läuft die alte Version weiter. Vor dem nächsten Versuch zuerst `git checkout --detach "$(cat /root/vitein-previous)"` ausführen, damit der Block wieder die laufende Version notiert.
+- **Platz schaffen:** `docker image prune --force` löscht alte Images ohne Namen, `docker builder prune --force` den Zwischenspeicher vom Bauen. Beide betreffen den ganzen Rechner. Darum nur auf einem Server ausführen, auf dem sonst nichts mit Docker läuft.
 
 **Zurück zur vorherigen Version:** Die ältere Version kennt den neuen Stand der Datenbank nicht. Darum gehört immer auch das Backup von vor dem Update dazu.
 
@@ -225,7 +286,7 @@ git checkout --detach "$(cat /root/vitein-previous)" &&
 docker compose build
 ```
 
-Danach das Backup [wiederherstellen](#wiederherstellung). Vor dem nächsten Update führt `git switch main` wieder zum aktuellen Stand.
+Danach das Backup von vor dem Update [wiederherstellen](#wiederherstellung). Damit ist auch diese Anleitung unter `/opt/vitein` die alte. Die aktuelle steht [auf GitHub](https://github.com/viteinhq/vite.in/blob/main/docs/betrieb.md). Das nächste Update geht wie oben, der Block wechselt selbst wieder zu `main`.
 
 **Caddy aktualisieren:** `docker pull caddy:2-alpine`, `docker rm --force caddy` und den Befehl `docker run` aus [Schritt 5](#5-https-mit-caddy) wiederholen. Das Zertifikat bleibt im Volume.
 

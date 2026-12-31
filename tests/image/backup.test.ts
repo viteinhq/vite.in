@@ -7,7 +7,8 @@ import {
   readFileSync,
   rmSync,
   statSync,
-  utimesSync
+  utimesSync,
+  writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -31,19 +32,20 @@ let port: number;
 let env: NodeJS.ProcessEnv;
 
 /** The block of commands in the guide that contains this text. */
-function commands(part: string): string {
+function commands(part: string, project = root): string {
   const blocks = [...guide.matchAll(/^```sh\n([\s\S]*?)^```$/gm)].map(([, block]) => block ?? '');
   const found = blocks.filter((block) => block.includes(part));
   if (found.length !== 1) throw new Error(`${found.length} blocks in the guide contain ${part}`);
   return (found[0] ?? '')
-    .replaceAll('/opt/vitein', root)
+    .replaceAll('/opt/vitein', project)
     .replaceAll('/var/backups/vitein', path.join(folder, 'backups'))
     .replaceAll('/usr/local/sbin/', `${folder}/bin/`)
-    .replaceAll('/etc/cron.d/', `${folder}/cron/`);
+    .replaceAll('/etc/cron.d/', `${folder}/cron/`)
+    .replaceAll('/root/', `${folder}/`);
 }
 
-const shell = async (script: string) => {
-  const { stdout } = await run('sh', ['-c', script], { env, cwd: root });
+const shell = async (script: string, more: NodeJS.ProcessEnv = {}, cwd = root) => {
+  const { stdout } = await run('sh', ['-c', script], { env: { ...env, ...more }, cwd });
   return stdout;
 };
 const backups = () => readdirSync(path.join(folder, 'backups')).sort();
@@ -102,9 +104,9 @@ test('a backup of the guide brings back events and pictures that belong to the a
 
   expect(await shell(commands('cat > /usr/local/sbin/vitein-backup'))).toContain('Backup complete');
   const files = backups();
-  expect(files).toHaveLength(2);
+  expect(files).toHaveLength(3);
   for (const file of files) {
-    expect(file).toMatch(/^vitein-\d{8}-\d{6}\.(dump|tar)$/);
+    expect(file).toMatch(/^vitein-\d{8}-\d{6}\.(dump|sha256|tar)$/);
     expect(statSync(path.join(folder, 'backups', file)).mode & 0o777).toBe(0o600);
   }
 
@@ -135,6 +137,54 @@ test('a backup of the guide brings back events and pictures that belong to the a
   expect(again.status).toBe(303);
 }, 600_000);
 
+test('a backup that is not complete changes nothing', async () => {
+  const restore = commands('pg_restore --username=vitein');
+  const name = path.join(folder, 'backups', backups()[0]?.replace('.dump', '') ?? '');
+  const [dump, tar, sums] = ['dump', 'tar', 'sha256'].map((type) =>
+    readFileSync(`${name}.${type}`)
+  ) as [Buffer, Buffer, Buffer];
+  const whole = { dump, tar };
+  // The first file of the archive begins after the entry of the folder, and ends with a block.
+  const size = parseInt(tar.subarray(512 + 124, 512 + 135).toString(), 8);
+  const firstFile = 512 + 512 + Math.ceil(size / 512) * 512;
+  expect(firstFile).toBeLessThan(tar.length - 1024);
+  const parts = [
+    ...[0, 0.25, 0.5, 0.75, 0.95].map((part) => ({
+      ...whole,
+      dump: dump.subarray(0, Math.floor(dump.length * part))
+    })),
+    { ...whole, dump: dump.subarray(0, -1) },
+    ...[0, 512, firstFile, firstFile + 700, tar.length - 1024, tar.length - 1].map((length) => ({
+      ...whole,
+      tar: tar.subarray(0, length)
+    }))
+  ];
+  await sql('create table still_here ()');
+  const attempt = async () => {
+    const result = await shell(`backup=${name}\n${restore}`).then(
+      () => 'restored',
+      () => 'stopped'
+    );
+    return { result, there: (await sql(`select to_regclass('still_here')`)).trim() };
+  };
+  const untouched = { result: 'stopped', there: 'still_here' };
+  for (const [index, part] of parts.entries()) {
+    writeFileSync(`${name}.dump`, part.dump);
+    writeFileSync(`${name}.tar`, part.tar);
+    expect({ index, ...(await attempt()) }).toEqual({ index, ...untouched });
+    // Also when the checksums are those of the incomplete files: a dump is read to its end.
+    if (part.tar !== whole.tar) continue;
+    await shell(`sha256sum ${name}.dump ${name}.tar > ${name}.sha256`);
+    expect({ index, ...(await attempt()) }).toEqual({ index, ...untouched });
+    writeFileSync(`${name}.sha256`, sums);
+  }
+  for (const [type, content] of Object.entries(whole)) writeFileSync(`${name}.${type}`, content);
+  rmSync(`${name}.sha256`);
+  expect(await attempt()).toEqual(untouched);
+  writeFileSync(`${name}.sha256`, sums);
+  expect((await request(port, { path: await pictureOn('/e/party') })).status).toBe(200);
+}, 300_000);
+
 test('no backup stays longer than seven days, and one that fails leaves nothing behind', async () => {
   const lines = readFileSync(path.join(folder, 'cron/vitein'), 'utf8').split('\n');
   const clean = lines.find((line) => line.includes('-delete')) ?? '';
@@ -143,7 +193,8 @@ test('no backup stays longer than seven days, and one that fails leaves nothing 
   const minutes = Number(/-mmin \+(\d+)/.exec(clean)?.[1]);
   expect(minutes + 60).toBeLessThanOrEqual(7 * 24 * 60);
 
-  const [old, recent] = backups().map((file) => path.join(folder, 'backups', file));
+  const [old, recent, ...others] = backups().map((file) => path.join(folder, 'backups', file));
+  for (const file of others) rmSync(file);
   if (!old || !recent) throw new Error('The backup is missing');
   const age = (file: string, more: number) => {
     const time = new Date(Date.now() - (minutes + more) * 60_000);
@@ -158,3 +209,73 @@ test('no backup stays longer than seven days, and one that fails leaves nothing 
   await expect(shell('vitein-backup')).rejects.toThrow();
   expect(backups()).toEqual([path.basename(recent)]);
 }, 120_000);
+
+/** Commands that only have to be there. Every call is a line in the file `calls`. */
+function pretend(names: string[], script = 'exit 0'): NodeJS.ProcessEnv {
+  const bin = mkdtempSync(path.join(folder, 'pretend-'));
+  for (const name of names) {
+    writeFileSync(path.join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  }
+  return { HOME: bin, PATH: `${bin}:${env.PATH}` };
+}
+
+test('a copy on another computer stays as long, also when the server does not answer', async () => {
+  const away = pretend(['rsync'], 'exit 1');
+  const home = away.HOME ?? '';
+  writeFileSync(
+    path.join(home, 'crontab'),
+    `#!/bin/sh\n[ "$1" = - ] && exec cat > "$HOME/jobs"\nexit 1\n`,
+    { mode: 0o755 }
+  );
+  await shell(commands('vitein-backup-copy'), away);
+  expect(readFileSync(path.join(home, 'jobs'), 'utf8')).toBe(
+    '10 * * * * "$HOME/vitein-backup-copy"\n'
+  );
+  const copy = path.join(home, 'vitein-backup');
+  expect(statSync(copy).mode & 0o777).toBe(0o700);
+  for (const [name, minutes] of [
+    ['vitein-old.dump', 7 * 24 * 60 - 58],
+    ['vitein-new.dump', 7 * 24 * 60 - 62]
+  ] as const) {
+    const time = new Date(Date.now() - minutes * 60_000);
+    writeFileSync(path.join(copy, name), '');
+    utimesSync(path.join(copy, name), time, time);
+  }
+  await shell('"$HOME/vitein-backup-copy"', away);
+  expect(readdirSync(copy)).toEqual(['vitein-new.dump']);
+}, 30_000);
+
+test('an update names the version that ran before, also after a return to an older one', async () => {
+  const [origin, project] = [path.join(folder, 'origin'), path.join(folder, 'project')];
+  const tools = pretend(['docker', 'vitein-backup']);
+  const git = async (cwd: string, command: string) =>
+    (
+      await shell(
+        `git -c user.name=Kim -c user.email=kim@example.com -c commit.gpgsign=false ${command}`,
+        tools,
+        cwd
+      )
+    ).trim();
+  const head = (cwd: string) => git(cwd, 'rev-parse HEAD');
+  const publish = async () => {
+    await git(origin, 'commit --quiet --allow-empty --message=Version');
+    return head(origin);
+  };
+  const previous = () => readFileSync(path.join(folder, 'vitein-previous'), 'utf8').trim();
+  const update = () => shell(commands('git pull', project), tools, project);
+
+  mkdirSync(origin);
+  await git(origin, 'init --quiet --initial-branch=main');
+  const first = await publish();
+  await git(folder, `clone --quiet ${origin} ${project}`);
+  const second = await publish();
+  await update();
+  expect({ now: await head(project), before: previous() }).toEqual({ now: second, before: first });
+
+  await shell(commands('git checkout --detach', project), tools, project);
+  expect(await head(project)).toBe(first);
+  const third = await publish();
+  await update();
+  expect({ now: await head(project), before: previous() }).toEqual({ now: third, before: first });
+  expect(await git(project, 'branch --show-current')).toBe('main');
+}, 30_000);
