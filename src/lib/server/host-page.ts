@@ -36,7 +36,7 @@ export function pageNumber({ url }: RequestEvent): number {
   return /^\d{1,3}$/.test(text) ? Number(text) : 1;
 }
 
-const COOKIE = 'host_done';
+export const DONE_COOKIE = 'host_done';
 /** What a host has done with a response, or that there is nothing left to do it with. */
 const DONE = ['added', 'changed', 'confirmed', 'removed', 'gone'] as const;
 export type Done = (typeof DONE)[number];
@@ -53,14 +53,14 @@ const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>) => ({
 /** Leads back to all guests. The page says once what has happened, and its address never does. */
 export function finish(event: RequestEvent<{ public_id: string }>, done: Done): never {
   const { path, ...rules } = rulesFor(event);
-  event.cookies.set(COOKIE, done, { ...rules, path, maxAge: MAX_AGE });
+  event.cookies.set(DONE_COOKIE, done, { ...rules, path, maxAge: MAX_AGE });
   redirect(303, path);
 }
 
 /** What the page has to say, only once. */
 export function takeDone(event: RequestEvent<{ public_id: string }>): Done | undefined {
-  const value = event.cookies.get(COOKIE);
+  const value = event.cookies.get(DONE_COOKIE);
   if (value === undefined) return undefined;
-  event.cookies.delete(COOKIE, rulesFor(event));
+  event.cookies.delete(DONE_COOKIE, rulesFor(event));
   return DONE.find((done) => done === value);
 }

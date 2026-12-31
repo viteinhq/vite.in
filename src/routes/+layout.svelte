@@ -6,7 +6,9 @@
   import '@fontsource-variable/instrument-sans';
   import '#lib/ui/tokens.css';
   import '#lib/ui/base.css';
+  import { resolve } from '$app/paths';
   import { page } from '$app/state';
+  import { m } from '#lib/paraglide/messages.js';
   import LanguageSwitch from '#lib/ui/LanguageSwitch.svelte';
   import type { LayoutProps } from './$types';
 
@@ -31,6 +33,10 @@
 
   <footer>
     <LanguageSwitch />
+    <!-- In a new tab, so that a form that is half filled in stays as it is. -->
+    <a class="standalone" href={resolve('/privacy')} target="_blank" rel="noreferrer">
+      {m.privacy_title()}
+    </a>
   </footer>
 </div>
 
@@ -46,9 +52,19 @@
   }
 
   footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
     inline-size: 100%;
     max-inline-size: calc(var(--measure) + 2 * var(--gutter));
     margin-inline: auto;
     padding: var(--space-4) calc(var(--gutter) - var(--space-3));
+  }
+
+  /* The same space around the text as in the language switch. */
+  footer a {
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
   }
 </style>
