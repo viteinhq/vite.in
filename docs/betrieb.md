@@ -1,22 +1,233 @@
 # Betrieb
 
-Alles für Betreiber: Start, Einstellungen, Betrieb.
+Alles für Betreiber: eine Instanz einrichten, sichern und aktualisieren, danach alle Einstellungen und Einzelheiten.
 
-## Start mit Docker Compose
+## Von der leeren Maschine zur ersten Einladung
 
-`compose.yaml` startet die App und Postgres. Solange es kein veröffentlichtes Image gibt, baut Docker es beim ersten Start aus diesem Ordner.
+Diese Anleitung richtet eine kleine Instanz für private Feste ein: ein Server, darauf die App, Postgres und Caddy als Proxy für HTTPS. Solange es kein veröffentlichtes Image gibt, baut Docker es auf dem Server aus dem Code.
 
-1. Im Ordner von `compose.yaml` eine Datei `.env` anlegen:
+Alle Befehle laufen als `root` auf dem Server. `sudo -i` öffnet eine solche Shell. Ersetzen musst du nur, was in einem Schritt erwähnt ist.
 
-   ```sh
-   ORIGIN=https://example.com
-   POSTGRES_PASSWORD=
-   ```
+### 1. Server und Domain
 
-2. Als `POSTGRES_PASSWORD` die Ausgabe von `openssl rand -hex 32` eintragen. Es gibt keinen Standardwert. Das Passwort wird Teil einer Adresse, darum nur Buchstaben und Ziffern verwenden. Postgres übernimmt es beim ersten Start, eine spätere Änderung in `.env` allein genügt nicht.
-3. `docker compose up --detach --wait` ausführen. Der Befehl endet, sobald beide Dienste bereit sind.
+- **Server:** Debian 13 oder Ubuntu 24.04, mindestens 2 GB Arbeitsspeicher (warum, steht unter [Bilder](#bilder)) und 20 GB Speicherplatz. Er steht am besten in der Schweiz oder der EU, denn er speichert Daten von Gästen.
+- **Domain:** Eine eigene Subdomain, etwa `fest.example.com`. Beim Anbieter der Domain einen Eintrag `A` mit der IPv4-Adresse des Servers anlegen. Einen Eintrag `AAAA` nur, wenn der Server über IPv6 erreichbar ist.
+- **Ports:** Von aussen erreichbar sind nur 22 (SSH), 80 und 443. Viele Anbieter haben dafür eine Firewall in ihrer Verwaltung. Port 80 braucht Caddy für das Zertifikat.
+- **Zugang:** Anmeldung über SSH nur mit Schlüssel, nicht mit Passwort. Sicherheitsupdates des Betriebssystems automatisch einspielen lassen.
 
-Die App ist danach nur auf demselben Rechner erreichbar, unter `127.0.0.1:3000`. Ein Proxy davor übernimmt HTTPS. In `.env` ändert `PORT` den Port auf dem Rechner, im Container bleibt es 3000. `RETENTION_DAYS` und `BODY_SIZE_LIMIT` lassen sich dort ebenfalls setzen, `DATABASE_URL` setzt `compose.yaml` selbst.
+### 2. Docker installieren
+
+Die Befehle folgen der [Anleitung von Docker](https://docs.docker.com/engine/install/) und gelten für Debian und Ubuntu:
+
+```sh
+apt-get update
+apt-get install --yes ca-certificates cron curl git openssl rsync
+install -m 0755 -d /etc/apt/keyrings
+. /etc/os-release
+curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list
+apt-get update
+apt-get install --yes docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+`docker compose version` zeigt danach eine Versionsnummer.
+
+### 3. Code holen und einstellen
+
+```sh
+git clone https://github.com/viteinhq/vite.in.git /opt/vitein
+cd /opt/vitein
+```
+
+In der ersten Zeile des nächsten Blocks die eigene Domain einsetzen und bei `OPERATOR_CONTACT` den eigenen Namen und die eigene Adresse. Der Block erzeugt das Passwort der Datenbank und den Zugangscode selbst:
+
+```sh
+domain=fest.example.com
+install -m 600 /dev/null .env
+cat > .env <<EOF
+ORIGIN=https://$domain
+POSTGRES_PASSWORD=$(openssl rand -hex 32)
+CREATE_CODE=$(openssl rand -hex 16)
+OPERATOR_CONTACT=Kim Muster <kim@example.com>
+EOF
+```
+
+- `.env` enthält das Passwort und den Code. Nur `root` darf die Datei lesen, und Git ignoriert sie. Eine Kopie gehört in den Passwortmanager, nicht zu den Backups.
+- Das Passwort wird Teil einer Adresse, darum nur Buchstaben und Ziffern verwenden. Postgres übernimmt es beim ersten Start, eine spätere Änderung in `.env` allein genügt nicht.
+- Den Code brauchen alle, die Einladungen erstellen dürfen, Gäste nie, siehe [Zugangscode](#zugangscode). `grep CREATE_CODE .env` zeigt ihn an.
+- In `.env` lassen sich auch `POWERED_BY`, `RETENTION_DAYS`, `BODY_SIZE_LIMIT` und `PORT` setzen, siehe [Einstellungen](#einstellungen). `PORT` ändert den Port auf dem Rechner, im Container bleibt es 3000. `DATABASE_URL` setzt `compose.yaml` selbst. Docker Compose deutet ein `$` in `.env` als Anfang einer Variable, darum keines verwenden.
+
+### 4. Bauen und starten
+
+```sh
+docker compose build
+docker compose up --detach --wait
+docker compose logs app
+```
+
+Der zweite Befehl endet, sobald beide Dienste bereit sind. Im Log steht danach `Listening on`, aber keine Warnung zu `CREATE_CODE` oder `OPERATOR_CONTACT`. Die App ist jetzt nur auf dem Server selbst erreichbar, unter `127.0.0.1:3000`.
+
+**Arbeitsspeicher beim Bauen:** Gemessen auf x64 mit zwei Kernen gelingen die Schritte des Baus mit einer Grenze von 1000 MiB, mit 800 MiB nicht. Docker selbst belegt daneben höchstens 500 MiB, App und Datenbank im Leerlauf rund 100 MiB. Zusammen passt das in 2 GB, aber ohne viel Reserve. Auf einem Server mit genau 2 GB ist es noch nicht gemessen. Darum nicht bauen, während viele Gäste antworten. Bricht der Bau mit `Killed` ab, läuft die bisherige Version weiter.
+
+### 5. HTTPS mit Caddy
+
+Der erste Befehl übernimmt das Beispiel aus dem Abschnitt [Hinter einem Proxy](#hinter-einem-proxy) mit der eigenen Domain. Es hält geheime Links aus den Logs. `$domain` stammt aus Schritt 3. In einer neuen Shell zuerst `domain=…` wiederholen.
+
+```sh
+mkdir -p /etc/caddy
+sed -n '/^```caddyfile$/,/^```$/p' docs/betrieb.md | sed -e '1d;$d' -e "s/^example\.com {/$domain {/" > /etc/caddy/Caddyfile
+docker run --detach --name caddy --restart unless-stopped --network host \
+  --log-opt max-size=10m --log-opt max-file=3 \
+  --volume /etc/caddy:/etc/caddy:ro --volume caddy-data:/data --volume caddy-config:/config \
+  caddy:2-alpine
+```
+
+Caddy holt das Zertifikat von selbst und erneuert es. Das klappt erst, wenn der Eintrag der Domain auf den Server zeigt. `docker logs caddy` nennt sonst den Grund. Zertifikate stehen in öffentlichen Verzeichnissen, die Subdomain ist also kein Geheimnis. Nach einer Änderung an `/etc/caddy/Caddyfile` genügt `docker exec caddy caddy reload --config /etc/caddy/Caddyfile`.
+
+Das Beispiel schreibt ein Zugriffslog mit den IP-Adressen der Besucher. Wer es nicht braucht, entfernt den Block `log` innerhalb der Domain, nicht jenen am Anfang der Datei.
+
+### 6. Prüfen
+
+```sh
+curl "https://$domain/healthz"
+```
+
+Die Antwort ist `ok`. Danach im Browser:
+
+1. `https://fest.example.com/new` öffnen. Die Seite verlangt den Zugangscode und nennt den Kontakt.
+2. Code eingeben, eine Einladung mit erfundenen Angaben erstellen, ein Bild hochladen und veröffentlichen.
+3. Den Einladungslink auf dem Handy öffnen, ohne WLAN.
+4. Das erste [Backup](#backup) einrichten, bevor echte Gäste antworten.
+5. Die Einladung wieder löschen.
+
+### Auf dem eigenen Rechner ausprobieren
+
+Das geht unter Linux ohne Server und ohne Domain. Schritt 1 entfällt, und in Schritt 3 heisst es `domain=fest.localhost`. Für solche Namen stellt Caddy selbst ein Zertifikat aus und fragt niemanden. Programme vertrauen ihm nur, wenn man ihnen das Stammzertifikat von Caddy nennt:
+
+```sh
+docker cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/caddy-root.crt
+curl --cacert /tmp/caddy-root.crt "https://$domain/healthz"
+```
+
+Ein Browser zeigt eine Warnung, bis dieses Zertifikat dort importiert ist. Die Ports 80, 443 und 3000 müssen frei sein. Mit Docker Desktop auf macOS oder Windows funktioniert `--network host` nicht ohne Weiteres, das ist nicht getestet.
+
+Zum Aufräumen, mit allen Daten: `docker rm --force caddy`, `docker volume rm caddy-data caddy-config` und in `/opt/vitein` `docker compose down --volumes`.
+
+## Zugangscode
+
+- **Wozu:** Mit `CREATE_CODE` erstellt nur eine neue Einladung, wer den Code kennt. Gäste brauchen ihn nie. Bearbeiten, Veröffentlichen und Verwalten hängen weiterhin nur am Gastgeberlink. Der Code gibt kein Recht an bestehenden Events.
+- **Lang und zufällig:** `openssl rand -hex 16` erzeugt einen guten Code. Einen Satz oder ein bekanntes Wort könnte jemand erraten.
+- **Dauer:** Nach der Eingabe merkt sich das Gerät den Zugang 30 Tage.
+- **Wechseln:** Den Wert in `.env` ersetzen und `docker compose up --detach --wait` ausführen. Damit endet der Zugang auf allen Geräten.
+- **Sperre:** Nach 20 falschen Versuchen in einer Stunde nimmt die App eine Viertelstunde lang keinen Code an, auch nicht den richtigen. Sie zählt alle Absender zusammen, denn hinter einem Proxy kennt sie deren Adresse nicht verlässlich. Ein Fremder kann neue Zugänge so vorübergehend sperren. Wer schon Zugang hat, merkt nichts davon, und Gäste auch nicht.
+- **Zählung:** Sie steht nur im Arbeitsspeicher. Ein Neustart setzt sie zurück, und mehrere Container zählen je für sich.
+- **Ohne Code:** Die App startet, aber alle, die die Adresse kennen, dürfen Einladungen erstellen. Das Log warnt bei jedem Start mit `CREATE_CODE is not set`.
+- **Nicht stattdessen ein Passwort am Proxy:** Damit könnten auch Gäste und die Vorschau in Chats die Einladung nicht öffnen.
+
+## Backup
+
+Ein Backup besteht aus zwei Dateien, die zusammengehören: `….dump` mit der Datenbank und `….tar` mit den Bildern. Es entsteht jeden Tag und verschwindet nach 7 Tagen. Gelöschte Gästedaten sind so spätestens eine Woche später auch aus den Backups weg.
+
+**Einrichten:** Diesen Block einmal ausführen.
+
+```sh
+cat > /usr/local/sbin/vitein-backup <<'EOF'
+#!/bin/sh
+# Saves the database first and the pictures right after it. Both files belong together.
+set -eu
+umask 077
+folder=/var/backups/vitein
+name=$folder/vitein-$(date +%Y%m%d-%H%M%S)
+mkdir -p "$folder"
+cd /opt/vitein
+# A backup that is not complete never gets its final name.
+trap 'rm -f "$name.dump.part" "$name.tar.part"' EXIT
+docker compose --progress quiet exec -T db pg_dump --username=vitein --format=custom vitein > "$name.dump.part"
+docker compose --progress quiet cp app:/data/. - > "$name.tar.part"
+mv "$name.dump.part" "$name.dump"
+mv "$name.tar.part" "$name.tar"
+echo "Backup complete: $name"
+EOF
+chmod 755 /usr/local/sbin/vitein-backup
+cat > /etc/cron.d/vitein <<'EOF'
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 5 * * * root vitein-backup 2>&1 | logger -t vitein-backup
+0 * * * * root find /var/backups/vitein -type f -name 'vitein-*' -mmin +10020 -delete 2>&1 | logger -t vitein-backup
+EOF
+vitein-backup
+```
+
+- Der letzte Befehl erstellt gleich das erste Backup und meldet `Backup complete`. Die App läuft dabei weiter.
+- **Zeiten:** Das tägliche Backup entsteht um 05:30 nach der Uhr des Servers, in der Schweiz also nach der Löschung um 03:17 UTC. Jede Stunde löscht die letzte Zeile, was 10'020 Minuten alt ist. Das sind 7 Tage weniger eine Stunde, damit nichts länger als 7 Tage liegt.
+- **Kontrolle:** `ls -l /var/backups/vitein` zeigt die Dateien und `journalctl -t vitein-backup` die Meldungen. Regelmässig nachsehen: Scheitert das Backup jeden Tag, ist nach einer Woche keines mehr da.
+- **Kopie ausserhalb des Servers:** Fällt der Server aus, sind auch die Backups darauf weg. Dieser Befehl holt sie auf einen anderen Rechner und löscht dort, was auf dem Server schon gelöscht ist. Er muss darum ebenfalls täglich laufen:
+
+  ```sh
+  rsync --archive --delete root@fest.example.com:/var/backups/vitein/ vitein-backup/
+  ```
+
+- **Schutz:** Backups enthalten Namen, Antworten und Angaben zu Allergien im Klartext. Der andere Rechner braucht darum einen verschlüsselten Datenträger. Für Snapshots des Anbieters gilt dieselbe Frist von 7 Tagen.
+- `.env` ist nicht im Backup, siehe [Schritt 3](#3-code-holen-und-einstellen).
+
+## Wiederherstellung
+
+Die Wiederherstellung **ersetzt alles**, was in der Datenbank und unter `/data` steht. Auf einem neuen Server zuerst die Schritte 1 bis 4 [von oben](#von-der-leeren-maschine-zur-ersten-einladung) ausführen und beide Dateien des Backups nach `/var/backups/vitein` kopieren. `ORIGIN` muss gleich bleiben, sonst funktionieren verschickte Links nicht mehr. Die App muss dieselbe Version haben wie beim Backup oder eine neuere.
+
+In der ersten Zeile das gewünschte Backup einsetzen, ohne `.dump` und `.tar`:
+
+```sh
+backup=/var/backups/vitein/vitein-20261231-053000
+```
+
+Der nächste Block prüft zuerst, ob sich beide Dateien lesen lassen. Scheitert ein Schritt, führt er die folgenden nicht aus:
+
+```sh
+cd /opt/vitein &&
+docker compose run --rm --no-deps -T db pg_restore --list < "$backup.dump" > /dev/null &&
+tar -tf "$backup.tar" > /dev/null &&
+docker compose down --volumes &&
+docker compose up --detach --wait db &&
+docker compose exec -T db pg_restore --username=vitein --dbname=vitein --exit-on-error --single-transaction < "$backup.dump" &&
+docker compose create app &&
+docker compose cp - app:/data < "$backup.tar" &&
+docker compose up --detach --wait &&
+docker compose cp app:/data/. - | tar -tv --numeric-owner
+```
+
+- Zum Schluss erscheint die Liste der Bilder. Alle gehören `65532/65532`, dem Benutzer der App.
+- Danach eine Einladung mit Bild öffnen.
+- Beim Start löscht die App alle Events, deren Frist inzwischen abgelaufen ist. Was Gastgeber oder Gäste nach dem Backup selbst gelöscht haben, ist dagegen wieder da, siehe [Löschung](#löschung). Antworten und Änderungen seit dem Backup fehlen.
+- Eine Wiederherstellung einmal üben, bevor es ernst ist, am besten [auf dem eigenen Rechner](#auf-dem-eigenen-rechner-ausprobieren) mit erfundenen Daten.
+
+## Update
+
+Vorher im `CHANGELOG.md` nachlesen, was sich ändert. Während des Neustarts ist die App einige Sekunden nicht erreichbar.
+
+```sh
+cd /opt/vitein &&
+vitein-backup &&
+git rev-parse HEAD > /root/vitein-previous &&
+git pull --ff-only &&
+docker compose build &&
+docker compose pull db &&
+docker compose up --detach --wait &&
+docker image prune --force
+```
+
+Die alte Version endet, bevor die neue startet. Die Datenbank passt die neue Version beim Start selbst an. `docker image prune` löscht alte Images, die niemand mehr braucht. Wird der Speicherplatz knapp, leert `docker builder prune --force` zusätzlich den Zwischenspeicher vom Bauen.
+
+**Zurück zur vorherigen Version:** Die ältere Version kennt den neuen Stand der Datenbank nicht. Darum gehört immer auch das Backup von vor dem Update dazu.
+
+```sh
+cd /opt/vitein &&
+git checkout --detach "$(cat /root/vitein-previous)" &&
+docker compose build
+```
+
+Danach das Backup [wiederherstellen](#wiederherstellung). Vor dem nächsten Update führt `git switch main` wieder zum aktuellen Stand.
+
+**Caddy aktualisieren:** `docker pull caddy:2-alpine`, `docker rm --force caddy` und den Befehl `docker run` aus [Schritt 5](#5-https-mit-caddy) wiederholen. Das Zertifikat bleibt im Volume.
 
 ## Image
 
@@ -29,12 +240,15 @@ Die App ist danach nur auf demselben Rechner erreichbar, unter `127.0.0.1:3000`.
 
 ## Einstellungen
 
-Alle Einstellungen kommen beim Start aus Umgebungsvariablen. Fehlt eine Pflichtangabe oder ist ein Wert in dieser Tabelle ungültig, startet die App nicht und nennt Variable, Grund und ein Beispiel.
+Alle Einstellungen kommen beim Start aus Umgebungsvariablen. Fehlt eine Pflichtangabe oder ist ein Wert in dieser Tabelle ungültig, startet die App nicht und nennt Variable, Grund und ein Beispiel. Eine leere Angabe gilt als nicht gesetzt.
 
 | Variable | Pflicht | Standard | Regel |
 | --- | --- | --- | --- |
 | `ORIGIN` | ja | keiner | Öffentliche Adresse mit `http://` oder `https://`, ohne Pfad, etwa `https://example.com`. Alle Links beginnen damit, und nur Formulare von dieser Adresse werden angenommen |
 | `DATABASE_URL` | ja | keiner | Postgres-Verbindung, etwa `postgres://USER:PASSWORD@localhost:5432/vitein` |
+| `CREATE_CODE` | nein | keiner | Zugangscode für alle, die Einladungen erstellen, 12 bis 200 Zeichen auf einer Zeile. Leerzeichen am Anfang und Ende zählen nicht. Am besten die Ausgabe von `openssl rand -hex 16`. Fehlt er, dürfen alle Einladungen erstellen, und das Log warnt beim Start, siehe [Zugangscode](#zugangscode) |
+| `OPERATOR_CONTACT` | nein | keiner | Wer die Instanz betreibt, mit E-Mail-Adresse oder einer Adresse mit `https://`, etwa `Kim Muster <kim@example.com>`. Steht öffentlich auf der Seite `/privacy` und dort, wo die App den Zugangscode verlangt. Fehlt die Angabe, warnt das Log beim Start |
+| `POWERED_BY` | nein | `on` | `off` entfernt den Hinweis «Erstellt mit vite.in» am Ende der Einladungen. Erlaubt sind nur `on` und `off` |
 | `PORT` | nein | `3000` | Port, auf dem die App Anfragen annimmt, 1 bis 65535 |
 | `RETENTION_DAYS` | nein | `30` | So viele Tage nach dem Event werden die Daten gelöscht, 1 bis 365. Eine Änderung gilt für neue Events und für solche, deren Beginn oder Ende sich danach ändert oder die danach veröffentlicht werden. Absagen und eine Absage zurücknehmen ändern das Datum der Löschung nicht. Andere Angaben ändern es ebenfalls nicht, ausser bei Entwürfen |
 | `DATA_DIR` | nein | `/data` | Ordner für die Bilder der Einladungen, als vollständiger Pfad. Er muss bestehen und dem Benutzer der App gehören. Fehlt er, startet die App trotzdem, siehe [Bilder](#bilder) |
@@ -112,7 +326,7 @@ Bei SIGTERM nimmt die App keine neuen Anfragen an, beantwortet die laufenden inn
 - **Wann:** Die App löscht Events, deren Frist abgelaufen ist, bei jedem Start und täglich um 03:17 UTC, zusammen mit Fragen, Antworten, Links und Bildern. War sie um diese Zeit aus, holt sie den Lauf nach dem Start nach. Das Datum der Löschung steht auf der Einladung. Ab dann ist das Event nicht mehr erreichbar, gelöscht wird es beim nächsten Lauf. Der Gastgeber kann sein Event auch sofort löschen.
 - **Log:** Es nennt nur die Anzahl, etwa `Expired events deleted: 3`. Mit `Expired events that could not be deleted: 1` oder `The expired events could not be read` ist etwas gescheitert, der Code in Klammern stammt von Postgres. Lassen sich einzelne Events nicht löschen, löscht der Lauf die übrigen trotzdem. Was übrig bleibt, versucht der nächste Lauf erneut. Steht dieselbe Zeile jeden Tag im Log, die Ursache in der Datenbank suchen.
 - **Uhr:** Es zählt die Uhr von Postgres. Weicht jene der App um mehr als fünf Minuten ab, löscht der Lauf nichts und schreibt einen Fehler ins Log. Dann die Uhren beider Rechner stellen, etwa mit NTP, und die App neu starten. Laufen App und Postgres auf demselben Rechner, haben sie dieselbe Uhr. Geht sie falsch, bemerkt die App das nicht.
-- **Backups** enthalten gelöschte Daten und Bilder, bis sie selbst ablaufen. Sie darum nur so lange aufbewahren wie nötig. Nach einer Wiederherstellung löscht der nächste Start alle Events, deren Frist inzwischen abgelaufen ist. Events, die ein Gastgeber vor der Frist gelöscht hat, sind dagegen wieder da, bis ihre Frist abläuft.
+- **Backups** enthalten gelöschte Daten und Bilder, bis sie selbst ablaufen. Sie darum nur so lange aufbewahren wie nötig. Nach einer Wiederherstellung löscht der nächste Start alle Events, deren Frist inzwischen abgelaufen ist. Events, die ein Gastgeber vor der Frist gelöscht hat, sind dagegen wieder da, bis ihre Frist abläuft, ebenso Antworten, die ein Gast gelöscht hat.
 - **Heruntergeladene Gästelisten** liegen ausserhalb von vite.in. Die App löscht sie nicht, auch nicht nach Ablauf der Frist. Gastgeber sehen diesen Hinweis neben dem Knopf.
 - **Aufgaben** plant [pg-boss](https://github.com/timgit/pg-boss) in derselben Datenbank, im Schema `pgboss`. Seine Tabellen enthalten keine Angaben zu Events oder Gästen. Kann pg-boss nicht starten, läuft die App trotzdem, schreibt `A background job failed` ins Log und versucht es spätestens jede Minute erneut. Bis dahin löscht nur der Start. Dieselbe Zeile wiederholt sich auch, wenn die Datenbank im Betrieb ausfällt, mehrmals pro Minute, bis sie wieder da ist. Danach arbeitet pg-boss von selbst weiter.
 
