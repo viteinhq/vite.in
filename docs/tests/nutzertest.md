@@ -5,7 +5,7 @@ Diese Anleitung gehört zu [1.9](../specs/1.9-erstes-fest.md). Mit ihr prüft Ki
 1. Fünf Testpersonen ohne Vorwissen veröffentlichen eine Einladung, mindestens vier davon in zwei Minuten und ohne Hilfe.
 2. Eine Zusage dauert auf dem Handy unter 30 Sekunden.
 
-Der Test beginnt erst nach der Freigabe von 1.9. Die Abläufe hier entsprechen der App nach Paket 1.7. Die Pakete 1.8 und 1.9 ändern sie noch. Darum gehört ein Probelauf zur Vorbereitung.
+Der Test beginnt erst nach der Freigabe von 1.9. Die Abläufe hier entsprechen der App nach Paket 1.9. Zur Vorbereitung gehört ein Probelauf.
 
 ## Wer mitmacht
 - Fünf Personen, einzeln, je etwa 30 Minuten.
@@ -16,7 +16,7 @@ Der Test beginnt erst nach der Freigabe von 1.9. Die Abläufe hier entsprechen d
 ## Vorbereitung
 
 **Einmal vor dem ersten Test**
-- [ ] Die Instanz ist über HTTPS erreichbar und zeigt den Stand, den echte Gäste erhalten.
+- [ ] Die Instanz ist über HTTPS erreichbar und zeigt den Stand, den echte Gäste erhalten. `CREATE_CODE` ist gesetzt.
 - [ ] Ein Datum in drei bis sechs Wochen ist gewählt und auf Karte 1 eingesetzt, mit Wochentag.
 - [ ] Die Einladung für den Gastteil ist veröffentlicht: Fest, Datum, Uhrzeit und Ort sind erfunden, zwei Begleitpersonen sind erlaubt, es gibt keine eigenen Fragen und keine Antwortfrist. Alle fünf Personen erhalten dieselbe.
 - [ ] Der Gastgeberlink dieser Einladung ist aufbewahrt.
@@ -27,8 +27,8 @@ Der Test beginnt erst nach der Freigabe von 1.9. Die Abläufe hier entsprechen d
 - [ ] Blatt mit einem Kürzel von P1 bis P5 bereitlegen, dazu eine Stoppuhr mit Zwischenzeit.
 - [ ] Am besten dient das eigene Handy der Person, weil sie dessen Tastatur kennt. Sonst ein Testgerät ohne gespeicherte Eingaben.
 - [ ] Ein privates Fenster im normalen Browser öffnen, nicht im Browser einer Chat-App. Die Sprache der Seite ist Deutsch.
-- [ ] Verlangt die Instanz einen Zugangscode, gibt ihn die Moderation in diesem Fenster selbst ein, bevor die Person das Handy erhält. Er gehört nicht zur Aufgabe und nicht zur Zeit.
-- [ ] Die Startseite ist offen.
+- [ ] Die Moderation öffnet in diesem Fenster `/new`, gibt den Zugangscode selbst ein und wartet auf das leere Formular, bevor die Person das Handy erhält. Der Code gehört nicht zur Aufgabe und nicht zur Zeit. Das Gerät merkt sich den Zugang, solange das private Fenster offen ist.
+- [ ] Danach ist wieder die Startseite offen.
 
 ## Ablauf mit Text für die Moderation
 
@@ -139,7 +139,7 @@ Jeder Satz und jede Geste, die etwas über die Bedienung verrät, auch die Frage
 | 3 | Welchen Weg wählt sie? **Verschickt sie den Einladungslink oder den Gastgeberlink?** |
 | 4 | Nennt sie die Zahl der Personen oder die Zahl der Antworten? |
 | 5 | Findet sie den Gastgeberlink? Versteht sie, dass er geheim ist und nicht ersetzt werden kann? |
-| 6 | Muss sie nach der Antwort suchen? Versucht sie zu senden, bevor alles ausgefüllt ist? Merkt sie, dass die Antwort angekommen ist? |
+| 6 | Muss sie nach der Antwort suchen? Versucht sie zu senden, bevor alles ausgefüllt ist? Tippt sie vorher auf «In den Kalender» oder auf einen Link am Ende der Seite? Merkt sie, dass die Antwort angekommen ist? |
 | 7 | Ändert sie die Antwort oder schickt sie eine zweite? Zählt sie sich selbst als Begleitung mit? |
 | 8 | Öffnet sie ihre bestehende Antwort, oder füllt sie das leere Formular darunter aus und ist danach doppelt auf der Liste? |
 
@@ -171,7 +171,7 @@ Offen fragen, nicht erklären und nicht verteidigen. Antworten in Stichworten no
 - [ ] Die Nachricht aus Karte 3 auf beiden Geräten löschen und das private Fenster schliessen.
 - [ ] Die Antwort aus Teil B in der vorbereiteten Einladung entfernen.
 
-Nach der letzten Person wird auch die vorbereitete Einladung gelöscht. Hatte ein fremdes Handy den Zugangscode, wechselt Kim ihn.
+Nach der letzten Person wird auch die vorbereitete Einladung gelöscht. Hat jemand anderes als die Moderation den Zugangscode gesehen, wechselt Kim ihn, siehe [Betrieb](../betrieb.md#zugangscode).
 
 Ausgefüllte Blätter bleiben bei Kim und kommen nicht ins Repository. Sie enthalten keine Namen, keine Links und nichts, woran man die Person erkennt. Ins Repository kommen nur zusammengefasste Ergebnisse.
 
