@@ -40,7 +40,7 @@ git clone https://github.com/viteinhq/vite.in.git /opt/vitein
 cd /opt/vitein
 ```
 
-In der ersten Zeile des nächsten Blocks die eigene Domain einsetzen und bei `OPERATOR_CONTACT` den eigenen Namen und die eigene Adresse. Der Block erzeugt das Passwort der Datenbank und den Zugangscode selbst:
+In der ersten Zeile des nächsten Blocks die eigene Domain einsetzen und bei `OPERATOR_CONTACT` den eigenen Namen und die eigene Adresse. Der Block erzeugt das Passwort der Datenbank und den Zugangscode selbst. Darum nur einmal ausführen, ein zweites Mal würde er beides ersetzen:
 
 ```sh
 domain=fest.example.com
