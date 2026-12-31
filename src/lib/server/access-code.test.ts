@@ -79,7 +79,7 @@ test('a proof from an earlier version stays valid', async () => {
 });
 
 describe('entering the code', () => {
-  /** Marks in an order that makes them expensive to bring into the usual one. */
+  /** A letter with many marks. Entering it takes no longer than any other wrong code. */
   const marks = (length: number) => `a${'\u0301\u0323'.repeat(length / 2)}`;
 
   test('answers at once however long a text is, and counts it as a failure', async () => {

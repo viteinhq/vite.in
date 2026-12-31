@@ -1,10 +1,13 @@
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
+  copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   utimesSync,
@@ -160,8 +163,8 @@ test('a backup that is not complete changes nothing', async () => {
     }))
   ];
   await sql('create table still_here ()');
-  const attempt = async () => {
-    const result = await shell(`backup=${name}\n${restore}`).then(
+  const attempt = async (backup = name) => {
+    const result = await shell(`backup=${backup}\n${restore}`).then(
       () => 'restored',
       () => 'stopped'
     );
@@ -174,14 +177,39 @@ test('a backup that is not complete changes nothing', async () => {
     expect({ index, ...(await attempt()) }).toEqual({ index, ...untouched });
     // Also when the checksums are those of the incomplete files: a dump is read to its end.
     if (part.tar !== whole.tar) continue;
-    await shell(`sha256sum ${name}.dump ${name}.tar > ${name}.sha256`);
+    const sum = (file: string) => `sha256sum < ${file}`;
+    await shell(`(${sum(`${name}.dump`)}; ${sum(`${name}.tar`)}) > ${name}.sha256`);
     expect({ index, ...(await attempt()) }).toEqual({ index, ...untouched });
     writeFileSync(`${name}.sha256`, sums);
   }
   for (const [type, content] of Object.entries(whole)) writeFileSync(`${name}.${type}`, content);
   rmSync(`${name}.sha256`);
   expect(await attempt()).toEqual(untouched);
+
+  // Damaged checksums prove nothing about the files.
+  const [first = '', second = ''] = sums.toString().split(/(?<=\n)/);
+  for (const damaged of ['', first, second, second + first, `${first}x${second}`, `${first}\n`]) {
+    writeFileSync(`${name}.sha256`, damaged);
+    expect(await attempt()).toEqual(untouched);
+  }
   writeFileSync(`${name}.sha256`, sums);
+
+  // Files of two backups, each of them complete.
+  await shell(`tar -cf ${name}.tar -C ${folder}/cron .`);
+  expect(await attempt()).toEqual(untouched);
+  writeFileSync(`${name}.tar`, tar);
+
+  // The same under another name, beside the complete backup that it comes from.
+  const moved = path.join(folder, 'moved');
+  for (const type of ['dump', 'tar', 'sha256']) copyFileSync(`${name}.${type}`, `${moved}.${type}`);
+  writeFileSync(`${moved}.tar`, tar.subarray(0, firstFile));
+  expect(await attempt(moved)).toEqual(untouched);
+  expect((await request(port, { path: await pictureOn('/e/party') })).status).toBe(200);
+
+  // Complete, it may have any name. It also comes back after an attempt that has ended in the middle.
+  writeFileSync(`${moved}.tar`, tar);
+  await shell('docker compose down --volumes');
+  expect(await attempt(moved)).toEqual({ result: 'restored', there: '' });
   expect((await request(port, { path: await pictureOn('/e/party') })).status).toBe(200);
 }, 300_000);
 
@@ -235,7 +263,9 @@ test('a copy on another computer stays as long, also when the server does not an
   expect(statSync(copy).mode & 0o777).toBe(0o700);
   for (const [name, minutes] of [
     ['vitein-old.dump', 7 * 24 * 60 - 58],
-    ['vitein-new.dump', 7 * 24 * 60 - 62]
+    ['vitein-new.dump', 7 * 24 * 60 - 62],
+    // What is left of a transfer that has been interrupted.
+    ['.vitein-new.tar.Xy12Zz', 0]
   ] as const) {
     const time = new Date(Date.now() - minutes * 60_000);
     writeFileSync(path.join(copy, name), '');
@@ -263,6 +293,8 @@ test('an update names the version that ran before, also after a return to an old
   };
   const previous = () => readFileSync(path.join(folder, 'vitein-previous'), 'utf8').trim();
   const update = () => shell(commands('git pull', project), tools, project);
+  /** What the guide says about an update that has stopped. */
+  const [, again = ''] = /^- [^\n]*Abbruch[^\n]*`(git checkout [^`]*)`/m.exec(guide) ?? [];
 
   mkdirSync(origin);
   await git(origin, 'init --quiet --initial-branch=main');
@@ -278,4 +310,35 @@ test('an update names the version that ran before, also after a return to an old
   await update();
   expect({ now: await head(project), before: previous() }).toEqual({ now: third, before: first });
   expect(await git(project, 'branch --show-current')).toBe('main');
+
+  // Whatever stops the next one, trying again still names the version that runs.
+  const stopped = {
+    'git switch': () => writeFileSync(path.join(project, '.git/index.lock'), ''),
+    'git pull': () => renameSync(origin, `${origin}-away`),
+    'docker compose build': () => writeFileSync(path.join(folder, 'no-docker'), '')
+  };
+  const repair = () => {
+    rmSync(path.join(project, '.git/index.lock'), { force: true });
+    rmSync(path.join(folder, 'no-docker'), { force: true });
+    if (existsSync(`${origin}-away`)) renameSync(`${origin}-away`, origin);
+  };
+  writeFileSync(
+    path.join(tools.HOME ?? '', 'docker'),
+    `#!/bin/sh\n[ ! -e ${folder}/no-docker ]\n`,
+    { mode: 0o755 }
+  );
+  for (const [step, stop] of Object.entries(stopped)) {
+    // A version that somebody has returned to.
+    await git(project, `checkout --quiet --detach ${first}`);
+    const next = await publish();
+    stop();
+    await expect(update()).rejects.toThrow();
+    repair();
+    await shell(again.replace('/root/', `${folder}/`), tools, project);
+    expect({ step, now: await head(project) }).toEqual({ step, now: first });
+    await update();
+    expect({ step, now: await head(project), before: previous() }).toEqual({
+      ...{ step, now: next, before: first }
+    });
+  }
 }, 30_000);
