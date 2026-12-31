@@ -6,7 +6,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} guest",
         "plural=other": "{number} guests"
@@ -20,7 +22,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} adult",
         "plural=other": "{number} adults"
@@ -34,7 +38,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} child",
         "plural=other": "{number} children"
@@ -48,7 +54,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} response",
         "plural=other": "{number} responses"
@@ -236,7 +244,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} answer to this question is deleted, too. This cannot be undone.",
         "plural=other": "{number} answers to this question are deleted, too. This cannot be undone."
@@ -370,7 +380,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} required question not answered",
         "plural=other": "{number} required questions not answered"
@@ -626,7 +638,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "Too many wrong attempts. Try again in {number} minute.",
         "plural=other": "Too many wrong attempts. Try again in {number} minutes."
@@ -646,12 +660,12 @@
   "privacy_guest_note": "Your note, if you write one.",
   "privacy_guest_questions": "Your answers to the questions of the host. These can include allergies and dietary wishes, which are always optional.",
   "privacy_guest_times": "When you responded, changed your response and confirmed the date.",
-  "privacy_guest_no": "If you are not coming, only your name, note and the times remain. Companions and answers to questions are not stored then.",
+  "privacy_guest_no": "If you are not coming, neither companions nor answers to questions are stored.",
   "privacy_guest_by_host": "Hosts can add guests themselves and correct responses. In that case, this is stored as well, together with the time.",
   "privacy_host": "When you invite people",
   "privacy_host_event": "Everything you enter for the invitation: title, your name, date, place, address, description, design, settings and questions.",
   "privacy_host_picture": "Your picture with its description, recalculated and without the location and other hidden details. The original file is not stored.",
-  "privacy_host_preview": "A picture for chats with title and date.",
+  "privacy_host_preview": "A picture for chats with title and date, together with your own picture if you have uploaded one.",
   "privacy_host_previous": "If you change date, place or address after publishing, the details from before the last such change.",
   "privacy_host_cancelled": "If you cancel, your message to the guests.",
   "privacy_host_times": "Times, such as when you created the invitation and last changed it.",
@@ -671,7 +685,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} day after an event, nobody can open it any more, and the next daily run deletes it with all responses, questions and pictures. For a particular event, the date on its invitation applies.",
         "plural=other": "{number} days after an event, nobody can open it any more, and the next daily run deletes it with all responses, questions and pictures. For a particular event, the date on its invitation applies."

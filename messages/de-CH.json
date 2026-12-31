@@ -6,7 +6,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} Gast",
         "plural=other": "{number} Gäste"
@@ -20,7 +22,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} erwachsene Person",
         "plural=other": "{number} Erwachsene"
@@ -34,7 +38,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} Kind",
         "plural=other": "{number} Kinder"
@@ -48,7 +54,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} Antwort",
         "plural=other": "{number} Antworten"
@@ -236,7 +244,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} Antwort auf diese Frage wird mitgelöscht. Das lässt sich nicht rückgängig machen.",
         "plural=other": "{number} Antworten auf diese Frage werden mitgelöscht. Das lässt sich nicht rückgängig machen."
@@ -370,7 +380,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} Pflichtfrage nicht beantwortet",
         "plural=other": "{number} Pflichtfragen nicht beantwortet"
@@ -626,7 +638,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "Zu viele falsche Versuche. Versuche es in {number} Minute nochmals.",
         "plural=other": "Zu viele falsche Versuche. Versuche es in {number} Minuten nochmals."
@@ -646,12 +660,12 @@
   "privacy_guest_note": "Deine Notiz, falls du eine schreibst.",
   "privacy_guest_questions": "Deine Antworten auf die Fragen des Gastgebers. Dazu können Allergien und Essenswünsche gehören, diese Angabe ist immer freiwillig.",
   "privacy_guest_times": "Wann du geantwortet, deine Antwort geändert und den Termin bestätigt hast.",
-  "privacy_guest_no": "Sagst du ab, bleiben nur Name, Notiz und Zeitpunkte. Begleitung und Antworten auf Fragen werden dann nicht gespeichert.",
+  "privacy_guest_no": "Sagst du ab, werden weder Begleitung noch Antworten auf Fragen gespeichert.",
   "privacy_guest_by_host": "Gastgeber können Gäste selbst eintragen und Antworten korrigieren. Dann ist auch das mit dem Zeitpunkt gespeichert.",
   "privacy_host": "Wenn du einlädst",
   "privacy_host_event": "Alles, was du zur Einladung angibst: Titel, dein Name, Datum, Ort, Adresse, Beschreibung, Gestaltung, Einstellungen und Fragen.",
   "privacy_host_picture": "Dein Bild mit Beschreibung, neu berechnet und ohne Aufnahmeort und andere versteckte Angaben. Die ursprüngliche Datei wird nicht gespeichert.",
-  "privacy_host_preview": "Ein Bild für Chats mit Titel und Datum.",
+  "privacy_host_preview": "Ein Bild für Chats mit Titel und Datum, dazu dein eigenes Bild, falls du eines hochgeladen hast.",
   "privacy_host_previous": "Änderst du nach dem Veröffentlichen Datum, Ort oder Adresse, die Angaben vor der letzten solchen Änderung.",
   "privacy_host_cancelled": "Sagst du ab, deine Nachricht an die Gäste.",
   "privacy_host_times": "Zeitpunkte, etwa wann du die Einladung erstellt und zuletzt geändert hast.",
@@ -671,7 +685,9 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": ["plural"],
+      "selectors": [
+        "plural"
+      ],
       "match": {
         "plural=one": "{number} Tag nach einem Event ist es nicht mehr erreichbar und wird beim nächsten täglichen Durchgang gelöscht, mit allen Antworten, Fragen und Bildern. Für ein bestimmtes Event gilt das Datum, das auf der Einladung steht.",
         "plural=other": "{number} Tage nach einem Event ist es nicht mehr erreichbar und wird beim nächsten täglichen Durchgang gelöscht, mit allen Antworten, Fragen und Bildern. Für ein bestimmtes Event gilt das Datum, das auf der Einladung steht."
