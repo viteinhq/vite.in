@@ -14,7 +14,10 @@ const SETTINGS = [
   'RETENTION_DAYS',
   'BODY_SIZE_LIMIT',
   'DATA_DIR',
-  'KEEP_ALIVE_TIMEOUT'
+  'KEEP_ALIVE_TIMEOUT',
+  'CREATE_CODE',
+  'OPERATOR_CONTACT',
+  'POWERED_BY'
 ] as const;
 export type Settings = Partial<Record<(typeof SETTINGS)[number], string>>;
 

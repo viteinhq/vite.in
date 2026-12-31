@@ -13,6 +13,10 @@ services:
       DATABASE_URL: postgres://vitein:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing, see docs/betrieb.md}@db:5432/vitein
       RETENTION_DAYS: ${RETENTION_DAYS:-30}
       BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-12M}
+      # The app treats an empty value like a missing one.
+      CREATE_CODE: ${CREATE_CODE:-}
+      OPERATOR_CONTACT: ${OPERATOR_CONTACT:-}
+      POWERED_BY: ${POWERED_BY:-}
     # Only this computer can reach the port. A proxy on it adds HTTPS and faces the internet.
     ports:
       - 127.0.0.1:${PORT:-3000}:3000

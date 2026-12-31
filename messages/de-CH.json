@@ -610,5 +610,29 @@
   "calendar_add": "In den Kalender",
   "calendar_add_new": "Neuen Termin in den Kalender",
   "calendar_add_cancelled": "Absage in den Kalender",
-  "calendar_outdated": "Ein früherer Eintrag in deinem Kalender ist veraltet."
+  "calendar_outdated": "Ein früherer Eintrag in deinem Kalender ist veraltet.",
+  "code_text": "Auf dieser Website lädt nur ein, wer den Zugangscode hat. Deine Gäste brauchen ihn nie.",
+  "code_from": "Den Code erhältst du bei {name}.",
+  "code_label": "Zugangscode",
+  "code_send": "Weiter",
+  "code_missing": "Gib den Zugangscode ein.",
+  "code_wrong": "Das ist nicht der Zugangscode. Achte auf Gross- und Kleinschreibung.",
+  "code_needed": "Zum Erstellen braucht es den Zugangscode. Gib ihn ein und sende das Formular nochmals.",
+  "code_kept": "Alles andere im Formular ist noch da.",
+  "code_locked": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "Zu viele falsche Versuche. Versuche es in {number} Minute nochmals.",
+        "plural=other": "Zu viele falsche Versuche. Versuche es in {number} Minuten nochmals."
+      }
+    }
+  ],
+  "powered_by": "Erstellt mit {brand}",
+  "privacy_title": "Datenschutz"
 }

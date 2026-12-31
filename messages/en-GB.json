@@ -610,5 +610,29 @@
   "calendar_add": "Add to calendar",
   "calendar_add_new": "Add new date to calendar",
   "calendar_add_cancelled": "Add cancellation to calendar",
-  "calendar_outdated": "An earlier entry in your calendar is out of date."
+  "calendar_outdated": "An earlier entry in your calendar is out of date.",
+  "code_text": "On this website, only people with the access code can create an invitation. Your guests never need it.",
+  "code_from": "You get the code from {name}.",
+  "code_label": "Access code",
+  "code_send": "Continue",
+  "code_missing": "Enter the access code.",
+  "code_wrong": "This is not the access code. Capital and small letters matter.",
+  "code_needed": "Creating an invitation needs the access code. Enter it and send the form again.",
+  "code_kept": "Everything else in the form is still there.",
+  "code_locked": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "Too many wrong attempts. Try again in {number} minute.",
+        "plural=other": "Too many wrong attempts. Try again in {number} minutes."
+      }
+    }
+  ],
+  "powered_by": "Made with {brand}",
+  "privacy_title": "Privacy"
 }

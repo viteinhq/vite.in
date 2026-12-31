@@ -34,6 +34,21 @@ test.each([
     { ORIGIN, DATABASE_URL, KEEP_ALIVE_TIMEOUT: PASSWORD },
     'KEEP_ALIVE_TIMEOUT must be a whole number of seconds'
   ],
+  [
+    'with a CREATE_CODE that is too short',
+    { ORIGIN, DATABASE_URL, CREATE_CODE: PASSWORD },
+    'CREATE_CODE must have 12 to 200 characters in one line. Create one with this command: openssl rand -hex 16'
+  ],
+  [
+    'with a wrong OPERATOR_CONTACT',
+    { ORIGIN, DATABASE_URL, OPERATOR_CONTACT: `Kim <${PASSWORD}>` },
+    'OPERATOR_CONTACT must be a name, followed by an email address'
+  ],
+  [
+    'with a wrong POWERED_BY',
+    { ORIGIN, DATABASE_URL, POWERED_BY: PASSWORD },
+    'POWERED_BY must be on or off'
+  ],
   ['without DATABASE_URL', { ORIGIN }, 'DATABASE_URL is missing'],
   [
     'with a wrong address',
