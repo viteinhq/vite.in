@@ -6,9 +6,7 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": [
-        "plural"
-      ],
+      "selectors": ["plural"],
       "match": {
         "plural=one": "{number} guest",
         "plural=other": "{number} guests"
@@ -22,9 +20,7 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": [
-        "plural"
-      ],
+      "selectors": ["plural"],
       "match": {
         "plural=one": "{number} adult",
         "plural=other": "{number} adults"
@@ -38,9 +34,7 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": [
-        "plural"
-      ],
+      "selectors": ["plural"],
       "match": {
         "plural=one": "{number} child",
         "plural=other": "{number} children"
@@ -54,9 +48,7 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": [
-        "plural"
-      ],
+      "selectors": ["plural"],
       "match": {
         "plural=one": "{number} response",
         "plural=other": "{number} responses"
@@ -244,9 +236,7 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": [
-        "plural"
-      ],
+      "selectors": ["plural"],
       "match": {
         "plural=one": "{number} answer to this question is deleted, too. This cannot be undone.",
         "plural=other": "{number} answers to this question are deleted, too. This cannot be undone."
@@ -380,9 +370,7 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": [
-        "plural"
-      ],
+      "selectors": ["plural"],
       "match": {
         "plural=one": "{number} required question not answered",
         "plural=other": "{number} required questions not answered"
@@ -638,9 +626,7 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": [
-        "plural"
-      ],
+      "selectors": ["plural"],
       "match": {
         "plural=one": "Too many wrong attempts. Try again in {number} minute.",
         "plural=other": "Too many wrong attempts. Try again in {number} minutes."
@@ -685,9 +671,7 @@
         "local plural = count: plural",
         "local number = count: number"
       ],
-      "selectors": [
-        "plural"
-      ],
+      "selectors": ["plural"],
       "match": {
         "plural=one": "{number} day after an event, nobody can open it any more, and the next daily run deletes it with all responses, questions and pictures. For a particular event, the date on its invitation applies.",
         "plural=other": "{number} days after an event, nobody can open it any more, and the next daily run deletes it with all responses, questions and pictures. For a particular event, the date on its invitation applies."
