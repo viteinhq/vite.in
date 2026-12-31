@@ -51,6 +51,11 @@ const invitation = (page: Page) =>
   page.locator('article').evaluate((article) => {
     const copy = article.cloneNode(true) as HTMLElement;
     for (const element of copy.querySelectorAll('form')) element.remove();
+    // The same text in the same place, but only guests can use it. Its own test checks the rest.
+    const entry = copy.querySelector('.time a');
+    for (const name of ['href', 'data-sveltekit-reload', 'role', 'aria-disabled']) {
+      entry?.removeAttribute(name);
+    }
     for (const element of copy.querySelectorAll('p')) {
       if (element.textContent === 'Hier antworten deine Gäste.') element.remove();
     }
@@ -110,6 +115,8 @@ for (const locale of ['de-CH', 'en-GB']) {
       const seen = await invitation(visit);
       expect(seen.language).toBe(locale);
       expect(seen.content).toContain('Sommerfest');
+      const calendar = locale === 'de-CH' ? 'In den Kalender' : 'Add to calendar';
+      expect(seen.content).toContain(`${calendar}</a>`);
       const english = 'This is where your guests respond.';
       const without = (content: string) =>
         content.replace(new RegExp(`<p[^>]*>${english}</p>`), '');
@@ -250,8 +257,16 @@ test('nothing connects to another server before a click on a map', async ({ cont
   const address = page.url().replace('/host/preview', '');
   await publish(page);
   await page.goto(address, { waitUntil: 'networkidle' });
-  const links = page.locator('article a');
+  const links = page.locator('article a[target=_blank]');
   await expect(links).toHaveCount(2);
+  // The only other link leads to the own server.
+  const calendar = page.locator('article a:not([target=_blank])');
+  await expect(calendar).toHaveCount(1);
+  await calendar.hover();
+  await calendar.focus();
+  const download = page.waitForEvent('download');
+  await calendar.click();
+  expect(new URL((await download).url()).origin).toBe(baseURL);
   await links.first().hover();
   await links.first().focus();
   await page.waitForTimeout(300);

@@ -497,7 +497,7 @@ describe('the container', () => {
     const found = await evaluate(
       `JSON.stringify([
         '/bin/sh', '/usr/bin/apt', '/nodejs/bin/npm', '/app/src', '/app/node_modules/vite',
-        '/app/node_modules/typescript', '/app/node_modules/pg'
+        '/app/node_modules/typescript', '/app/node_modules/ical.js', '/app/node_modules/pg'
       ].filter((file) => fs.existsSync(file)))`
     );
     expect(JSON.parse(found)).toEqual(['/app/node_modules/pg']);

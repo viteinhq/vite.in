@@ -18,6 +18,8 @@ const RULES = {
   change: BEFORE_START,
   /** A guest agrees to the new date. */
   confirm: BEFORE_START,
+  /** Pages offer guests the event for their calendar. */
+  calendar: ['open', 'closed', 'cancelled'],
   /** A guest deletes the own response. */
   withdraw: PUBLISHED,
   /** The host adds or corrects a guest. */

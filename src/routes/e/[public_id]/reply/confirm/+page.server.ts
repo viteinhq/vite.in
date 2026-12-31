@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { isUnconfirmed, lastChange } from '#lib/confirmation.ts';
+import { isDateOutdated, isUnconfirmed, lastChange } from '#lib/confirmation.ts';
 import { eventFacts } from '#lib/event-facts.ts';
 import { may } from '#lib/event-rules.ts';
 import { requireResponse } from '#lib/server/access.ts';
@@ -23,6 +23,7 @@ export const load: PageServerLoad = async (event) => {
     facts: eventFacts(invitation, event.locals.locale),
     cancelled: invitation.phase === 'cancelled',
     reason: lastChange(invitation)?.reason,
+    outdated: isDateOutdated(confirmedAt, invitation),
     dateState: dateState(invitation)
   };
 };

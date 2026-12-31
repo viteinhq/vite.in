@@ -79,6 +79,7 @@
   "not_found_text": "Open the link you received again. If it does not work, it is no longer valid.",
   "error_title": "Something went wrong",
   "error_text": "Please try again later.",
+  "busy_text": "Others are changing the same event at this moment. Nothing was saved. Go back and send it again.",
   "too_large_text": "That was too much text. Go back and shorten it.",
   "home_create": "Create an invitation",
   "home_benefit": "Create an invitation without an account, share the link and see who is coming.",
@@ -604,5 +605,10 @@
   "edit_stored": "Stored now",
   "edit_entered": "What you entered",
   "edit_same": "What is stored is the same as what you entered.",
-  "edit_empty": "empty"
+  "edit_empty": "empty",
+  "calendar_untitled": "Invitation",
+  "calendar_add": "Add to calendar",
+  "calendar_add_new": "Add new date to calendar",
+  "calendar_add_cancelled": "Add cancellation to calendar",
+  "calendar_outdated": "An earlier entry in your calendar is out of date."
 }

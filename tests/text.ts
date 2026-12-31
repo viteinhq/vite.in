@@ -1,3 +1,9 @@
+/** Where a tag ends. Inside of an attribute, `>` is part of its value. */
+function endOfTag(part: string): number {
+  const found = /^(?:[^>"]|"[^"]*")*>/.exec(part);
+  return found ? found[0].length - 1 : part.indexOf('>');
+}
+
 /**
  * The text of a page as somebody reads it, without tags, comments and scripts. Goes through the page
  * from tag to tag. Only for pages of the app in tests: it makes no foreign text safe.
@@ -11,8 +17,9 @@ export function visibleText(html: string): string {
     if (isScript) continue;
     isScript = part.startsWith('script');
     // Svelte marks places with comments, also in the middle of a sentence.
-    const between = part.startsWith('!--') ? '' : ' ';
-    if (!isScript) text += between + part.slice(part.indexOf('>') + 1);
+    const isComment = part.startsWith('!--');
+    const end = isComment ? part.indexOf('>') : endOfTag(part);
+    if (!isScript) text += (isComment ? '' : ' ') + part.slice(end + 1);
   }
   return text.replace(/\s+/g, ' ');
 }
@@ -34,7 +41,7 @@ export function formFields(html: string, field: string): Record<string, string> 
   const fields: Record<string, string> = {};
   let select = '';
   for (const part of form.split('<').slice(1)) {
-    const end = part.indexOf('>');
+    const end = endOfTag(part);
     const tag = part.slice(0, end);
     const attribute = (name: string) => {
       const found = new RegExp(`\\s${name}(?:="([^"]*)")?(?=[\\s/]|$)`).exec(tag);

@@ -22,7 +22,9 @@ interface Download {
   /** Sends an empty line, which means nothing, but fails once the app has closed the connection. */
   knock: () => void;
   isClosed: () => boolean;
-  /** Reads the file, and whether all of it has arrived. */
+  /** Reads until the first guests have arrived, and then nothing more. */
+  begin: () => Promise<void>;
+  /** Reads the rest and returns the file, and whether all of it has arrived. */
   finish: () => Promise<{ isWhole: boolean; body: string }>;
 }
 /** Starts a download and reads nothing of it. */
@@ -35,15 +37,33 @@ const start = (party: Party, port = app.port()) =>
     open.add(request);
     request.on('response', (response) => {
       response.on('error', () => {});
+      const chunks: Buffer[] = [];
+      const collect = () => {
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.resume();
+      };
       resolve({
         status: response.statusCode,
         stop: () => request.destroy(),
         knock: () => request.socket?.write('\r\n'),
         isClosed: () => request.socket?.destroyed ?? true,
+        begin: () =>
+          new Promise((done, fail) => {
+            response.on('close', () => fail(new Error('The download has ended')));
+            const check = () => {
+              // The first line only names the columns. The app sends it before it asks for guests.
+              if (!/\r\n./.test(Buffer.concat(chunks).toString())) return;
+              response.off('data', check);
+              response.pause();
+              done();
+            };
+            collect();
+            response.on('data', check);
+          }),
         finish: () =>
           new Promise((done) => {
-            const chunks: Buffer[] = [];
-            response.on('data', (chunk: Buffer) => chunks.push(chunk));
+            if (response.listenerCount('data') === 0) collect();
+            else response.resume();
             response.on('close', () =>
               done({ isWhole: response.complete, body: Buffer.concat(chunks).toString() })
             );
@@ -207,6 +227,8 @@ test('a file is never complete when the link is revoked during its last piece', 
 test('changes in the middle show in what is still to be written', async () => {
   const party = await crowded();
   const download = await start(party);
+  // The answers of the first guests are read by now, and those of the last ones are not.
+  await download.begin();
   // Everybody here has responded at the same moment, so their order follows the id.
   const [changed, , removed] = await app.query<{ id: string }>(
     'select id from response where event_id = $1 order by created_at desc, id desc limit 3',

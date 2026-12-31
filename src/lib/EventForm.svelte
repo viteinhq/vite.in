@@ -329,6 +329,7 @@
         design={liveDesign}
         {picture}
         level={2}
+        calendar={{}}
       />
     {/if}
   </section>

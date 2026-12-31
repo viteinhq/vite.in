@@ -28,6 +28,9 @@
   place={EVENT.place}
   description={EVENT.description}
 >
+  {#snippet calendar()}
+    <a class="standalone" href="#calendar">{m.calendar_add()}</a>
+  {/snippet}
   {#snippet links()}
     <a class="standalone" href="#map">{m.sample_map()}</a>
   {/snippet}

@@ -24,12 +24,27 @@
     level?: 1 | 2;
     /** Stands above everything else. A preview has none. */
     news?: EventNews;
+    /**
+     * Offers the event for the calendar. A preview has no address, because a draft has no file. It
+     * shows the same text, which nobody can use there. Without this, nothing stands in its place.
+     */
+    calendar?: { href?: string };
     /** Guests can respond, or will be able to. */
     open?: boolean;
     /** The form for the response. In a preview, a note stands in its place. */
     children?: Snippet;
   }
-  let { facts, design, picture, locale, level, news, open = true, children }: Props = $props();
+  let {
+    facts,
+    design,
+    picture,
+    locale,
+    level,
+    news,
+    calendar,
+    open = true,
+    children
+  }: Props = $props();
 </script>
 
 <div lang={locale}>
@@ -48,6 +63,7 @@
     initial={facts.initial}
     {picture}
     {level}
+    calendar={calendar ? entry : undefined}
     links={facts.address ? links : undefined}
     news={news ? latest : undefined}
   >
@@ -67,6 +83,21 @@
 
 {#snippet latest()}
   {#if news}<News {news} {locale} />{/if}
+{/snippet}
+
+{#snippet entry()}
+  {@const label =
+    news?.kind === 'cancelled'
+      ? m.calendar_add_cancelled({}, { locale })
+      : m.calendar_add({}, { locale })}
+  {#if calendar?.href}
+    <!-- A file, so the browser has to load it. The caller resolves the address. -->
+    <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+    <a class="standalone" href={calendar.href} data-sveltekit-reload>{label}</a>
+  {:else}
+    <!-- Without an address, no key reaches it. -->
+    <a class="standalone" role="link" aria-disabled="true">{label}</a>
+  {/if}
 {/snippet}
 
 {#snippet links()}

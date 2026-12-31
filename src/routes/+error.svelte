@@ -8,7 +8,8 @@
   const title = $derived(error.status === 404 ? m.not_found_title() : m.error_title());
   const text = $derived.by(() => {
     if (error.status === 404) return m.not_found_text();
-    return error.status === 413 ? m.too_large_text() : m.error_text();
+    if (error.status === 413) return m.too_large_text();
+    return error.status === 503 ? m.busy_text() : m.error_text();
   });
 </script>
 
