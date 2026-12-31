@@ -379,12 +379,20 @@ test('neither an answer nor the log contains what somebody has entered', () => {
   // Proves that the search sees the pages.
   expect(everything).toContain('This is not the access code');
   for (const code of [CODE, WRONG, OTHER_CODE]) {
+    // In the script of a page and in the answer to one, there also with every quote escaped twice.
+    const inText = JSON.stringify(code).slice(1, -1);
+    const inTwo = JSON.stringify(inText).slice(1, -1);
+    const scripts = [inText, inTwo].flatMap((text) => [
+      text,
+      text.replaceAll('<', '\\u003C'),
+      text.replaceAll('<', '\\\\u003C')
+    ]);
     const spellings = [
       code,
       encodeURIComponent(code),
       new URLSearchParams({ code }).toString().slice('code='.length),
       code.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
-      JSON.stringify(code).slice(1, -1),
+      ...scripts,
       Buffer.from(code).toString('base64'),
       Buffer.from(code).toString('base64url')
     ];
