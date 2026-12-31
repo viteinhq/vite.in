@@ -347,7 +347,16 @@ test('when memory is short, a picture fails and the app stays', async () => {
   const { address, cookie } = await createDraft(small);
   const send = (picture: Buffer) => upload(port, address, { cookie, origin, picture });
 
-  const answer = await send(await demanding.png());
+  const large = await demanding.png();
+  // Meanwhile, the app needs memory itself. Without room for it, Linux might end the app.
+  let isBusy = true;
+  const visit = async () => {
+    while (isBusy) {
+      await request(port, { path: `${address}/host/image`, headers: { cookie } });
+    }
+  };
+  const visits = Promise.all(Array.from({ length: 10 }, visit));
+  const [answer] = await Promise.all([send(large).finally(() => (isBusy = false)), visits]);
   expect(answer.status).toBe(503);
   expect(answer.body).toContain('Pictures cannot be stored at the moment');
   expect(await docker(['logs', container])).toContain(

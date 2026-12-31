@@ -1,17 +1,9 @@
-import { writeFileSync } from 'node:fs';
-
 // Runs in a process of its own, see `picture-processing.ts`. It gets the format and the limits as
 // arguments, the picture on its standard input and nothing else. It answers with the lengths of all
 // pictures, 4 bytes each, and then with the pictures. Its text is part of the build, so it must not
 // import other files of the app.
 
-try {
-  // When Linux has no memory left, it ends this process and not the app.
-  writeFileSync('/proc/self/oom_score_adj', '1000');
-} catch {
-  // Other systems have no such setting.
-}
-// Only now, because its libraries need memory, too.
+// Not at the top, because `memory.ts` has to watch before its libraries need memory.
 const { default: sharp } = await import('sharp');
 
 const LOADERS: Record<string, string> = {

@@ -1,15 +1,7 @@
-import { writeFileSync } from 'node:fs';
-
 // Runs in a process of its own, see `preview-processing.ts`. It gets the drawing and the photo on its
 // standard input, with the length of the drawing in front, and the place of the photo as arguments.
 // It answers with a JPEG. Its text is part of the build, so it must not import other files of the app.
 
-try {
-  // When Linux has no memory left, it ends this process and not the app.
-  writeFileSync('/proc/self/oom_score_adj', '1000');
-} catch {
-  // Other systems have no such setting.
-}
 const { default: sharp } = await import('sharp');
 
 const [, place, maxBytes, width, height, position] = process.argv;

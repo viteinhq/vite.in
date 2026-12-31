@@ -31,11 +31,13 @@ import {
   withProfile
 } from '../../../tests/pictures.ts';
 import type { PictureFormat } from './picture-format.ts';
+import { freeMemory } from './memory.ts';
 import code from './picture-process.ts?raw';
 import { PROCESS_ENV } from './own-process.ts';
 import { processArguments, processPicture } from './picture-processing.ts';
 
 vi.mock('node:child_process', { spy: true });
+vi.mock('./memory.ts', { spy: true });
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -253,8 +255,8 @@ describe('what is no picture of its format', { timeout: 60_000 }, () => {
  * of the process that has started it, here the one of the tests. `VmHWM` only counts its own.
  */
 const MEASURE = `
-const { readFileSync } = await import('node:fs');
-const own = () => readFileSync('/proc/self/status', 'utf8').match(/VmHWM:\\s+(\\d+)/)[1];
+const files = await import('node:fs');
+const own = () => files.readFileSync('/proc/self/status', 'utf8').match(/VmHWM:\\s+(\\d+)/)[1];
 const peak = process.platform === 'linux' ? Number(own()) : process.resourceUsage().maxRSS;
 console.error(peak / 1024);`;
 
@@ -281,6 +283,15 @@ describe('the process', { timeout: 60_000 }, () => {
     // Node would end at once with this setting.
     vi.stubEnv('NODE_OPTIONS', '--import=data:text/javascript,process.exit(3)');
     expect(await processPicture(await photo(), 'jpeg', stays())).toHaveLength(2);
+  });
+
+  test('does not start when there is too little memory, which only the log learns', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(freeMemory).mockReturnValueOnce(100 * 1024 * 1024);
+    vi.mocked(spawn).mockClear();
+    expect(await processPicture(await photo(), 'jpeg', stays())).toBe('failed');
+    expect(spawn).not.toHaveBeenCalled();
+    expect(log.mock.calls).toEqual([['A picture could not be processed (not enough memory)']]);
   });
 
   test('may be impossible to start, which only the log learns', async () => {
