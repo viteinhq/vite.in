@@ -30,3 +30,12 @@ export function isUnconfirmed(
   const last = lastChange(changes);
   return status !== 'no' && last !== undefined && confirmedAt.getTime() <= last.at;
 }
+
+/**
+ * The start has moved since a guest has last agreed to it, so an entry in their calendar is outdated.
+ * A cancellation that was taken back moves nothing, also when it is what the guest is asked about.
+ */
+export const isDateOutdated = (
+  confirmedAt: Date,
+  { rescheduledAt }: Pick<Changes, 'rescheduledAt'>
+): boolean => rescheduledAt !== null && confirmedAt.getTime() <= rescheduledAt.getTime();

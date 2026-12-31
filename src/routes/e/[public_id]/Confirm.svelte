@@ -6,6 +6,7 @@
   import type { ResponseStatus } from '#lib/response-rules.ts';
   import { RESPONSE_LABELS } from '#lib/response.ts';
   import Button from '#lib/ui/Button.svelte';
+  import Calendar from './Calendar.svelte';
 
   /** Asks a guest who has responded before the date has changed. */
   interface Props {
@@ -13,11 +14,13 @@
     id: string;
     status: ResponseStatus;
     reason?: Reason;
+    /** The guest has agreed to another date before. */
+    outdated: boolean;
     dateState: string;
     /** Also leads to the page where the guest can change the response. */
     changes?: boolean;
   }
-  let { id, status, reason = 'moved', dateState, changes = true }: Props = $props();
+  let { id, status, reason = 'moved', outdated, dateState, changes = true }: Props = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
   const label = $derived(RESPONSE_LABELS[status]());
 </script>
@@ -34,6 +37,7 @@
   {#if changes}
     <a class="standalone" href={resolve('/e/[public_id]/reply', params)}>{m.confirm_change()}</a>
   {/if}
+  {#if outdated}<Calendar outdated />{/if}
 </section>
 
 <style>

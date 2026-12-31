@@ -4,15 +4,9 @@ import { readConfig } from '#lib/server/config.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { findHostedEvent } from '#lib/server/db/host-links.ts';
 import { findStoredPicture } from '#lib/server/db/pictures.ts';
+import { notFound } from '#lib/server/not-found.ts';
 import { fileNameOf, readStoredFile } from '#lib/server/picture-files.ts';
 import type { RequestHandler } from './$types';
-
-/** The same for every reason, and without the language of an event. */
-const notFound = () =>
-  new Response('Not Found', {
-    status: 404,
-    headers: { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' }
-  });
 
 /**
  * Shows the picture of an invitation, in one of its two widths. SvelteKit answers HEAD with it, too.

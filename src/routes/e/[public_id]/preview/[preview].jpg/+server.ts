@@ -1,15 +1,9 @@
 import { readConfig } from '#lib/server/config.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { findStoredPreview } from '#lib/server/db/previews.ts';
+import { notFound } from '#lib/server/not-found.ts';
 import { previewNameOf, readStoredFile } from '#lib/server/picture-files.ts';
 import type { RequestHandler } from './$types';
-
-/** The same for every reason, and without the language of an event. */
-const notFound = () =>
-  new Response('Not Found', {
-    status: 404,
-    headers: { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' }
-  });
 
 /**
  * The picture that chats show for an invitation. It only reads what is stored: `renewPreview` makes

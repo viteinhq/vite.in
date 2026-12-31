@@ -28,7 +28,13 @@
   {/if}
   <Facts facts={data.facts} />
   {#if data.isPossible}
-    <Confirm id={data.id} status={data.status} reason={data.reason} dateState={data.dateState} />
+    <Confirm
+      id={data.id}
+      status={data.status}
+      reason={data.reason}
+      outdated={data.outdated}
+      dateState={data.dateState}
+    />
   {:else}
     <a
       class="standalone"

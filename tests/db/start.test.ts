@@ -19,7 +19,7 @@ const TABLES = [
 /** What an event from before has in the columns for changes. */
 const UNCHANGED = {
   ...{ previous_details: null, details_changed_at: null, rescheduled_at: null },
-  ...{ reinstated_at: null, cancel_message: null }
+  ...{ reinstated_at: null, cancel_message: null, calendar_sequence: 0 }
 };
 /** The same for a response. The moment of the update, so that no change before it counts. */
 const CONFIRMED = { confirmed_at: expect.any(Date) as Date };
@@ -317,6 +317,26 @@ describe.each(POSTGRES_VERSIONS)(
       expect(await unconfirmed()).toEqual([{ hash: 'a' }]);
       await postgres.run(url, 'delete from event');
       expect(await rows(url, 'select * from response')).toEqual([]);
+    });
+
+    test('the version from before the calendar still works next to this one', async () => {
+      const url = await postgres.createDatabase();
+      await migrateFirst(
+        url,
+        MIGRATIONS.findIndex((name) => name.endsWith('_calendar'))
+      );
+      // As the version before writes, which does not know the new column.
+      const newEvent = (id: string) =>
+        `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, status, delete_after) values ('${id}', 'Party', 'plakat', 'de', now() + interval '9 days', 'Europe/Zurich', 'Kim', 'published', now() + interval '39 days')`;
+      await postgres.run(url, newEvent('one'));
+      const [before] = await rows(url, 'select * from event');
+      await migrateDatabase(url);
+      expect(await rows(url, 'select * from event')).toEqual([{ ...before, calendar_sequence: 0 }]);
+      await postgres.run(url, newEvent('two'));
+      await postgres.run(url, "update event set status = 'cancelled', cancel_message = 'Sorry'");
+      expect(await rows(url, 'select calendar_sequence from event')).toEqual([
+        ...[{ calendar_sequence: 0 }, { calendar_sequence: 0 }]
+      ]);
     });
 
     test('two apps that start at the same time migrate exactly once', async () => {

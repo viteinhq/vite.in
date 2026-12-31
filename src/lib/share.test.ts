@@ -1,5 +1,6 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import {
+  hasSecretLink,
   leaksSecretLink,
   mailTo,
   shareText,
@@ -60,6 +61,73 @@ test.each([
   ['with more characters behind it', `${LINK}and-more`]
 ])('a secret link is found: %s', (_, text) => {
   expect(leaksSecretLink(`Come!\n${text}`, TOKEN)).toBe(true);
+});
+
+/** The same link with something between two parts of its secret. */
+const split = (between: string, kind = 'h') =>
+  `https://party.example/${kind}/${TOKEN.slice(0, 20)}${between}${TOKEN.slice(20)}`;
+
+describe.each([
+  ['at the end', ''],
+  ['with another line behind it', '\nHello'],
+  ['with a word behind it', ' Hello']
+])('a link is found without knowing its secret, %s', (_, rest) => {
+  test.each([
+    ['in one line', LINK],
+    ['over two lines', split('\n')],
+    ['over two lines of Windows', split('\r\n')],
+    ['with a space before the break', split(' \n')],
+    ['with a space after the break', split('\n  ')],
+    ['with an empty line', split('\n \n')],
+    ['with a line separator', split('\u2028')],
+    ['with a paragraph separator', split('\u2029')],
+    ['with an invisible sign at the break', split('\u200b\n\u200b')],
+    ['with a break in front of the secret', LINK.replace('/h/', '/h/\n')],
+    ['with a break in the path', LINK.replace('/h/', '/\nh\n/')],
+    ['with a dot in the path', LINK.replace('/h/', '/h/./')],
+    ['with two slashes', LINK.replace('/h/', '/h//')],
+    ['with many of them', LINK.replace('/h/', '/h/.//././')],
+    ['with a percent sign in the path', LINK.replace('/h/', '/h/%2e%2F')],
+    ['with a slash in the other direction', LINK.replace('/h/', '/h\\')],
+    ['of a guest', split('\n', 'r')],
+    ['for another role', split('\n', 'a')],
+    ['with characters that nobody sees', LINK.split('').join('\u200b')],
+    ['over many lines', `https://party.example/h/${TOKEN.match(/.{1,6}/g)?.join('\n') ?? ''}`]
+  ])('%s', (_, text) => {
+    expect(hasSecretLink(`Come!\n${text}${rest}`)).toBe(true);
+  });
+});
+
+test('usual texts and other addresses contain no secret link', () => {
+  for (const text of [
+    'https://maps.example/r/short\nMusterweg 1\n8000 Zürich',
+    'https://maps.example/r/short\nBring\nSalat\nKuchen\nBrot\nWein\nMusik\nDecken\nund\ngute\nLaune',
+    `https://maps.example/r/short\n${'Fest\n'.repeat(30)}`,
+    // Exactly as many letters as a secret has.
+    `https://maps.example/r/short\n${'Fest\n'.repeat(7)}Kuchen\nWein\nBrot`,
+    'https://blog.example/a/how-we-celebrated-our\nsummer party in the old garden behind the house',
+    'https://blog.example/a/how-we-celebrated-our-summer-party-in-the-old-garden\nHello',
+    'https://blog.example/h//how-we-celebrated\n\nCome at six and bring your friends!',
+    'https://photos.example/a/AF1QipN3x\nhttps://photos.example/a/AF1QipM7y',
+    `${INVITATION}\n${TOKEN}`,
+    'Apéro/h/18 Uhr\nEssen/h/20 Uhr',
+    'Bring a/r/t supplies\nand/or/a/friend'
+  ]) {
+    expect([text, hasSecretLink(text)]).toEqual([text, false]);
+  }
+});
+
+test('the search takes no time, whatever stands in a long text', () => {
+  for (const part of [
+    ...['/h/', '/h/a\n', '/h//', '/h/\n/', '/h/.\n/', '/h/./', '\n \n', ' \u200b', '/h/a \n b'],
+    ...[`/h/${'a\n'.repeat(42)} `, '%252525', `/h/${'a'.repeat(42)} `, 'a\u200b\n']
+  ]) {
+    for (const text of [part.repeat(20_000), `/h/${part.repeat(20_000)}`]) {
+      const start = performance.now();
+      hasSecretLink(text);
+      expect([part, performance.now() - start < 1_500]).toEqual([part, true]);
+    }
+  }
 });
 
 test('any other text is fine', () => {

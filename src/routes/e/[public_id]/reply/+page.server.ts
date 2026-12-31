@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { isUnconfirmed, lastChange } from '#lib/confirmation.ts';
+import { isDateOutdated, isUnconfirmed, lastChange } from '#lib/confirmation.ts';
 import { eventFacts } from '#lib/event-facts.ts';
 import { may } from '#lib/event-rules.ts';
 import { companionLimit, statusChoices } from '#lib/response-rules.ts';
@@ -33,6 +33,9 @@ export const load: PageServerLoad = async (event) => {
     dateState: dateState(invitation),
     /** What the guest is asked, as long as that is possible. */
     asks: isDue && may('confirm', invitation.phase) ? last?.reason : undefined,
+    /** What the guest has agreed to before was another date. */
+    outdated: isDateOutdated(confirmedAt, invitation),
+    offersCalendar: own.status !== 'no' && may('calendar', invitation.phase),
     /** The guest has agreed again after a change. */
     confirmed: open && own.status !== 'no' && !isDue && !!last && createdAt.getTime() < last.at,
     full,

@@ -7,6 +7,7 @@ import { compressPage } from '#lib/server/compression.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
+import { isLockTimeout } from '#lib/server/db/retry.ts';
 import { startJobs } from '#lib/server/jobs.ts';
 import { folderProblem, reportStorage } from '#lib/server/picture-files.ts';
 import { admitUpload, isUpload } from '#lib/server/picture-upload.ts';
@@ -95,4 +96,7 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
   if (kind !== 'unknown') return;
   // The route is a pattern such as `/h/[token]`. The address could contain a secret link.
   console.error(`Unexpected error in ${event.route.id ?? 'no route'}: ${describeError(error)}`);
+  // Others were changing the same event for too long. The same form can succeed a moment later.
+  if (event.request.method === 'POST' && isLockTimeout(error))
+    return { status: 503, message: 'Service Unavailable' };
 };

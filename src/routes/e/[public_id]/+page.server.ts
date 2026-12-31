@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { isUnconfirmed, lastChange } from '#lib/confirmation.ts';
+import { isDateOutdated, isUnconfirmed, lastChange } from '#lib/confirmation.ts';
 import { eventFacts } from '#lib/event-facts.ts';
 import { eventNews } from '#lib/event-news.ts';
 import { formatEventDate } from '#lib/event-time.ts';
@@ -74,6 +74,7 @@ export const load: PageServerLoad = async (event) => {
     facts: eventFacts(found, event.locals.locale),
     news: eventNews(found, event.locals.locale),
     cancelled: found.phase === 'cancelled',
+    offersCalendar: may('calendar', found.phase),
     /** Part of every form about the date. */
     dateState: dateState(found),
     design: designOf(found.theme, found.themeVariant),
@@ -89,7 +90,10 @@ export const load: PageServerLoad = async (event) => {
     responded: own !== undefined,
     /** What this visitor has not confirmed since the date has changed. */
     unconfirmed: asks
-      ? { id: own.response.id, status: own.response.status, reason: lastChange(found)?.reason }
+      ? {
+          ...{ id: own.response.id, status: own.response.status },
+          ...{ reason: lastChange(found)?.reason, outdated: isDateOutdated(own.confirmedAt, found) }
+        }
       : undefined,
     // Part of the form, so that sending it twice does not create two responses.
     token: newToken()

@@ -41,6 +41,9 @@
     picture={data.picture}
     locale={data.locale}
     news={data.news}
+    calendar={data.offersCalendar
+      ? { href: resolve('/e/[public_id]/calendar.ics', params) }
+      : undefined}
     open={isOpen}
   >
     {#if data.unconfirmed}

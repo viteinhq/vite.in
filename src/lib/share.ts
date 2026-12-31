@@ -7,11 +7,37 @@ import type { Locale } from './paraglide/runtime.js';
 // Texts and addresses with which a host passes an invitation on. The server sends nothing.
 
 /**
- * The secret part of a link has exactly 43 characters, see `token.ts` on the server. Behind it can
- * stand what marks a text in chats, such as `_` for italics.
+ * What can stand between two characters of a link without being a part of it: signs that nobody
+ * sees, and a line break with the spaces around it. `gapless` leaves one sign of it.
  */
-const SECRET_LINK = /\/[hra]\/[\w-]{43}[_-]*(?![\w-])/;
-const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}]/gu;
+const GAP = '[\\n\\u200b]?';
+const SLASH = '[/\\\\]';
+/**
+ * The secret part of a link has exactly 43 characters, see `token.ts` on the server. Behind it can
+ * stand what marks a text in chats, such as `_` for italics. Browsers also follow a link with more
+ * slashes, and with dots that stand for the same place.
+ */
+const SECRET_LINK = new RegExp(
+  `${SLASH}${GAP}[hra](?:${GAP}(?:\\.${GAP})?${SLASH})+${GAP}` +
+    `((?:[\\w-]${GAP}){42}[\\w-])[_-]*(?![\\w-])`,
+  'g'
+);
+const UNSEEN = '\\p{Default_Ignorable_Code_Point}\\p{Cf}\\p{Cc}';
+const INVISIBLE = new RegExp(`[${UNSEEN}]`, 'gu');
+const BETWEEN = new RegExp(`[${UNSEEN}\\p{Z}]+`, 'gu');
+const BREAK = /[\r\n\v\f\u0085\u2028\u2029]/;
+
+/** Leaves one sign of everything between two characters: a line break, a space or an invisible one. */
+const gapless = (text: string) =>
+  text.replace(BETWEEN, (between) =>
+    BREAK.test(between) ? '\n' : /\p{Z}/u.test(between) ? ' ' : '\u200b'
+  );
+
+/** A word in each of many lines, such as a list of things to bring. No secret looks like that. */
+const isList = (secret: string) => {
+  const lines = secret.replaceAll('\u200b', '').split('\n');
+  return lines.length > 3 && lines.every((line) => /^(?:[A-Z]?[a-z-]*|[A-Z-]+)$/.test(line));
+};
 
 /** Resolves characters that are written with a percent sign, as often as that is nested. */
 function decoded(text: string): string {
@@ -30,10 +56,19 @@ function decoded(text: string): string {
  */
 export function leaksSecretLink(text: string, token: string): boolean {
   const plain = decoded(text.normalize('NFKC')).normalize('NFKC');
-  if (plain.replace(/[^\w-]/g, '').includes(token)) return true;
-  // Of others, only what is written as a link. Any words after `/h/` would look like one otherwise.
-  // What nobody sees can stand inside of a link or end it, such as a line break.
-  return ['', ' '].some((between) => SECRET_LINK.test(plain.replace(INVISIBLE, between)));
+  return plain.replace(/[^\w-]/g, '').includes(token) || hasSecretLink(text);
+}
+
+/**
+ * The same for a caller who knows no token. So it only finds what is written as a link. Any words
+ * after `/h/` would look like one otherwise.
+ */
+export function hasSecretLink(text: string): boolean {
+  const plain = decoded(text.normalize('NFKC')).normalize('NFKC');
+  // The second one takes out everything that nobody sees, without looking for lists.
+  return [gapless(plain), plain.replace(INVISIBLE, '')].some((written, index) =>
+    [...written.matchAll(SECRET_LINK)].some(([, secret = '']) => index === 1 || !isList(secret))
+  );
 }
 
 interface Shared {

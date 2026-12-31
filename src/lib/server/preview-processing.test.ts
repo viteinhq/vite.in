@@ -10,6 +10,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** For tests that start a process, which takes longer on a busy machine. */
+const PROCESS = { timeout: 30_000 };
+
 const START = new Date('2027-06-12T16:00:00Z');
 const DATE = {
   date: formatEventDate(START, 'Europe/Zurich', 'de-CH'),
@@ -44,6 +47,7 @@ test('the long title has 120 characters', () => {
 
 describe.each(THEMES.flatMap((theme) => VARIANTS.map((variant) => ({ theme, variant }))))(
   '$theme $variant',
+  PROCESS,
   (design) => {
     test.each([
       ['short', false],
@@ -86,7 +90,8 @@ test('the photo is in the picture, with the part that the host has chosen', asyn
       );
     }
   }
-});
+  // It starts six processes, one after the other.
+}, 60_000);
 
 describe('says why there is no picture', () => {
   const drawing = { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>' };
@@ -100,7 +105,7 @@ describe('says why there is no picture', () => {
     expect(await processPreview(drawing, undefined, stopped)).toEqual({ problem: 'gone' });
   });
 
-  test('when a drawing or a photo cannot be read', async () => {
+  test('when a drawing or a photo cannot be read', PROCESS, async () => {
     const wrong = { problem: 'exit code 1' };
     expect(await processPreview({ svg: 'x' }, undefined, stays())).toEqual(wrong);
     const place = { width: 9, height: 9, focus: 'top' as const };
