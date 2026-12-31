@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { answersTo, useParty, type Party } from '../party.ts';
 import { request } from '../http.ts';
+import { visibleText } from '../text.ts';
 
 // What the page about privacy says about the app, compared with what the app does.
 
@@ -12,12 +13,6 @@ const party = useParty(19, () => ({
   OPERATOR_CONTACT: `${CONTACT} <kim+fest@example.com>`
 }));
 
-const text = (html: string) =>
-  html
-    .replace(/<script[\s\S]*?<\/script>/g, '')
-    .replace(/<!--.*?-->/g, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ');
 const page = async (language = 'en', cookie = '') =>
   (await party.get('/privacy', cookie, language)).body;
 /** The section below a heading, as text. */
@@ -25,7 +20,7 @@ const section = (html: string, title: string) => {
   const start = html.indexOf(`>${title}</h2>`);
   if (start < 0) throw new Error(`There is no section ${title}`);
   const end = html.indexOf('</section>', start);
-  return text(html.slice(start + 1, end));
+  return visibleText(html.slice(start + 1, end));
 };
 
 test('names the operator, and how long this instance keeps an event', async () => {
@@ -95,7 +90,7 @@ describe('the cookies', () => {
     const about = (name: string) => {
       const start = html.indexOf(`>${name}</code>`);
       const end = html.indexOf('<dt', start);
-      return text(html.slice(start, end < 0 ? html.indexOf('</dl>', start) : end));
+      return visibleText(html.slice(start, end < 0 ? html.indexOf('</dl>', start) : end));
     };
     const days = (name: string) => Math.round((seen.get(name) ?? 0) / DAY);
     // The test for its longest time is `links.test.ts`.

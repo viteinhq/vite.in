@@ -262,7 +262,7 @@ docker compose cp app:/data/. - | tar -tv --numeric-owner
 ```
 
 - Die drei Dateien dürfen anderswo liegen oder anders heissen, wenn sie bis auf die Endung gleich heissen.
-- Während der Wiederherstellung ist die App nicht erreichbar. Bricht der Block nach dem Löschen der Volumes ab, die Ursache beheben und den ganzen Block mit demselben Backup wiederholen. Bis Datenbank und Bilder wieder da sind, erstellt `vitein-backup` kein Backup.
+- Während der Wiederherstellung ist die App nicht erreichbar. Bricht der Block nach dem Löschen der Volumes ab, die Ursache beheben und den ganzen Block mit demselben Backup wiederholen. Bis Datenbank und Bilder wieder da sind, erstellt `vitein-backup` kein Backup. Bricht der Block schon vor dem Löschen der Volumes ab und willst du nicht mehr wiederherstellen, lösche `/var/backups/vitein-restoring`, sonst gibt es keine Backups mehr.
 - Backups, die du von Hand an einen anderen Ort kopiert hast, löscht niemand. Entferne sie nach der Wiederherstellung oder der Übung selbst.
 - Zum Schluss erscheint die Liste der Bilder. Alle gehören `65532/65532`, dem Benutzer der App.
 - Danach eine Einladung mit Bild öffnen.

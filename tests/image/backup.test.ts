@@ -34,19 +34,22 @@ let folder: string;
 let port: number;
 let env: NodeJS.ProcessEnv;
 
-/** The block of commands in the guide that contains this text. */
-function commands(part: string, project = root): string {
+/**
+ * The block of commands in the guide that contains this text. Its folders are variables, so that no
+ * path ever becomes a part of a command.
+ */
+function commands(part: string): string {
   const blocks = [...guide.matchAll(/^```sh\n([\s\S]*?)^```$/gm)].map(([, block]) => block ?? '');
   const found = blocks.filter((block) => block.includes(part));
   if (found.length !== 1) throw new Error(`${found.length} blocks in the guide contain ${part}`);
   return (found[0] ?? '')
-    .replaceAll('/opt/vitein', project)
-    .replaceAll('/var/backups/vitein', path.join(folder, 'backups'))
-    .replaceAll('/usr/local/sbin/', `${folder}/bin/`)
-    .replaceAll('/etc/cron.d/', `${folder}/cron/`)
-    .replaceAll('/root/', `${folder}/`)
-    .replaceAll('/etc/caddy', `${folder}/caddy`)
-    .replaceAll('/tmp/caddy-root.crt', `${folder}/caddy-root.crt`);
+    .replaceAll('/opt/vitein', '$TEST_PROJECT')
+    .replaceAll('/var/backups/vitein', '$TEST_FOLDER/backups')
+    .replaceAll('/usr/local/sbin/', '$TEST_FOLDER/bin/')
+    .replaceAll('/etc/cron.d/', '$TEST_FOLDER/cron/')
+    .replaceAll('/root/', '$TEST_FOLDER/')
+    .replaceAll('/etc/caddy', '$TEST_FOLDER/caddy')
+    .replaceAll('/tmp/caddy-root.crt', '$TEST_FOLDER/caddy-root.crt');
 }
 
 const shell = async (script: string, more: NodeJS.ProcessEnv = {}, cwd = root) => {
@@ -62,6 +65,7 @@ beforeAll(async () => {
   env = {
     ...process.env,
     PATH: `${folder}/bin:${process.env.PATH}`,
+    ...{ TEST_FOLDER: folder, TEST_PROJECT: root },
     COMPOSE_FILE: path.join(root, 'compose.yaml'),
     COMPOSE_PROJECT_NAME: `vitein-backup-${randomBytes(4).toString('hex')}`,
     // Never the .env file of the developer.
@@ -82,7 +86,8 @@ afterAll(async () => {
 
 const sql = (command: string) =>
   shell(
-    `docker compose exec -T db psql --username=vitein --dbname=vitein --tuples-only --no-align --command "${command}"`
+    'docker compose exec -T db psql --username=vitein --dbname=vitein --tuples-only --no-align --command "$SQL"',
+    { SQL: command }
   );
 /** The address of the picture on the invitation, as a guest finds it. */
 const pictureOn = async (invitation: string) => {
@@ -123,10 +128,10 @@ test('a backup of the guide brings back events and pictures that belong to the a
 
   // A backup that cannot be read changes nothing.
   await sql('create table still_here ()');
-  await expect(shell(`backup=${name}-missing\n${restore}`)).rejects.toThrow();
+  await expect(shell(restore, { backup: `${name}-missing` })).rejects.toThrow();
   expect((await sql(`select to_regclass('still_here')`)).trim()).toBe('still_here');
 
-  const owners = await shell(`backup=${name}\n${restore}`);
+  const owners = await shell(restore, { backup: name });
   const pictures = owners.split('\n').filter((line) => line.includes('.webp'));
   expect(pictures).toHaveLength(2);
   for (const line of owners.trim().split('\n')) expect(line).toContain(' 65532/65532 ');
@@ -166,7 +171,7 @@ test('a backup that is not complete changes nothing', async () => {
   ];
   await sql('create table still_here ()');
   const attempt = async (backup = name) => {
-    const result = await shell(`backup=${backup}\n${restore}`).then(
+    const result = await shell(restore, { backup }).then(
       () => 'restored',
       () => 'stopped'
     );
@@ -179,8 +184,9 @@ test('a backup that is not complete changes nothing', async () => {
     expect({ index, ...(await attempt()) }).toEqual({ index, ...untouched });
     // Also when the checksums are those of the incomplete files: a dump is read to its end.
     if (part.tar !== whole.tar) continue;
-    const sum = (file: string) => `sha256sum < ${file}`;
-    await shell(`(${sum(`${name}.dump`)}; ${sum(`${name}.tar`)}) > ${name}.sha256`);
+    await shell('(sha256sum < "$backup.dump"; sha256sum < "$backup.tar") > "$backup.sha256"', {
+      backup: name
+    });
     expect({ index, ...(await attempt()) }).toEqual({ index, ...untouched });
     writeFileSync(`${name}.sha256`, sums);
   }
@@ -197,7 +203,7 @@ test('a backup that is not complete changes nothing', async () => {
   writeFileSync(`${name}.sha256`, sums);
 
   // Files of two backups, each of them complete.
-  await shell(`tar -cf ${name}.tar -C ${folder}/cron .`);
+  await shell('tar -cf "$backup.tar" -C "$TEST_FOLDER/cron" .', { backup: name });
   expect(await attempt()).toEqual(untouched);
   writeFileSync(`${name}.tar`, tar);
 
@@ -214,7 +220,7 @@ test('a backup that is not complete changes nothing', async () => {
   const before = backups();
   const halfway = restore.replace(/docker compose cp - .* &&/, 'false &&');
   expect(halfway).not.toBe(restore);
-  await expect(shell(`backup=${moved}\n${halfway}`)).rejects.toThrow();
+  await expect(shell(halfway, { backup: moved })).rejects.toThrow();
   await expect(shell('vitein-backup')).rejects.toThrow('restore');
   expect(backups()).toEqual(before);
   expect(await attempt(moved)).toEqual({ result: 'restored', there: '' });
@@ -308,40 +314,42 @@ exit 30`
 
 test('an update names the version that ran before, also after a return to an older one', async () => {
   const [origin, project] = [path.join(folder, 'origin'), path.join(folder, 'project')];
-  const tools = pretend(['docker', 'vitein-backup']);
-  const git = async (cwd: string, command: string) =>
-    (
-      await shell(
-        `git -c user.name=Kim -c user.email=kim@example.com -c commit.gpgsign=false ${command}`,
-        tools,
-        cwd
-      )
-    ).trim();
-  const head = (cwd: string) => git(cwd, 'rev-parse HEAD');
+  const tools: NodeJS.ProcessEnv = {
+    ...pretend(['docker', 'vitein-backup']),
+    TEST_PROJECT: project
+  };
+  const identity = ['user.name=Kim', 'user.email=kim@example.com', 'commit.gpgsign=false'];
+  const git = async (cwd: string, ...args: string[]) => {
+    const { stdout } = await run('git', [...identity.flatMap((one) => ['-c', one]), ...args], {
+      cwd
+    });
+    return stdout.trim();
+  };
+  const head = (cwd: string) => git(cwd, 'rev-parse', 'HEAD');
   const publish = async () => {
-    await git(origin, 'commit --quiet --allow-empty --message=Version');
+    await git(origin, 'commit', '--quiet', '--allow-empty', '--message=Version');
     return head(origin);
   };
   const previous = () => readFileSync(path.join(folder, 'vitein-previous'), 'utf8').trim();
-  const update = () => shell(commands('git pull', project), tools, project);
+  const update = () => shell(commands('git pull'), tools, project);
   /** What the guide says about an update that has stopped. */
   const [, again = ''] = /^- [^\n]*Abbruch[^\n]*`(git checkout [^`]*)`/m.exec(guide) ?? [];
   const calls = path.join(folder, 'calls');
 
   mkdirSync(origin);
-  await git(origin, 'init --quiet --initial-branch=main');
+  await git(origin, 'init', '--quiet', '--initial-branch=main');
   const first = await publish();
-  await git(folder, `clone --quiet ${origin} ${project}`);
+  await git(folder, 'clone', '--quiet', origin, project);
   const second = await publish();
   await update();
   expect({ now: await head(project), before: previous() }).toEqual({ now: second, before: first });
 
-  await shell(commands('git checkout --detach', project), tools, project);
+  await shell(commands('git checkout --detach'), tools, project);
   expect(await head(project)).toBe(first);
   const third = await publish();
   await update();
   expect({ now: await head(project), before: previous() }).toEqual({ now: third, before: first });
-  expect(await git(project, 'branch --show-current')).toBe('main');
+  expect(await git(project, 'branch', '--show-current')).toBe('main');
 
   // Whatever stops the next one, trying again still names the version that runs.
   const stopped = {
@@ -356,18 +364,18 @@ test('an update names the version that ran before, also after a return to an old
   };
   writeFileSync(
     path.join(tools.HOME ?? '', 'docker'),
-    `#!/bin/sh\necho "$(git rev-parse HEAD) $*" >> ${calls}\n[ ! -e ${folder}/no-docker ]\n`,
+    '#!/bin/sh\necho "$(git rev-parse HEAD) $*" >> "$TEST_FOLDER/calls"\n[ ! -e "$TEST_FOLDER/no-docker" ]\n',
     { mode: 0o755 }
   );
   for (const [step, stop] of Object.entries(stopped)) {
     // A version that somebody has returned to.
-    await git(project, `checkout --quiet --detach ${first}`);
+    await git(project, 'checkout', '--quiet', '--detach', first);
     const next = await publish();
     stop();
     await expect(update()).rejects.toThrow();
     repair();
     rmSync(calls, { force: true });
-    await shell(again.replace('/root/', `${folder}/`), tools, project);
+    await shell(again.replace('/root/', '$TEST_FOLDER/'), tools, project);
     expect({ step, now: await head(project) }).toEqual({ step, now: first });
     // The image is the one of this version again, whenever somebody starts it.
     expect(readFileSync(calls, 'utf8')).toBe(`${first} compose build\n`);
@@ -383,17 +391,15 @@ test('cleaning up keeps the settings while the data is still there', async () =>
   mkdirSync(project);
   const settings = path.join(project, '.env');
   writeFileSync(settings, '');
-  const script = commands('docker volume rm', project);
+  const script = commands('docker volume rm');
   // Nothing outside of the folder of this test.
-  for (const [, target = ''] of script.matchAll(/ (\/\S+)/g)) {
-    expect(target.startsWith(`${folder}/`)).toBe(true);
-  }
-  const stays = pretend(['docker'], 'exit 1');
+  expect(script).not.toMatch(/\s\/\S/);
+  const stays = { ...pretend(['docker'], 'exit 1'), TEST_PROJECT: project };
   await shell(script, stays).catch(() => undefined);
   expect(existsSync(settings)).toBe(true);
   expect(existsSync(path.join(folder, 'backups'))).toBe(true);
 
-  await shell(script, pretend(['docker']));
+  await shell(script, { ...pretend(['docker']), TEST_PROJECT: project });
   for (const name of ['trial', 'caddy', 'backups', 'bin/vitein-backup', 'cron/vitein']) {
     expect({ name, there: existsSync(path.join(folder, name)) }).toEqual({ name, there: false });
   }
