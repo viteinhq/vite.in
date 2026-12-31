@@ -68,18 +68,26 @@ function parseDataDir(value: string | undefined): string {
   return path.resolve(value);
 }
 
+const MAX_CODE_LENGTH = 200;
+/** No character of a normalized text has a spelling with more than six units. This leaves room. */
+const MAX_CODE_UNITS = 8 * MAX_CODE_LENGTH;
+
 /**
  * The code as it is compared: without spaces around it, and every letter in the same spelling,
- * whatever keyboard it comes from.
+ * whatever keyboard it comes from. Undefined for a text that is too long for a code in any
+ * spelling. Nothing but its length and its ends is looked at then.
  */
-export const cleanCode = (value: string) => value.trim().normalize('NFC');
+export function cleanCode(value: string): string | undefined {
+  const code = value.trim();
+  return code.length > MAX_CODE_UNITS ? undefined : code.normalize('NFC');
+}
 
 /** Never gives an example of a code, because somebody could use it. */
 function parseCreateCode(value: string | undefined): string | undefined {
   if (!value) return undefined;
   const code = cleanCode(value);
-  const length = characters(code);
-  if (length < 12 || length > 200 || /\p{Cc}/u.test(code)) {
+  const length = characters(code ?? '');
+  if (!code || length < 12 || length > MAX_CODE_LENGTH || /\p{Cc}/u.test(code)) {
     throw new Error(
       'CREATE_CODE must have 12 to 200 characters in one line. Create one with this command: openssl rand -hex 16'
     );

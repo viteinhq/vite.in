@@ -189,7 +189,8 @@ test.each([
   ['🎉'.repeat(200), '🎉'.repeat(200)],
   ['  two words here\t', 'two words here'],
   // The same letter in two spellings.
-  ['Glu\u0308hwu\u0308rmchen', 'Gl\u00fchw\u00fcrmchen']
+  ['Glu\u0308hwu\u0308rmchen', 'Gl\u00fchw\u00fcrmchen'],
+  ['\u{16126}'.normalize('NFD').repeat(200), '\u{16126}'.repeat(200)]
 ])('takes CREATE_CODE without what stands around it (%#)', (value, code) => {
   expect(readConfig({ ...required, CREATE_CODE: value }).createCode).toBe(code);
 });
@@ -200,6 +201,7 @@ test.each([
   'hunter2',
   `   ${'x'.repeat(11)}   `,
   'x'.repeat(201),
+  'x'.repeat(100_000),
   '🎉'.repeat(11),
   'hunter2-hunter2\nhunter2'
 ])('rejects a CREATE_CODE without showing it (%#)', (value) => {

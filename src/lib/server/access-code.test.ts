@@ -70,7 +70,39 @@ describe('a proof of access', () => {
   });
 });
 
+test('a proof from an earlier version stays valid', async () => {
+  // Written down once. If this changes, every device loses its access with the update.
+  const end = 2_000_000_000;
+  vi.setSystemTime(end * 1000 - LIFETIME);
+  const access = await open(CODE, 'create events');
+  expect(access.prove().value).toBe(`${end}.9pqyd_j4XmQS9dHOg7QbDTZs497k56Vi5wLHKqcdb_s`);
+});
+
 describe('entering the code', () => {
+  /** Marks in an order that makes them expensive to bring into the usual one. */
+  const marks = (length: number) => `a${'\u0301\u0323'.repeat(length / 2)}`;
+
+  test('answers at once however long a text is, and counts it as a failure', async () => {
+    const access = await open();
+    const texts = [marks(63_000), `${' '.repeat(63_000)}x${' '.repeat(63_000)}`];
+    for (let failure = 1; failure <= 20; failure++) {
+      // The other clock is not real in these tests.
+      const start = process.hrtime.bigint();
+      expect(access.enter(texts[failure % 2] ?? '')).toBe('wrong');
+      expect(Number(process.hrtime.bigint() - start) / 1e6).toBeLessThan(500);
+    }
+    expect(access.enter(CODE)).toBe('locked');
+  });
+
+  test('accepts the longest code in the longest spelling', async () => {
+    // The character with the longest spelling of all: six units when its parts stand alone.
+    const letter = '\u{16126}';
+    expect(letter.normalize('NFD')).toHaveLength(6);
+    const access = await open(letter.repeat(200));
+    expect(access.enter(` ${letter.normalize('NFD').repeat(200)} `)).toBe('right');
+    expect(access.enter(`${letter.normalize('NFD').repeat(200)}x`)).toBe('wrong');
+  });
+
   test('accepts only the code itself, whatever spaces stand around it', async () => {
     const access = await open('Gl\u00fchw\u00fcrmchen 12');
     for (const right of ['Gl\u00fchw\u00fcrmchen 12', '  Glu\u0308hwu\u0308rmchen 12\t']) {

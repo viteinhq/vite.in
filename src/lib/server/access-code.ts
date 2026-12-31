@@ -34,10 +34,12 @@ interface Options {
 
 /** Derives the key, which takes a moment on purpose. So this belongs into the start of the app. */
 export async function openAccessCode({ purpose, code, lifetime }: Options) {
-  const key = await deriveKey(purpose, cleanCode(code));
+  const cleaned = cleanCode(code);
+  if (!cleaned) throw new Error('The access code is empty or too long');
+  const key = await deriveKey(purpose, cleaned);
   const sign = (kind: 'code' | 'end', text: string) =>
     createHmac('sha256', key).update(`${purpose} ${kind} ${text}`).digest();
-  const right = sign('code', cleanCode(code));
+  const right = sign('code', cleaned);
 
   /** When the last failures were. The clock never jumps, unlike the one of the calendar. */
   let failures: number[] = [];
@@ -55,10 +57,11 @@ export async function openAccessCode({ purpose, code, lifetime }: Options) {
     enter(text: string): Entered {
       if (wait() > 0) return 'locked';
       const entered = cleanCode(text);
-      if (!entered) return 'empty';
+      if (entered === '') return 'empty';
       const now = performance.now();
       failures = [...failures.filter((time) => now - time < FAILURES_COUNT_FOR), now];
-      if (timingSafeEqual(sign('code', entered), right)) {
+      // A text that is too long for a code counts like every other wrong one.
+      if (entered !== undefined && timingSafeEqual(sign('code', entered), right)) {
         failures.pop();
         return 'right';
       }
