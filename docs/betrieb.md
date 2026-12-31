@@ -127,9 +127,10 @@ Danach im Browser `https://fest.localhost/new` öffnen und weiter wie in Schritt
 ```sh
 docker rm --force caddy
 docker volume rm caddy-data caddy-config
-cd /opt/vitein && docker compose down --volumes --rmi local
-cd /
-rm -rf /opt/vitein /etc/caddy /var/backups/vitein
+cd /opt/vitein &&
+docker compose down --volumes --rmi local &&
+cd / &&
+rm -rf /opt/vitein /etc/caddy /var/backups/vitein /var/backups/vitein-restoring &&
 rm -f /usr/local/sbin/vitein-backup /etc/cron.d/vitein /root/vitein-previous /tmp/caddy-root.crt
 ```
 
@@ -160,6 +161,10 @@ set -eu
 umask 077
 folder=/var/backups/vitein
 name=$folder/vitein-$(date +%Y%m%d-%H%M%S)
+if [ -e "$folder-restoring" ]; then
+  echo "No backup: repeat the restore that has not finished, or delete $folder-restoring" >&2
+  exit 1
+fi
 mkdir -p "$folder"
 cd /opt/vitein
 # A backup that is not complete never gets its final name.
@@ -193,8 +198,10 @@ vitein-backup
 mkdir -p -m 700 "$HOME/vitein-backup"
 cat > "$HOME/vitein-backup-copy" <<'EOF'
 #!/bin/sh
-rsync --archive --exclude='*.part' root@fest.example.com:/var/backups/vitein/ "$HOME/vitein-backup/"
-find "$HOME/vitein-backup" -type f \( -name '.*' -o -mmin +10020 \) -delete
+clean() { find "$HOME/vitein-backup" -type f \( -name '.*' -o -mmin +10020 \) -delete; }
+clean
+rsync --archive --timeout=300 --rsh='ssh -o ConnectTimeout=30' --exclude='*.part' root@fest.example.com:/var/backups/vitein/ "$HOME/vitein-backup/"
+clean
 EOF
 chmod 700 "$HOME/vitein-backup-copy"
 (crontab -l 2>/dev/null; echo '10 * * * * "$HOME/vitein-backup-copy"') | crontab -
@@ -243,17 +250,20 @@ cd /opt/vitein &&
 (sha256sum < "$backup.dump"; sha256sum < "$backup.tar") | cmp - "$backup.sha256" &&
 docker compose run --rm --no-deps -T db pg_restore --file=/dev/null < "$backup.dump" &&
 tar -tf "$backup.tar" > /dev/null &&
+touch /var/backups/vitein-restoring &&
 docker compose down --volumes &&
 docker compose up --detach --wait db &&
 docker compose exec -T db pg_restore --username=vitein --dbname=vitein --exit-on-error --single-transaction < "$backup.dump" &&
 docker compose create app &&
 docker compose cp - app:/data < "$backup.tar" &&
+rm /var/backups/vitein-restoring &&
 docker compose up --detach --wait &&
 docker compose cp app:/data/. - | tar -tv --numeric-owner
 ```
 
 - Die drei Dateien dürfen anderswo liegen oder anders heissen, wenn sie bis auf die Endung gleich heissen.
-- Während der Wiederherstellung ist die App nicht erreichbar. Bricht der Block nach dem Löschen der Volumes ab, die Ursache beheben und den ganzen Block mit demselben Backup wiederholen.
+- Während der Wiederherstellung ist die App nicht erreichbar. Bricht der Block nach dem Löschen der Volumes ab, die Ursache beheben und den ganzen Block mit demselben Backup wiederholen. Bis Datenbank und Bilder wieder da sind, erstellt `vitein-backup` kein Backup.
+- Backups, die du von Hand an einen anderen Ort kopiert hast, löscht niemand. Entferne sie nach der Wiederherstellung oder der Übung selbst.
 - Zum Schluss erscheint die Liste der Bilder. Alle gehören `65532/65532`, dem Benutzer der App.
 - Danach eine Einladung mit Bild öffnen.
 - Beim Start löscht die App alle Events, deren Frist inzwischen abgelaufen ist. Was Gastgeber oder Gäste nach dem Backup selbst gelöscht haben, ist dagegen wieder da, siehe [Löschung](#löschung). Antworten und Änderungen seit dem Backup fehlen.
@@ -276,11 +286,11 @@ docker compose up --detach --wait
 
 - Die alte Version endet, bevor die neue startet. Die Datenbank passt die neue Version beim Start selbst an.
 - `/root/vitein-previous` nennt danach die Version, die vorher lief, auch wenn das nach einer Rückkehr eine ältere war.
-- Bricht der Block vor `docker compose up` ab, läuft die alte Version weiter. Nach einem Abbruch ab `git switch` vor dem nächsten Versuch `git checkout --detach "$(cat /root/vitein-previous)"` ausführen, damit der Block wieder die laufende Version notiert.
-- Scheitert `docker compose up`, ist die alte Version schon beendet und die App nicht erreichbar. Dann zurück zur vorherigen Version.
+- Bricht der Block vor `docker compose up` ab, läuft die alte Version weiter. Nach einem Abbruch ab `git switch` und vor `docker compose up` zuerst `git checkout --detach "$(cat /root/vitein-previous)" && docker compose build` ausführen. Damit gehören Code und Image wieder zur laufenden Version, und der Block lässt sich wiederholen.
+- Scheitert `docker compose up`, ist die alte Version schon beendet und die App nicht erreichbar. Den Block dann **nicht wiederholen**, sondern zurück zur vorherigen Version, mit dem Backup, das dieser Block gemeldet hat.
 - **Platz schaffen:** `docker image prune --force` löscht alte Images ohne Namen, `docker builder prune --force` den Zwischenspeicher vom Bauen. Beide betreffen den ganzen Rechner. Darum nur auf einem Server ausführen, auf dem sonst nichts mit Docker läuft.
 
-**Zurück zur vorherigen Version:** Die ältere Version kennt den neuen Stand der Datenbank nicht. Darum gehört immer auch das Backup dazu, das der Update-Block mit `Backup complete` gemeldet hat, kein späteres.
+**Zurück zur vorherigen Version:** Die ältere Version kennt den neuen Stand der Datenbank nicht. Darum gehört immer auch ein Backup dazu, und zwar jenes, das der Update-Block mit `Backup complete` gemeldet hat, bevor er die neue Version zum ersten Mal startete. Ein späteres passt nicht zur älteren Version.
 
 ```sh
 cd /opt/vitein &&

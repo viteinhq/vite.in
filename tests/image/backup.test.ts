@@ -44,7 +44,9 @@ function commands(part: string, project = root): string {
     .replaceAll('/var/backups/vitein', path.join(folder, 'backups'))
     .replaceAll('/usr/local/sbin/', `${folder}/bin/`)
     .replaceAll('/etc/cron.d/', `${folder}/cron/`)
-    .replaceAll('/root/', `${folder}/`);
+    .replaceAll('/root/', `${folder}/`)
+    .replaceAll('/etc/caddy', `${folder}/caddy`)
+    .replaceAll('/tmp/caddy-root.crt', `${folder}/caddy-root.crt`);
 }
 
 const shell = async (script: string, more: NodeJS.ProcessEnv = {}, cwd = root) => {
@@ -208,9 +210,16 @@ test('a backup that is not complete changes nothing', async () => {
 
   // Complete, it may have any name. It also comes back after an attempt that has ended in the middle.
   writeFileSync(`${moved}.tar`, tar);
-  await shell('docker compose down --volumes');
+  // Until then, nothing incomplete becomes a backup.
+  const before = backups();
+  const halfway = restore.replace(/docker compose cp - .* &&/, 'false &&');
+  expect(halfway).not.toBe(restore);
+  await expect(shell(`backup=${moved}\n${halfway}`)).rejects.toThrow();
+  await expect(shell('vitein-backup')).rejects.toThrow('restore');
+  expect(backups()).toEqual(before);
   expect(await attempt(moved)).toEqual({ result: 'restored', there: '' });
   expect((await request(port, { path: await pictureOn('/e/party') })).status).toBe(200);
+  expect(await shell('vitein-backup')).toContain('Backup complete');
 }, 300_000);
 
 test('no backup stays longer than seven days, and one that fails leaves nothing behind', async () => {
@@ -230,6 +239,10 @@ test('no backup stays longer than seven days, and one that fails leaves nothing 
   };
   age(old, 2);
   age(recent, -2);
+  // What is left of files that somebody has copied to the server.
+  const hidden = path.join(folder, 'backups/.vitein-old.tar.Xy12Zz');
+  writeFileSync(hidden, '');
+  age(hidden, 2);
   await shell(clean.replace(/^.* root /, '').replace(/ 2>&1.*$/, ''));
   expect(backups()).toEqual([path.basename(recent)]);
 
@@ -238,7 +251,7 @@ test('no backup stays longer than seven days, and one that fails leaves nothing 
   expect(backups()).toEqual([path.basename(recent)]);
 }, 120_000);
 
-/** Commands that only have to be there. Every call is a line in the file `calls`. */
+/** Commands that do nothing but this. */
 function pretend(names: string[], script = 'exit 0'): NodeJS.ProcessEnv {
   const bin = mkdtempSync(path.join(folder, 'pretend-'));
   for (const name of names) {
@@ -248,7 +261,14 @@ function pretend(names: string[], script = 'exit 0'): NodeJS.ProcessEnv {
 }
 
 test('a copy on another computer stays as long, also when the server does not answer', async () => {
-  const away = pretend(['rsync'], 'exit 1');
+  const away = pretend(
+    ['rsync'],
+    // Keeps what it was called with, and what was in the folder then. Leaves a part of a file.
+    `printf '%s\\n' "$@" > "$HOME/arguments"
+ls -A "$HOME/vitein-backup" > "$HOME/during"
+touch "$HOME/vitein-backup/.vitein-next.tar.Ab34Cd"
+exit 30`
+  );
   const home = away.HOME ?? '';
   writeFileSync(
     path.join(home, 'crontab'),
@@ -272,7 +292,18 @@ test('a copy on another computer stays as long, also when the server does not an
     utimesSync(path.join(copy, name), time, time);
   }
   await shell('"$HOME/vitein-backup-copy"', away);
+  const lines = (name: string) => readFileSync(path.join(home, name), 'utf8').trim().split('\n');
+  // Everything old is gone before the server is asked, so nothing waits for its answer.
+  expect(lines('during')).toEqual(['vitein-new.dump']);
   expect(readdirSync(copy)).toEqual(['vitein-new.dump']);
+  expect(lines('arguments')).toEqual([
+    '--archive',
+    '--timeout=300',
+    '--rsh=ssh -o ConnectTimeout=30',
+    '--exclude=*.part',
+    `root@fest.example.com:${folder}/backups/`,
+    `${copy}/`
+  ]);
 }, 30_000);
 
 test('an update names the version that ran before, also after a return to an older one', async () => {
@@ -295,6 +326,7 @@ test('an update names the version that ran before, also after a return to an old
   const update = () => shell(commands('git pull', project), tools, project);
   /** What the guide says about an update that has stopped. */
   const [, again = ''] = /^- [^\n]*Abbruch[^\n]*`(git checkout [^`]*)`/m.exec(guide) ?? [];
+  const calls = path.join(folder, 'calls');
 
   mkdirSync(origin);
   await git(origin, 'init --quiet --initial-branch=main');
@@ -324,7 +356,7 @@ test('an update names the version that ran before, also after a return to an old
   };
   writeFileSync(
     path.join(tools.HOME ?? '', 'docker'),
-    `#!/bin/sh\n[ ! -e ${folder}/no-docker ]\n`,
+    `#!/bin/sh\necho "$(git rev-parse HEAD) $*" >> ${calls}\n[ ! -e ${folder}/no-docker ]\n`,
     { mode: 0o755 }
   );
   for (const [step, stop] of Object.entries(stopped)) {
@@ -334,11 +366,35 @@ test('an update names the version that ran before, also after a return to an old
     stop();
     await expect(update()).rejects.toThrow();
     repair();
+    rmSync(calls, { force: true });
     await shell(again.replace('/root/', `${folder}/`), tools, project);
     expect({ step, now: await head(project) }).toEqual({ step, now: first });
+    // The image is the one of this version again, whenever somebody starts it.
+    expect(readFileSync(calls, 'utf8')).toBe(`${first} compose build\n`);
     await update();
     expect({ step, now: await head(project), before: previous() }).toEqual({
       ...{ step, now: next, before: first }
     });
+  }
+}, 30_000);
+
+test('cleaning up keeps the settings while the data is still there', async () => {
+  const project = path.join(folder, 'trial');
+  mkdirSync(project);
+  const settings = path.join(project, '.env');
+  writeFileSync(settings, '');
+  const script = commands('docker volume rm', project);
+  // Nothing outside of the folder of this test.
+  for (const [, target = ''] of script.matchAll(/ (\/\S+)/g)) {
+    expect(target.startsWith(`${folder}/`)).toBe(true);
+  }
+  const stays = pretend(['docker'], 'exit 1');
+  await shell(script, stays).catch(() => undefined);
+  expect(existsSync(settings)).toBe(true);
+  expect(existsSync(path.join(folder, 'backups'))).toBe(true);
+
+  await shell(script, pretend(['docker']));
+  for (const name of ['trial', 'caddy', 'backups', 'bin/vitein-backup', 'cron/vitein']) {
+    expect({ name, there: existsSync(path.join(folder, name)) }).toEqual({ name, there: false });
   }
 }, 30_000);
