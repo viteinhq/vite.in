@@ -191,7 +191,10 @@ describe('the names', () => {
   test('of the list and of responses are only text, whatever they contain', async () => {
     const party = await expected.inviteWith(`${CODE}\nBen ${CODE.slice(0, 40)}`);
     await app.respond(party.address, { name: CODE, status: 'maybe' });
-    const { status, body, headers } = await it.open(party);
+    const { status, body, headers } = await request(app.port(), {
+      path: it.base(party),
+      headers: { cookie: party.cookie, 'accept-encoding': 'gzip, br' }
+    });
     expect(status).toBe(200);
     expect(body).not.toMatch(/<script>alert|<img src=x/);
     expect(body).toContain('&lt;script>alert(1)');
