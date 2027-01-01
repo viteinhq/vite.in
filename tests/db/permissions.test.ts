@@ -2,11 +2,13 @@ import { describe, expect, test } from 'vitest';
 import type { event } from '#lib/server/db/schema.ts';
 import { assignmentsOf } from '../assignments.ts';
 import { expectedOf } from '../expected.ts';
+import { missingOf } from '../missing.ts';
 import { inDays, useParty, type Guest, type Party } from '../party.ts';
 import { POSTGRES_VERSIONS } from './postgres.ts';
 
-// The table of specification 1.7, who may do what and when, with the list of package 2.1 and the
-// households of package 2.2. Every form is sent without its page, and says what a page of this moment would say. So it is the state of the event alone that decides.
+// The table of specification 1.7, who may do what and when, with the list of package 2.1, the
+// households of package 2.2 and the reminders of package 2.3. Every form is sent without its page,
+// and says what a page of this moment would say. So it is the state of the event alone that decides.
 
 type Changes = Partial<typeof event.$inferInsert>;
 const HOUR = 1 / 24;
@@ -42,6 +44,7 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
   }
   const expected = expectedOf(app);
   const assignments = assignmentsOf(app);
+  const missing = missingOf(app);
   const rows = async (text: string, values: unknown[]) => (await app.query(text, values)).length;
   const isUnconfirmed = async ({ guest }: Case) =>
     (await rows(
@@ -113,6 +116,10 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
       send: ({ party, guest }) => assignments.assign(party, guest, 'Emil'),
       isDone: async ({ guest }) => Boolean(await assignments.decision(guest))
     },
+    'the host reminds a household': {
+      send: ({ party }) => missing.mark(party, 'Emil'),
+      isDone: async ({ party }) => (await missing.reminders(party)).Emil !== null
+    },
     'the host removes the picture': {
       send: async ({ party }) => {
         const [picture] = await app.query<{ id: string }>(
@@ -154,6 +161,7 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
     'the host expects somebody': only('open', 'closed', 'after the start'),
     'the host no longer expects somebody': always,
     'the host assigns a response': always,
+    'the host reminds a household': only('open', 'closed'),
     'the host removes the picture': always
   };
 
@@ -198,6 +206,7 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
       const own = await visit('/reply', guest.cookie);
       const list = await visit('/host/guests', party.cookie);
       const guestList = await visit('/host/expected', party.cookie);
+      const reminders = await visit('/host/missing', party.cookie);
       const image = await visit('/host/image', party.cookie);
       const link = (path: string) => `${party.address}/host/guests/${path}`;
       const forms = {
@@ -212,6 +221,8 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
         'the host expects somebody': guestList.includes('/host/expected/add"'),
         'the host no longer expects somebody': guestList.includes('/host/expected/remove?id='),
         'the host assigns a response': list.includes(link(`assign?id=${guest.id}`)),
+        // While responses are closed, only for the guest who can still confirm the date.
+        'the host reminds a household': reminders.includes('https://wa.me/'),
         'the host removes the picture': image.includes('?/remove')
       };
       expect(forms).toEqual(

@@ -353,6 +353,7 @@ describe('a guest with the open link', () => {
     expect(names).toContain('src/lib/server/db/responses.ts');
     for (const file of [
       'matching.ts',
+      'missing.ts',
       'assignment-page.ts',
       'db/assignments.ts',
       'db/expected.ts'

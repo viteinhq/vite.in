@@ -93,7 +93,10 @@ export async function refuseChanges(invitation: string): Promise<void> {
 }
 
 /** Changes an event past the app. */
-export async function change(invitation: string, values: Partial<NewEvent>): Promise<void> {
+export async function change(
+  invitation: string,
+  values: Partial<typeof event.$inferInsert>
+): Promise<void> {
   const pool = new Pool({ connectionString: databaseUrl() });
   try {
     const isThisOne = eq(event.publicId, invitation.slice('/e/'.length));

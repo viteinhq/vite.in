@@ -57,7 +57,7 @@ async function newEvent(db: NodePgDatabase, due: boolean, values: Partial<NewEve
   if (typeof stored !== 'object') throw new Error('The response was not created');
   const [expected] = await db
     .insert(household)
-    .values({ eventId: created.id, position: 1 })
+    .values({ eventId: created.id, position: 1, remindedAt: new Date() })
     .returning();
   await db
     .insert(invitee)
