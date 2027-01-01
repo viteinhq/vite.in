@@ -1,5 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { MAX_PEOPLE, type NameProblem, type PersonValues } from '#lib/expected.ts';
+import { personLabel } from '#lib/expected-text.ts';
 import { may } from '#lib/event-rules.ts';
 import { requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
@@ -19,7 +20,7 @@ import {
   resultOf
 } from '#lib/server/expected-page.ts';
 import { stateOfPeople } from '#lib/server/expected-state.ts';
-import { finish, type Done } from '#lib/server/host-page.ts';
+import { finish } from '#lib/server/host-page.ts';
 import { isUuid } from '#lib/uuid.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -33,11 +34,12 @@ export const load: PageServerLoad = async (event) => {
   const id = idFrom(event);
   const households = await listExpected(getDatabase(), hosted.id);
   const found = households.find((it) => it.id === id);
-  // Perhaps another device has removed it since the list was opened.
-  if (!found) finish(event, 'gone', 'expected');
-  const { people } = found;
+  // Perhaps another device has removed it since the list was opened. After a form with names, this
+  // page shows them, so that they are not lost. All other forms have led to the list already.
+  if (!found && event.request.method !== 'POST') finish(event, 'gone', 'expected');
+  const people = found?.people ?? [];
   return {
-    ...{ id, people },
+    ...{ id, people, isGone: !found },
     state: stateOfPeople(people),
     canExpect: may('expect', hosted.phase),
     others: households
@@ -56,10 +58,19 @@ async function read(event: RequestEvent) {
   return { form, right, id: idFrom(event), state: readText(form, 'state') };
 }
 
+/** Names as the host has typed them, as a line for the list. */
+const lineOf = (people: PersonValues[]) =>
+  people.map(({ name, age }) => personLabel({ name, isChild: age === 'child' })).join(' + ');
+
 /** Leads to the list, or returns why nothing is stored. */
 function conclude<Reason extends string>(event: RequestEvent, result: Reason | 'changed' | 'gone') {
-  if (result === 'changed' || result === 'gone') finish(event, result as Done, 'expected');
-  return result as Exclude<Reason, 'changed' | 'gone'>;
+  if (result === 'gone') finish(event, 'gone', 'expected');
+  return concludeNames(event, result);
+}
+/** The same for a form with names. They come back also when the household is gone. */
+function concludeNames<Reason extends string>(event: RequestEvent, result: Reason | 'changed') {
+  if (result === 'changed') finish(event, 'changed', 'expected');
+  return result as Exclude<Reason, 'changed'>;
 }
 
 export const actions: Actions = {
@@ -79,13 +90,16 @@ export const actions: Actions = {
       people.push({ ...read.person, id: personId });
     }
     const part = 'people' as const;
+    const typed = lineOf(Object.values(values));
     // Keeps the state, so that the corrected form is still about what the host has seen.
-    if (Object.keys(problems).length > 0) return fail(400, { part, state, values, problems });
-    const reason = conclude(
+    if (Object.keys(problems).length > 0) {
+      return fail(400, { part, state, values, problems, typed });
+    }
+    const reason = concludeNames(
       event,
       resultOf(event, await changePeople(getDatabase(), right, id, state, people))
     );
-    return fail(409, { part, reason, values });
+    return fail(409, { part, reason, values, typed });
   },
 
   /** Adds somebody to this household. */
@@ -95,12 +109,15 @@ export const actions: Actions = {
     if (!read_) error(400);
     const { person, values: added, problem } = read_;
     const part = 'add' as const;
-    if (problem) return fail(400, { part, state, added, addedProblem: problem });
-    const reason = conclude(
+    const typed = lineOf([added]);
+    if (problem) return fail(400, { part, state, added, addedProblem: problem, typed });
+    const reason = concludeNames(
       event,
       resultOf(event, await addPerson(getDatabase(), right, id, state, person))
     );
-    return fail(409, { part, reason, added, state: reason === 'outdated' ? undefined : state });
+    return fail(409, {
+      ...{ part, reason, added, typed, state: reason === 'outdated' ? undefined : state }
+    });
   },
 
   /** Makes one household of this and another one. */

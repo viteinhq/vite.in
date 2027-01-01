@@ -151,6 +151,35 @@ Ruben +Yara+ Tim (Kind)`;
     expect(readList('Ada\n(Kind)').problems[0]?.start).toBe('(Kind)');
   });
 
+  test.each([
+    ...'☐☑☒✓✔◻◼◽◾⬛⬜★☆✱＊\uF0B7',
+    ...['☑\uFE0F', '✔\uFE0F', '[ ]', '[x]', '[X]', '[\u00A0]', '- [ ]', '* [x]', '• [X]', '[ ] -']
+  ])('begins its lines with %j, which is no part of a name', (bullet) => {
+    expect(people(`${bullet} Ada + Mia (Kind)\n${bullet}Ben\n ${bullet}\n`)).toEqual([
+      [adult('Ada'), child('Mia')],
+      [adult('Ben')]
+    ]);
+    expect(problems(`Ada + ${bullet} Ben`)).toEqual([[1, 'bullet']]);
+    for (const text of [`${bullet} Ada`, `${bullet}Ada`, bullet, ` ${bullet} (Kind)`]) {
+      expect(readPerson(text).problem).toBe('bullet');
+    }
+  });
+
+  test('keeps other signs in brackets, and boxes behind the beginning', () => {
+    for (const name of [
+      '[]',
+      '[y] Ada',
+      '[xx] Ada',
+      '(x) Ada',
+      '[x',
+      'Ada [x]',
+      'Ada ✓',
+      'x] Ada'
+    ]) {
+      expect(people(name)).toEqual([[adult(name)]]);
+    }
+  });
+
   test('is empty when it contains nothing to read', () => {
     for (const text of ['', ' \n\t\n', '-\n*\n• \n---', '\u200B\n\uFEFF\u2060']) {
       expect(readList(text)).toMatchObject({ households: [], problems: [] });
@@ -168,6 +197,7 @@ Ruben +Yara+ Tim (Kind)`;
     ['spaces', `a${' '.repeat(49_000)}b`],
     ['bullets', '- '.repeat(24_000)],
     ['marks', '(Kind)'.repeat(8_000)],
+    ['boxes', '[ ] '.repeat(12_000)],
     ['plus signs', '+'.repeat(49_000)],
     ['lines', 'a\n'.repeat(24_000)]
   ])('with very many %s is read at once', (_, text) => {
@@ -242,6 +272,7 @@ describe('a downloaded list', () => {
         '🎉',
         '.',
         '1',
+        ...['[ ]', '[x]', '[X]', '[', ']', 'x', '☐', '☑\uFE0F', '✓', '⬜', '★', '＊', '\uF0B7'],
         '\r',
         '\u2028',
         '\u0085',

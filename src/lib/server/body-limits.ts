@@ -19,16 +19,10 @@ export const MAX_FIELDS = 100;
 const EVENT_BODY_LIMIT = 128 * 1024;
 
 /**
- * The longest list of expected guests needs about 489,000 bytes: 500 names with every character as
- * an emoji, which a form sends as twelve bytes, 500 marks for children, and what separates people
- * and lines. A usual list has less than 20,000. Reading the largest form takes up to about 30
- * milliseconds, whatever it contains.
+ * Only for routes that need more, whoever sends the form. Forms that only a host may send have rules
+ * of their own: see `picture-upload.ts` and `list-upload.ts`. `BODY_SIZE_LIMIT` still applies.
  */
-const LIST_BODY_LIMIT = 512 * 1024;
-
-/** Only for routes that need more. `BODY_SIZE_LIMIT` still applies. */
 export const LARGER_BODY_LIMITS: Partial<Record<RouteId, number>> = {
   '/new': EVENT_BODY_LIMIT,
-  '/e/[public_id]/host/edit': EVENT_BODY_LIMIT,
-  '/e/[public_id]/host/expected/add': LIST_BODY_LIMIT
+  '/e/[public_id]/host/edit': EVENT_BODY_LIMIT
 };

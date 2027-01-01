@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { describe, expect, test } from 'vitest';
+import { addHouseholds } from '#lib/server/db/expected.ts';
 import type { event } from '#lib/server/db/schema.ts';
 import { stateOfPeople } from '#lib/server/expected-state.ts';
 import { expectedOf } from '../expected.ts';
@@ -236,6 +238,52 @@ describe.each(POSTGRES_VERSIONS)('the expected guests on Postgres %i', (version)
       expect(await it.list(second)).toHaveLength(20);
     });
 
+    test('is added once, also when its people have moved to other households', async () => {
+      const party = await it.inviteWith('Ada');
+      const key = randomUUID();
+      const text = 'Ben + Bea\nCem';
+      expect(done(await it.paste(party, text, { key }))).toBe('added');
+      for (const name of ['Ben', 'Cem']) {
+        const [ada, other] = [await it.person(party, 'Ada'), await it.person(party, name)];
+        await it.edit(party, other.household.id, 'merge', {
+          ...{ state: other.state, other: `${ada.household.id}.${ada.state}` }
+        });
+      }
+      const all = ['Ada + Ben + Bea + Cem'];
+      expect(await it.list(party)).toEqual(all);
+      expect(done(await it.paste(party, text, { key }))).toBe('added');
+      expect(await it.list(party)).toEqual(all);
+
+      // One of them in a new household, and nobody else left.
+      const bea = await it.person(party, 'Bea');
+      await it.edit(party, bea.household.id, 'split', { state: bea.state, person: bea.id });
+      const ada = await it.person(party, 'Ada');
+      await it.remove(party, `id=${ada.household.id}`, ada.state);
+      expect(done(await it.paste(party, text, { key }))).toBe('added');
+      expect(await it.list(party)).toEqual(['Bea']);
+      // The same names in another form are other people, and so are they in another event.
+      expect(done(await it.paste(party, text))).toBe('added');
+      expect(await it.list(party)).toEqual(['Bea', 'Ben + Bea', 'Cem']);
+      const second = await app.invite();
+      expect(done(await it.paste(second, text, { key }))).toBe('added');
+      expect(await it.list(second)).toHaveLength(2);
+    });
+
+    test('without room names the line that was the first one too many under the lock', async () => {
+      const party = await it.inviteWith(lines(199));
+      const right = { publicId: party.publicId, token: party.token, retentionDays: 30 };
+      const added = [1, 2].map((line) => ({ line, people: [{ name: 'Ada', isChild: false }] }));
+      const pool = await app.connect();
+      try {
+        const outcome = await addHouseholds(drizzle({ client: pool }), right, randomUUID(), added);
+        expect(outcome).toMatchObject({
+          ...{ result: 'full', problem: { line: 2, problem: 'households', start: 'Ada' } }
+        });
+      } finally {
+        pool.release();
+      }
+    });
+
     test.each([
       ['201 households', lines(201), 'Line 201 (“Guest 201”): With this line, your list'],
       ['501 people', lines(51, () => Array(10).fill('a').join('+')), 'Line 51 (“a + a'],
@@ -453,7 +501,9 @@ describe.each(POSTGRES_VERSIONS)('the expected guests on Postgres %i', (version)
       expect(visibleText(page.body)).toContain('Still in the household: Ada, Cleo');
       expect(await it.list(party)).toHaveLength(2);
       for (let time = 1; time <= 2; time++) {
-        expect(done(await it.remove(party, `person=${ben.id}`, ben.state))).toBe('removed');
+        // The second time, there is nothing left to remove.
+        const answer = await it.remove(party, `person=${ben.id}`, ben.state);
+        expect(done(answer)).toBe(time === 1 ? 'removed' : 'gone');
         expect(await it.list(party)).toEqual(['Ada + Cleo', 'Dora']);
       }
       expect(await updatedAt(ben.household.id)).not.toBe(before);
@@ -468,10 +518,88 @@ describe.each(POSTGRES_VERSIONS)('the expected guests on Postgres %i', (version)
         party.cookie
       );
       expect({ status: gone.status, done: done(gone) }).toEqual({ status: OK, done: 'gone' });
+      const again = await it.remove(party, `id=${ada.household.id}`, ada.state);
+      expect(done(again)).toBe('gone');
+      const list = await app.get(it.base(party), `${party.cookie}; host_done=gone`);
+      expect(visibleText(list.body)).toContain(
+        'This entry no longer exists. Perhaps it was removed already, or changed on another device.'
+      );
+    });
+  });
+
+  describe('what a host has typed', () => {
+    const unsaved = ({ body }: { body: string }) =>
+      /<textarea[^>]*\breadonly[^>]*>([^<]*)<\/textarea>/.exec(body)?.[1];
+
+    test('can be copied when the event was cancelled meanwhile', async () => {
+      const party = await it.inviteWith('Ada + Mia (Kind)');
+      const { household, id, state } = await it.person(party, 'Ada');
+      await app.set(party, { status: 'cancelled' });
+      const text = '- Ben + Cleo (Kind)\n\nDora +';
+      const names = { ...it.peopleFields(household.people), [`name_${id}`]: 'Ina' };
+      for (const [answer, kept] of [
+        [await it.paste(party, text, {}, 'preview'), text],
+        [await it.paste(party, text, {}, 'edit'), text],
+        [await it.paste(party, text), text],
+        [await it.paste(party, 'Ben'), 'Ben'],
+        [
+          await app.post(
+            it.base(party),
+            { key: randomUUID(), household: 'Ben + Bo' },
+            party.cookie
+          ),
+          'Ben + Bo'
+        ],
+        [await it.edit(party, household.id, 'people', names), 'Ina + Mia (child)'],
+        [
+          await it.edit(party, household.id, 'add', { state, name_new: 'Lou', age_new: 'child' }),
+          'Lou (child)'
+        ]
+      ] as const) {
+        expect(answer.status).toBe(REFUSED);
+        expect(visibleText(answer.body)).toContain('The event is cancelled');
+        expect(unsaved(answer)).toBe(kept);
+      }
+      expect(await it.list(party)).toEqual(['Ada + Mia*']);
+      // Nothing was typed here.
+      const split = await it.edit(party, household.id, 'split', { state, person: id });
+      expect(unsaved(split)).toBeUndefined();
+    });
+
+    test('can be copied when the household no longer exists', async () => {
+      const party = await it.inviteWith('Ada + Mia (Kind)\nBen');
+      const { household, id, state } = await it.person(party, 'Ada');
+      await it.remove(party, `id=${household.id}`, state);
+      const names = { ...it.peopleFields(household.people), [`name_${id}`]: 'Ina' };
+      for (const [answer, kept] of [
+        [await it.edit(party, household.id, 'people', names), 'Ina + Mia (child)'],
+        [await it.edit(party, household.id, 'add', { state, name_new: 'Lou' }), 'Lou'],
+        // Also when a name needs a correction.
+        [await it.edit(party, household.id, 'add', { state, name_new: '- Lou' }), '- Lou']
+      ] as const) {
+        expect([WRONG, REFUSED]).toContain(answer.status);
+        expect(visibleText(answer.body)).toContain('This entry no longer exists.');
+        expect(unsaved(answer)).toBe(kept);
+      }
+      expect(await it.list(party)).toEqual(['Ben']);
     });
   });
 
   describe('two devices', () => {
+    test('hear that an entry is gone, and keep the people who have moved', async () => {
+      const party = await it.inviteWith('Ada\nCem');
+      const [ada, cem] = [await it.person(party, 'Ada'), await it.person(party, 'Cem')];
+      const merged = await it.edit(party, ada.household.id, 'merge', {
+        ...{ state: ada.state, other: `${cem.household.id}.${cem.state}` }
+      });
+      expect(done(merged)).toBe('changed');
+      expect(done(await it.remove(party, `id=${cem.household.id}`, cem.state))).toBe('gone');
+      expect(await it.list(party)).toEqual(['Ada + Cem']);
+      // The person is somewhere else now, which the page shows first.
+      expect((await it.remove(party, `person=${cem.id}`, cem.state)).status).toBe(REFUSED);
+      expect(await it.list(party)).toEqual(['Ada + Cem']);
+    });
+
     /** Every form, as opened for the households of Ada and of Cem. */
     const formsOf = async (party: Party) => {
       const [ada, cem] = [await it.person(party, 'Ada'), await it.person(party, 'Cem')];
@@ -506,6 +634,9 @@ describe.each(POSTGRES_VERSIONS)('the expected guests on Postgres %i', (version)
       expect(status).toBe(REFUSED);
       const said = visibleText(body);
       expect(said).toContain('This entry has changed in the meantime.');
+      if (!form.startsWith('remove')) {
+        expect(said).toContain('Compare all fields with what is saved now');
+      }
       expect(said).toContain(form === 'remove person' ? 'household: Their Ben' : 'Ada, Their Ben');
       expect(await it.list(party)).toEqual(before);
       // The input stays, and the form is about the new state.

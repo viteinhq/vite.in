@@ -10,12 +10,14 @@
   import Page from '#lib/ui/Page.svelte';
   import Select from '#lib/ui/Select.svelte';
   import TextField from '#lib/ui/TextField.svelte';
+  import UnsavedNames from '../UnsavedNames.svelte';
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
   const path = $derived(
     resolve('/e/[public_id]/host/expected', { public_id: page.params.public_id ?? '' })
   );
+  const canEdit = $derived(data.canExpect && !data.isGone);
   const isOutdated = $derived(form?.reason === 'outdated');
   /** A form that needs a correction is still about what the host has seen first. */
   const stateFor = (part: string) =>
@@ -47,7 +49,9 @@
 
 <Page>
   <h1>{m.expected_edit()}</h1>
-  {#if !data.canExpect}
+  {#if data.isGone}
+    <Notice variant="error" focused>{m.expected_gone()}</Notice>
+  {:else if !data.canExpect}
     <!-- Only after a form, the host does not expect it. -->
     <Notice focused={form !== null}>{m.expected_cancelled()}</Notice>
   {:else if isOutdated}
@@ -55,14 +59,15 @@
   {:else if refusal}
     <Notice variant="error" focused>{refusal}</Notice>
   {/if}
-  {#if isOutdated || !data.canExpect}
+  {#if !canEdit}<UnsavedNames text={form?.typed} />{/if}
+  {#if !data.isGone && (isOutdated || !data.canExpect)}
     <div>
       <p>{m.expected_now()}</p>
       <p><strong>{householdLabel(data.people)}</strong></p>
     </div>
   {/if}
 
-  {#if data.canExpect}
+  {#if canEdit}
     <!-- After going back, browsers must not fill in what was entered for another household. -->
     <form method="POST" action="?/people&id={data.id}" autocomplete="off" {@attach showProblem}>
       <input type="hidden" name="state" value={stateFor('people')} />
@@ -167,7 +172,9 @@
   {/if}
 
   <!-- eslint-disable svelte/no-navigation-without-resolve -- resolved above -->
-  <a class="standalone" href="{path}/remove?id={data.id}">{m.expected_remove()}</a>
+  {#if !data.isGone}
+    <a class="standalone" href="{path}/remove?id={data.id}">{m.expected_remove()}</a>
+  {/if}
   <a class="standalone" href={path}>{m.expected_back()}</a>
   <!-- eslint-enable svelte/no-navigation-without-resolve -->
 </Page>

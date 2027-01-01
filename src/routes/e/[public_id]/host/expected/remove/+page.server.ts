@@ -40,7 +40,7 @@ export const actions: Actions = {
       event,
       await removeExpected(getDatabase(), right, targetOf(event), state)
     );
-    if (result === 'removed') finish(event, 'removed', 'expected');
+    if (result === 'removed' || result === 'gone') finish(event, result, 'expected');
     if (result === 'closed') error(404);
     // The page shows what is stored now, and its form is about that.
     return fail(409, { outdated: true });

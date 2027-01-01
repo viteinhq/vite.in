@@ -205,6 +205,19 @@ describe('every page leads to it', () => {
   });
 });
 
+describe('expected guests', () => {
+  test.each([
+    ['de', 'die Liste der erwarteten Gäste', /Listen mit Antworten oder erwarteten Gästen/],
+    ['en', 'the list of expected guests', /lists of responses or expected guests/]
+  ])('are named before an event is deleted, and beside other downloads: %s', async (...given) => {
+    const [language, list, downloads] = given;
+    const invited = await party.invite();
+    const asked = await party.get(`${invited.address}/host/delete`, invited.cookie, language);
+    expect(visibleText(asked.body)).toContain(list);
+    expect(visibleText((await party.get('/privacy', '', language)).body)).toMatch(downloads);
+  });
+});
+
 describe('an instance without a contact and without the note about the project', () => {
   const plain = useParty(19, () => ({ POWERED_BY: 'off' }));
 

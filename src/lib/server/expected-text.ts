@@ -26,8 +26,16 @@ const MARKS = Object.values(CHILD_MARKS).map((mark) => mark.toLowerCase());
 const LINE_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/g;
 /** What surrounds a name without being a part of it: spaces, and signs that show nothing. */
 const EDGE = /[\s\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/;
-/** Dashes, stars, dots and boxes. Numbers are not among them, because they may belong to a name. */
-const BULLET = /[-*•·∙‣⁃◦●○■□▪▫◆◇▶►▸‐‑‒–—―−∗]/;
+/**
+ * Dashes, stars, dots, boxes, ticks and the sign that Word uses, and the boxes of Markdown. Numbers
+ * are not among them, because they may belong to a name.
+ */
+const BULLET = /(?:[-*•·∙‣⁃◦●○■□▪▫◆◇▶►▸‐‑‒–—―−∗＊✱★☆☐☑☒✓✔◻◼◽◾⬛⬜\uF0B7]|\[[ \u00A0xX]\])/y;
+/** Where the bullet ends that begins here. Undefined when there is none. */
+function afterBullet(text: string, at: number): number | undefined {
+  BULLET.lastIndex = at;
+  return BULLET.test(text) ? BULLET.lastIndex : undefined;
+}
 /** Chats turn some of these signs into pictures, or back into text. */
 const VARIATION = /[\uFE0E\uFE0F]/;
 
@@ -44,16 +52,15 @@ function trimEdges(text: string): string {
   return text.slice(start, end);
 }
 
-const startsWithBullet = (text: string) => BULLET.test(text.charAt(0));
+const startsWithBullet = (text: string) => afterBullet(text, 0) !== undefined;
 
 function withoutBullets(text: string): string {
   let at = afterEdge(text, 0);
-  while (BULLET.test(text.charAt(at))) {
-    at++;
-    if (VARIATION.test(text.charAt(at))) at++;
-    at = afterEdge(text, at);
+  for (;;) {
+    const end = afterBullet(text, at);
+    if (end === undefined) return text.slice(at);
+    at = afterEdge(text, VARIATION.test(text.charAt(end)) ? end + 1 : end);
   }
-  return text.slice(at);
 }
 
 /** Removes the mark of a child, however often it stands there. */

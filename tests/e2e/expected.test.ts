@@ -197,7 +197,8 @@ test.describe('the pages', () => {
     const party = await createEvent();
     const base = `${party.invitation}/host/expected`;
     const text = page.locator('textarea[name=list]');
-    const send = (action: string) => page.locator(`main form[action*="${action}"] button`).first();
+    const send = (action: string) =>
+      page.locator(`main form[action*="?/${action}"] button`).first();
     await page.goto(party.hostLink);
     await page.goto(base);
     await check('empty');
@@ -240,7 +241,7 @@ test.describe('the pages', () => {
     await other.goto(address);
     await settle(other);
     await other.locator('input[name=name_new]').fill('Zoë');
-    await other.locator('main form[action*="add"] button').click();
+    await other.locator('main form[action*="?/add"] button').click();
     await other.waitForURL(/\/expected$/);
     await other.close();
     await settle(page);
@@ -257,6 +258,30 @@ test.describe('the pages', () => {
     await page.locator('main form button').click();
     await expect(page.getByRole('status')).toBeFocused();
     await check('removed');
+
+    // Another device removes the household, and later cancels the event.
+    await page.goto(address);
+    await settle(page);
+    const device = await page.context().newPage();
+    await device.goto(address.replace('household', 'remove'));
+    await settle(device);
+    await device.locator('main form button').click();
+    await device.waitForURL(/\/expected$/);
+    await page.locator('input[name^=name_]').first().fill(LONG.repeat(2));
+    await send('people').click();
+    await expect(page.getByRole('alert')).toBeFocused();
+    await expect(page.locator('textarea[readonly]')).toHaveValue(new RegExp(LONG.repeat(2)));
+    await check('household that is gone');
+    await page.goto(`${base}/add`);
+    await text.fill(lines.join('\n'));
+    await device.goto(`${party.invitation}/host/cancel`);
+    await device.locator('main form[action*="?/cancel"] button').click();
+    await device.waitForURL(/\/host(#.*)?$/);
+    await device.close();
+    await send('preview').click();
+    await expect(page.getByRole('status')).toBeFocused();
+    await expect(page.locator('textarea[readonly]')).toHaveValue(lines.join('\n'));
+    await check('text after the event was cancelled');
   }
 
   for (const locale of ['de-CH', 'en-GB']) {

@@ -17,12 +17,9 @@ const ORIGIN = 'https://party.example';
 const LIMIT = 64 * 1024;
 /** For the pages that create and change an event, whose texts are longer. */
 const EVENT_LIMIT = 128 * 1024;
-/** For the list of expected guests, which has up to 500 names. */
+/** For the list of expected guests, which has up to 500 names. Only for the host. */
 const LIST_LIMIT = 512 * 1024;
-const limitOf = (path: string) => {
-  if (/\/expected\/add/.test(path)) return LIST_LIMIT;
-  return /^\/new$|\/edit$/.test(path) ? EVENT_LIMIT : LIMIT;
-};
+const limitOf = (path: string) => (/^\/new$|\/host\/edit$/.test(path) ? EVENT_LIMIT : LIMIT);
 const MEGABYTE = 1024 * 1024;
 /** Far more than an answer needs, so that a busy computer does not matter. */
 const SOON = 5_000;
@@ -188,7 +185,7 @@ describe('a form that is larger than the limit', () => {
     expect(body).toContain('Das war zu viel Text');
   });
 
-  test('means more than 64 KB, exactly, 128 KB for the texts of an event, and 512 KB for a list', async () => {
+  test('means more than 64 KB, exactly, 128 KB for the texts of an event, and 512 KB for the list of a host', async () => {
     const start = urlencoded({ locale: 'de-CH', page: '/', more: '' });
     const chunked = { 'transfer-encoding': 'chunked' };
     // What each page answers to a form that fits, but has nothing else to offer.
@@ -202,6 +199,15 @@ describe('a form that is larger than the limit', () => {
       expect((await send(path, `${fits}x`)).status, path).toBe(413);
       expect((await send(path, fits, URLENCODED, chunked)).status, path).toBe(status);
       expect((await send(path, `${fits}x`, URLENCODED, chunked)).status, path).toBe(413);
+    }
+    for (const path of pages().filter((path) => path.includes('/expected/add'))) {
+      const fits = start + 'x'.repeat(LIST_LIMIT - start.length);
+      for (const more of [{}, chunked]) {
+        const headers = { cookie: host, ...more };
+        // Without a key, it is no form of the app.
+        expect((await send(path, fits, URLENCODED, headers)).status, path).toBe(400);
+        expect((await send(path, `${fits}x`, URLENCODED, headers)).status, path).toBe(413);
+      }
     }
   });
 

@@ -1,14 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { error, fail } from '@sveltejs/kit';
-import type { Household } from '#lib/expected.ts';
 import { may } from '#lib/event-rules.ts';
 import { requireHost } from '#lib/server/access.ts';
-import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { addHouseholds, listExpected, sizeOf } from '#lib/server/db/expected.ts';
 import { readText, requireRight, resultOf } from '#lib/server/expected-page.ts';
-import { checkRoom, readList, repeatedNames, type ReadList } from '#lib/server/expected-text.ts';
+import {
+  checkRoom,
+  readList,
+  repeatedNames,
+  type LineWithProblem,
+  type ReadList
+} from '#lib/server/expected-text.ts';
 import { finish } from '#lib/server/host-page.ts';
+import { readListForm } from '#lib/server/list-upload.ts';
 import { isUuid } from '#lib/uuid.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -31,10 +36,10 @@ const MAX_SHOWN = 20;
 function problemsOf(
   key: string,
   { text, isLong, households, problems }: ReadList,
-  stored: Household[]
+  /** The first line without room on the list. */
+  room?: LineWithProblem
 ) {
-  const room = problems.length === 0 ? checkRoom(households, sizeOf(stored)) : undefined;
-  const all = room ? [room] : problems;
+  const all = room && problems.length === 0 ? [room] : problems;
   const isEmpty = !isLong && households.length + problems.length === 0;
   if (!isLong && !isEmpty && all.length === 0) return undefined;
   return {
@@ -45,11 +50,12 @@ function problemsOf(
 
 /**
  * Reads the form. Every step does this again: what an earlier one has found out never comes back
- * from the browser.
+ * from the browser. Undefined when too many others send a long list.
  */
 async function read(event: RequestEvent) {
-  const form = await readForm(event.request);
+  const form = await readListForm(event.request);
   const { hosted } = await requireHost(event, event.params.public_id);
+  if (form === 'busy') return undefined;
   const key = form.get('key');
   if (!isUuid(key)) error(400);
   return {
@@ -62,13 +68,19 @@ async function read(event: RequestEvent) {
 const namesOf = (households: { people: { name: string }[] }[]) =>
   households.flatMap(({ people }) => people.map(({ name }) => name));
 
+const busy = () => fail(503, { busy: true });
+/** The event was cancelled meanwhile. The text comes back, so that the host can copy it. */
+const closed = ({ text }: ReadList) => fail(409, { unsaved: text });
+
 export const actions: Actions = {
   /** Shows what was recognized. Stores nothing. */
   preview: async (event) => {
-    const { key, list, isClosed, findStored } = await read(event);
-    if (isClosed) return fail(409, { closed: true });
+    const sent = await read(event);
+    if (!sent) return busy();
+    const { key, list, isClosed, findStored } = sent;
+    if (isClosed) return closed(list);
     const stored = await findStored();
-    const wrong = problemsOf(key, list, stored);
+    const wrong = problemsOf(key, list, checkRoom(list.households, sizeOf(stored)));
     if (wrong) return fail(400, { wrong });
     const repeated = repeatedNames(namesOf(list.households), namesOf(stored));
     return {
@@ -82,22 +94,28 @@ export const actions: Actions = {
 
   /** Leads from the preview back to the text. */
   edit: async (event) => {
-    const { key, list, isClosed } = await read(event);
-    return isClosed ? fail(409, { closed: true }) : { back: { key, text: list.text } };
+    const sent = await read(event);
+    if (!sent) return busy();
+    const { key, list, isClosed } = sent;
+    return isClosed ? closed(list) : { back: { key, text: list.text } };
   },
 
   save: async (event) => {
-    const { key, list, findStored } = await read(event);
+    const sent = await read(event);
+    if (!sent) return busy();
+    const { key, list, isClosed } = sent;
+    if (isClosed) return closed(list);
     // Whether there is room is only known under the lock of the event, and the list may already
     // contain the households of this very form.
-    const wrong = problemsOf(key, list, []);
+    const wrong = problemsOf(key, list, checkRoom(list.households, { households: 0, people: 0 }));
     if (wrong) return fail(400, { wrong });
     const right = await requireRight(event);
-    const result = resultOf(event, await addHouseholds(getDatabase(), right, key, list.households));
+    const outcome = await addHouseholds(getDatabase(), right, key, list.households);
+    const result = resultOf(event, outcome);
     if (result === 'added') finish(event, 'added', 'expected');
-    if (result === 'closed') return fail(409, { closed: true });
+    if (result === 'closed') return closed(list);
     // Without the key, so that the same text can be added with a new one.
     if (result === 'different') return fail(409, { used: { text: list.text } });
-    return fail(409, { wrong: problemsOf(key, list, await findStored()) });
+    return fail(409, { wrong: problemsOf(key, list, outcome?.problem) });
   }
 };

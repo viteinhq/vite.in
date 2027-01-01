@@ -9,6 +9,7 @@
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
   import TextArea from '#lib/ui/TextArea.svelte';
+  import UnsavedNames from '../UnsavedNames.svelte';
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
@@ -44,6 +45,7 @@
   {#if !data.canExpect}
     <!-- Only after a form, the host does not expect it. -->
     <Notice focused={form !== null}>{m.expected_cancelled()}</Notice>
+    <UnsavedNames text={form?.unsaved} />
   {:else if preview}
     <Notice focused>
       {m.expected_preview_text({
@@ -70,7 +72,9 @@
       </ul>
     </section>
   {:else}
-    {#if form?.used}
+    {#if form?.busy}
+      <Notice variant="error" focused>{m.expected_busy()}</Notice>
+    {:else if form?.used}
       <Notice focused>{m.expected_used()}</Notice>
     {:else if wrong && wrong.problems.length > 0}
       <Notice variant="error" focused>

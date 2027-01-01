@@ -10,6 +10,7 @@ import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { isLockTimeout } from '#lib/server/db/retry.ts';
 import { startJobs } from '#lib/server/jobs.ts';
+import { admitList, isList } from '#lib/server/list-upload.ts';
 import { folderProblem, reportStorage } from '#lib/server/picture-files.ts';
 import { admitUpload, isUpload } from '#lib/server/picture-upload.ts';
 import { addMissingPolicy } from '#lib/server/headers.ts';
@@ -55,13 +56,13 @@ export const handle: Handle = async ({ event, resolve }) => {
     return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
   }
 
-  if (!isUpload(event)) {
+  if (!isUpload(event) && !isList(event)) {
     // Before anything else can read it, and for every route that does not say otherwise.
     const larger = event.route.id === null ? undefined : LARGER_BODY_LIMITS[event.route.id];
     return answer({ event, resolve }, await limitBody(event.request, larger ?? BODY_LIMIT));
   }
-  // The only larger body. Its place is free again once nothing needs the picture any more.
-  const { request, leave } = await admitUpload(event);
+  // Larger bodies, which only a host may send. Each has a place until nothing needs it any more.
+  const { request, leave } = await (isUpload(event) ? admitUpload(event) : admitList(event));
   try {
     return await answer({ event, resolve }, request);
   } finally {

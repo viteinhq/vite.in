@@ -9,6 +9,7 @@
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
   import TextField from '#lib/ui/TextField.svelte';
+  import UnsavedNames from './UnsavedNames.svelte';
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
@@ -40,6 +41,7 @@
   {#if !data.canExpect}
     <!-- Only after a form, the host does not expect it. -->
     <Notice focused={form !== null}>{m.expected_cancelled()}</Notice>
+    <UnsavedNames text={form?.unsaved} />
   {:else if form?.used}
     <Notice focused>{m.expected_used()}</Notice>
   {/if}

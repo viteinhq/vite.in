@@ -12,7 +12,7 @@ import {
 } from '#lib/expected.ts';
 import { may, type Action } from '#lib/event-rules.ts';
 import { stateOfPeople } from '../expected-state.ts';
-import { checkRoom, type ReadHousehold } from '../expected-text.ts';
+import { checkRoom, type LineWithProblem, type ReadHousehold } from '../expected-text.ts';
 import { isPublicId, updateEvent, type Event } from './events.ts';
 import { atOneMoment } from './guests.ts';
 import { findHostedEvent, lockHosted, type Right } from './host-links.ts';
@@ -120,17 +120,31 @@ function keyFor(key: string, added: Person[][]): string {
 }
 
 /**
- * Adds households behind the others. `key` belongs to the form: when it arrives again, nothing is
- * added, as long as one of its households is still there. `different` if it says something else now.
- * `full` when there is no room for all of them, and then none is added.
+ * The ID of somebody whom a form adds. The same form always gives the same one, so the person is
+ * recognized in whatever household they are now. Like every ID, it gives no right to anything.
  */
-export const addHouseholds = (
+function personIdFor(eventId: string, entryKey: string, index: number): string {
+  const hash = createHash('sha256').update(JSON.stringify([eventId, entryKey, index]));
+  return hash
+    .digest('hex')
+    .slice(0, 32)
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
+/**
+ * Adds households behind the others. `key` belongs to the form: when it arrives again, nothing is
+ * added, as long as one of its households or people is still there. `different` if it says something
+ * else now, which its households tell. `full` when there is no room for all of them. Then none is
+ * added, and `problem` names the first line without room, as it was under the lock.
+ */
+export async function addHouseholds(
   db: NodePgDatabase,
   right: Right,
   key: string,
   added: ReadHousehold[]
-) =>
-  change<'added' | 'different' | 'full'>(
+) {
+  let problem: LineWithProblem | undefined;
+  const outcome = await change<'added' | 'different' | 'full'>(
     ...([db, right, 'expect'] as const),
     async ({ tx, eventId, households }) => {
       const entryKey = keyFor(
@@ -139,12 +153,18 @@ export const addHouseholds = (
       );
       const sent = households.find((it) => it.entryKey && formOf(it.entryKey) === formOf(key));
       if (sent) return sent.entryKey === entryKey ? 'added' : 'different';
-      if (added.length === 0) return 'added';
-      if (checkRoom(added, sizeOf(households))) return 'full';
+      let count = 0;
       const last = households.at(-1)?.position ?? 0;
       const rows = added.map(({ line, people }, index) => ({
-        ...{ id: randomUUID(), people, position: last + index + 1, entryLine: line }
+        ...{ id: randomUUID(), position: last + index + 1, entryLine: line },
+        people: people.map((it) => ({ ...it, id: personIdFor(eventId, entryKey, count++) }))
       }));
+      if (rows.length === 0) return 'added';
+      // All of its households are gone, but perhaps somebody has moved to another one.
+      const ids = new Set(rows.flatMap(({ people }) => people.map(({ id }) => id)));
+      if (households.some(({ people }) => people.some(({ id }) => ids.has(id)))) return 'added';
+      problem = checkRoom(added, sizeOf(households));
+      if (problem) return 'full';
       await tx.insert(household).values(
         rows.map(({ id, position, entryLine }) => ({
           id,
@@ -157,7 +177,8 @@ export const addHouseholds = (
       await tx.insert(invitee).values(
         rows.flatMap(({ id, people }) =>
           people.map((person, index) => ({
-            ...{ householdId: id, name: person.name, isChild: person.isChild, position: index + 1 }
+            ...{ id: person.id, name: person.name, isChild: person.isChild },
+            ...{ householdId: id, position: index + 1 }
           }))
         )
       );
@@ -165,6 +186,8 @@ export const addHouseholds = (
     },
     'added'
   );
+  return outcome && { ...outcome, problem };
+}
 
 const touch = (tx: NodePgDatabase, id: string) =>
   tx
@@ -341,7 +364,8 @@ export const splitPerson = (
 
 /**
  * Takes people off the list: a whole household, or one person. A household without people goes, too.
- * Twice does no harm. Possible whatever the state of the event.
+ * `gone` when there is no such entry, also because it was removed a moment ago. Possible whatever
+ * the state of the event.
  */
 export const removeExpected = (
   db: NodePgDatabase,
@@ -349,14 +373,14 @@ export const removeExpected = (
   target: { household: string } | { person: string },
   state: string | undefined
 ) =>
-  change<'removed' | 'outdated'>(
+  change<'removed' | 'outdated' | 'gone'>(
     ...([db, right, 'strike'] as const),
     async ({ tx, households }) => {
       const stored =
         'person' in target
           ? homeOf(households, target.person)
           : households.find(({ id }) => id === target.household);
-      if (!stored) return 'removed';
+      if (!stored) return 'gone';
       if (!isCurrent(state, stored)) return 'outdated';
       if ('person' in target && stored.people.length > 1) {
         await tx.delete(invitee).where(eq(invitee.id, target.person));

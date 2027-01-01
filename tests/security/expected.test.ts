@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { connect, type Socket } from 'node:net';
 import { describe, expect, test } from 'vitest';
 import { stateOfPeople } from '#lib/server/expected-state.ts';
 import { expectedOf } from '../expected.ts';
@@ -99,7 +100,15 @@ describe('list, download and every form', () => {
       ...{ name_new: 'Foreign', person: id, other: `${own.household.id}.${own.state}` }
     };
     for (const name of ['people', 'add', 'merge', 'split'] as const) {
-      expect((await it.edit(party, household.id, name, fields)).status).toBe(303);
+      const answer = await it.edit(party, household.id, name, fields);
+      // What was typed comes back, and the page says that there is no such household.
+      const isTyped = name === 'people' || name === 'add';
+      expect({ name, status: answer.status }).toEqual({ name, status: isTyped ? 409 : 303 });
+      if (isTyped) {
+        const nobody = await it.edit(party, randomUUID(), name, fields);
+        const main = (body: string) => body.slice(body.indexOf('<main'), body.indexOf('</main>'));
+        expect(main(answer.body)).toBe(main(nobody.body));
+      }
     }
     // Also not when only the other half of a form belongs to another event.
     const mixed = { state: own.state, other: `${household.id}.${state}`, person: id };
@@ -318,4 +327,152 @@ test('what an earlier step has shown never counts, only the text', async () => {
   expect(refused.status).toBe(409);
   expect(visibleText(refused.body)).not.toContain('Foreign');
   expect(await it.list(party)).toEqual(['Ada']);
+});
+
+describe('a list with more than 64 KB', { timeout: 120_000 }, () => {
+  const KB = 1024;
+  const PLACES = 4;
+  const path = (party: { address: string }) => `${party.address}/host/expected/add?/preview`;
+  const pause = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
+  /** A form with exactly this size, whose text is one name. A plus sign means a space. */
+  const formOf = (size: number) => {
+    const start = `key=${randomUUID()}&list=Ada`;
+    return start + '+'.repeat(size - start.length);
+  };
+  const headersOf = (cookie: string) => ({
+    ...{ cookie, origin: ORIGIN, accept: 'text/html', 'accept-language': 'en' },
+    'content-type': 'application/x-www-form-urlencoded'
+  });
+  const send = (
+    party: { address: string },
+    size: number,
+    cookie: string,
+    more: Record<string, string> = {}
+  ) =>
+    request(app.port(), {
+      ...{ method: 'POST', path: path(party), body: formOf(size) },
+      headers: { ...headersOf(cookie), ...more }
+    });
+  const CHUNKED = { 'transfer-encoding': 'chunked' };
+  /** Announces a form and sends only its first bytes. Without a size, as a stream. */
+  const begin = (party: { address: string }, cookie: string, size?: number) => {
+    const socket = connect(app.port(), '127.0.0.1');
+    socket.on('error', () => {});
+    const length = size ? `content-length: ${size}` : 'transfer-encoding: chunked';
+    const headers = Object.entries(headersOf(cookie)).map(([name, value]) => `${name}: ${value}`);
+    const lines = [`POST ${path(party)} HTTP/1.1`, 'host: party.example', ...headers, length];
+    socket.write(`${lines.join('\r\n')}\r\n\r\n${size ? 'key=' : '4\r\nkey=\r\n'}`);
+    return socket;
+  };
+  const answered = async (sending: Promise<unknown>, time: number) =>
+    Promise.race([sending.then(() => 'answered'), pause(time).then(() => 'waiting')]);
+  const end = (sockets: Socket[]) => sockets.forEach((socket) => socket.destroy());
+
+  test('is only read for the host of this event', async () => {
+    const [party, other] = [await app.invite(), await app.invite()];
+    const revoked = await app.invite();
+    await app.query('update host_link set revoked_at = now() where event_id = $1', [revoked.id]);
+    const guest = await app.respond(party.address, { name: 'Ada' });
+    const unknown = { address: '/e/aaaaaaaaaaaaaaaa' };
+    const main = (body: string) => body.slice(body.indexOf('<main'), body.indexOf('</main>'));
+    const nothing = async (size: number) => main((await send(unknown, size, '')).body);
+    const [small, large] = [await nothing(64 * KB), await nothing(64 * KB + 1)];
+    for (const [to, cookie] of [
+      ...['', 'host_token=x', other.cookie, guest.cookie, `host_token=${guest.token}`].map(
+        (cookie) => [party, cookie] as const
+      ),
+      ...[party.cookie, ''].map((cookie) => [unknown, cookie] as const),
+      [revoked, revoked.cookie] as const
+    ]) {
+      for (const more of [{}, CHUNKED]) {
+        const fits = await send(to, 64 * KB, cookie, more);
+        expect({ status: fits.status, same: main(fits.body) === small }).toEqual({
+          ...{ status: 404, same: true }
+        });
+        for (const size of [64 * KB + 1, 400 * KB]) {
+          const answer = await send(to, size, cookie, more);
+          expect({ status: answer.status, same: main(answer.body) === large }).toEqual({
+            ...{ status: 413, same: true }
+          });
+        }
+      }
+    }
+    for (const more of [{}, CHUNKED]) {
+      expect((await send(party, 512 * KB, party.cookie, more)).status).toBe(200);
+      expect((await send(party, 512 * KB + 1, party.cookie, more)).status).toBe(413);
+    }
+    // Other methods have nothing to read.
+    const put = await request(app.port(), {
+      ...{ method: 'PUT', path: path(party), body: formOf(100 * KB) },
+      headers: headersOf(party.cookie)
+    });
+    expect([403, 405, 413]).toContain(put.status);
+  });
+
+  test('waits for its turn, and whoever leaves makes room', async () => {
+    const party = await app.invite();
+    // Nobody else takes a place.
+    const strangers = Array.from({ length: 8 }, () => begin(party, '', 200 * KB));
+    const hanging = Array.from({ length: PLACES }, (_, index) =>
+      begin(party, party.cookie, index % 2 === 0 ? 200 * KB : undefined)
+    );
+    const waiting = begin(party, party.cookie, 200 * KB);
+    await pause(500);
+    const sending = send(party, 200 * KB, party.cookie);
+    // A usual list never waits, nor does one that is refused anyway.
+    expect((await it.paste(party, 'Ada + Ben')).status).toBe(303);
+    expect((await send(party, 64 * KB, party.cookie)).status).toBe(200);
+    expect((await send(party, 513 * KB, party.cookie)).status).toBe(413);
+    waiting.destroy();
+    expect(await answered(sending, 1_500)).toBe('waiting');
+    end(hanging);
+    expect((await sending).status).toBe(200);
+    end(strangers);
+    // All places are free again.
+    const next = await Promise.all(
+      Array.from({ length: 3 * PLACES }, () => send(party, 200 * KB, party.cookie))
+    );
+    expect(next.map(({ status }) => status)).toEqual(Array(3 * PLACES).fill(200));
+  });
+
+  test('is asked to come again when it has waited too long', async () => {
+    const party = await app.invite();
+    const hanging = Array.from({ length: PLACES }, () => begin(party, party.cookie, 200 * KB));
+    await pause(500);
+    const start = performance.now();
+    const answers = await Promise.all(
+      ['preview', 'edit', 'save'].map((action) =>
+        request(app.port(), {
+          ...{ method: 'POST', path: path(party).replace('preview', action) },
+          ...{ headers: headersOf(party.cookie), body: formOf(200 * KB) }
+        })
+      )
+    );
+    expect(performance.now() - start).toBeGreaterThan(14_000);
+    for (const { status, body } of answers) {
+      expect(status).toBe(503);
+      expect(visibleText(body)).toContain('Nothing was saved. Go back and send your text again');
+    }
+    end(hanging);
+    expect((await send(party, 200 * KB, party.cookie)).status).toBe(200);
+    expect(app.output()).not.toContain('Unexpected error');
+  });
+
+  test('gets the usual page after an error of the database, and keeps no place', async () => {
+    const party = await app.invite();
+    await app.query('alter table host_link rename to host_link_away');
+    try {
+      const answers = await Promise.all(
+        Array.from({ length: 2 * PLACES }, () => send(party, 200 * KB, party.cookie))
+      );
+      for (const { status, body, headers } of answers) {
+        expect(status).toBe(500);
+        expect(body).toContain('<html lang="en-GB">');
+        expect(headers['cache-control']).toBe('no-store');
+      }
+    } finally {
+      await app.query('alter table host_link_away rename to host_link');
+    }
+    expect((await send(party, 200 * KB, party.cookie)).status).toBe(200);
+  });
 });

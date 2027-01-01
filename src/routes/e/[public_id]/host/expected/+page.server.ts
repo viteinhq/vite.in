@@ -8,7 +8,7 @@ import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { addHouseholds, listExpected, sizeOf } from '#lib/server/db/expected.ts';
 import { readText, requireRight, resultOf } from '#lib/server/expected-page.ts';
-import { checkRoom, readList } from '#lib/server/expected-text.ts';
+import { readList } from '#lib/server/expected-text.ts';
 import { finish, takeDone } from '#lib/server/host-page.ts';
 import { isUuid } from '#lib/uuid.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -48,13 +48,12 @@ export const actions: Actions = {
     const problem = isLong ? 'long' : problems[0]?.problem;
     if (problem) return fail(400, { key, value, problem });
     if (households.length === 0) return fail(400, { key, value, problem: 'missing' as const });
-    const result = resultOf(event, await addHouseholds(getDatabase(), right, key, households));
+    const outcome = await addHouseholds(getDatabase(), right, key, households);
+    const result = resultOf(event, outcome);
     if (result === 'added') finish(event, 'added', 'expected');
     // The page explains it, because `canExpect` is false now.
-    if (result === 'closed') return fail(409, { closed: true });
+    if (result === 'closed') return fail(409, { unsaved: value });
     if (result === 'different') return fail(409, { value, used: true });
-    const { hosted } = await requireHost(event, right.publicId);
-    const room = checkRoom(households, sizeOf(await listExpected(getDatabase(), hosted.id)));
-    return fail(409, { key, value, problem: room?.problem ?? 'all' });
+    return fail(409, { key, value, problem: outcome?.problem?.problem ?? 'all' });
   }
 };
