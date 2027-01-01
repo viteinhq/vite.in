@@ -1,0 +1,370 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import {
+  MAX_EXPECTED,
+  MAX_HOUSEHOLDS,
+  MAX_PEOPLE,
+  type Household,
+  type ListSize,
+  type Person,
+  type StoredPerson
+} from '#lib/expected.ts';
+import { may, type Action } from '#lib/event-rules.ts';
+import { stateOfPeople } from '../expected-state.ts';
+import { checkRoom, type ReadHousehold } from '../expected-text.ts';
+import { isPublicId, updateEvent, type Event } from './events.ts';
+import { atOneMoment } from './guests.ts';
+import { findHostedEvent, lockHosted, type Right } from './host-links.ts';
+import { household, invitee } from './schema.ts';
+
+// Whom a host expects. Whoever reads has checked the right to it with `requireHost`. Whatever
+// changes something checks it again, under the lock of the event.
+//
+// A form says what the household contained when it was opened. This compares contents and not
+// `updated_at`, because two changes can happen at the same moment.
+
+interface StoredHousehold extends Household {
+  position: number;
+  createdAt: Date;
+  entryKey: string | null;
+}
+
+/** All households of an event with their people, both in their order. */
+export async function listExpected(
+  db: NodePgDatabase,
+  eventId: string
+): Promise<StoredHousehold[]> {
+  const rows = await db
+    .select({
+      id: household.id,
+      position: household.position,
+      createdAt: household.createdAt,
+      entryKey: household.entryKey,
+      person: { id: invitee.id, name: invitee.name, isChild: invitee.isChild }
+    })
+    .from(household)
+    .innerJoin(invitee, eq(invitee.householdId, household.id))
+    .where(eq(household.eventId, eventId))
+    .orderBy(asc(household.position), asc(household.id), asc(invitee.position));
+  const households = new Map<string, StoredHousehold>();
+  for (const { person, ...row } of rows) {
+    const found = households.get(row.id);
+    if (found) found.people.push(person);
+    else households.set(row.id, { ...row, people: [person] });
+  }
+  return [...households.values()];
+}
+
+/** The same for a file. Undefined when the host may not manage the event any more. */
+export const readExpected = (
+  db: NodePgDatabase,
+  { publicId, token }: Omit<Right, 'retentionDays'>
+) =>
+  atOneMoment(db, async (tx) => {
+    const hosted = await findHostedEvent(tx, publicId, token);
+    return hosted && listExpected(tx, hosted.id);
+  });
+
+export const sizeOf = (households: Household[]): ListSize => ({
+  households: households.length,
+  people: households.reduce((sum, { people }) => sum + people.length, 0)
+});
+
+interface Locked {
+  tx: NodePgDatabase;
+  eventId: string;
+  households: StoredHousehold[];
+}
+export interface Outcome<Result> {
+  /** `closed` when the state of the event does not allow it. */
+  result: Result | 'closed';
+  /** Set for a draft that has got more time. */
+  draft?: Event;
+}
+
+/**
+ * Changes the list of an event. No other form does at the same time. A draft gets more time, as with
+ * every change. Any other event stays untouched: its file for calendars says when it was last saved,
+ * and guests must not notice anything about this list. Undefined without the right to it.
+ */
+async function change<Result extends string>(
+  db: NodePgDatabase,
+  { publicId, token, retentionDays }: Right,
+  action: Action,
+  act: (locked: Locked) => Promise<Result | 'written'>,
+  /** What the caller hears when something was written. */
+  written: NoInfer<Result>
+): Promise<Outcome<Result> | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  return db.transaction(async (tx) => {
+    const found = await lockHosted(tx, token, publicId);
+    if (!found) return undefined;
+    if (!may(action, found.phase)) return { result: 'closed' };
+    const eventId = found.event.id;
+    const result = await act({ tx, eventId, households: await listExpected(tx, eventId) });
+    if (result !== 'written') return { result: result };
+    const isDraft = found.event.status === 'draft';
+    const draft = isDraft ? await updateEvent(tx, eventId, {}, retentionDays) : undefined;
+    return { result: written, draft };
+  });
+}
+
+const KEY_LENGTH = 24;
+/** The part of a key that comes from the form. */
+const formOf = (key: string) => key.slice(0, KEY_LENGTH);
+/** A key that belongs to the form and to what it says, so that the same form twice has the same. */
+function keyFor(key: string, added: Person[][]): string {
+  const content = JSON.stringify(added.map((people) => people.map((it) => [it.name, it.isChild])));
+  return formOf(key) + createHash('sha256').update(content).digest('hex').slice(0, 12);
+}
+
+/**
+ * Adds households behind the others. `key` belongs to the form: when it arrives again, nothing is
+ * added, as long as one of its households is still there. `different` if it says something else now.
+ * `full` when there is no room for all of them, and then none is added.
+ */
+export const addHouseholds = (
+  db: NodePgDatabase,
+  right: Right,
+  key: string,
+  added: ReadHousehold[]
+) =>
+  change<'added' | 'different' | 'full'>(
+    ...([db, right, 'expect'] as const),
+    async ({ tx, eventId, households }) => {
+      const entryKey = keyFor(
+        key,
+        added.map(({ people }) => people)
+      );
+      const sent = households.find((it) => it.entryKey && formOf(it.entryKey) === formOf(key));
+      if (sent) return sent.entryKey === entryKey ? 'added' : 'different';
+      if (added.length === 0) return 'added';
+      if (checkRoom(added, sizeOf(households))) return 'full';
+      const last = households.at(-1)?.position ?? 0;
+      const rows = added.map(({ line, people }, index) => ({
+        ...{ id: randomUUID(), people, position: last + index + 1, entryLine: line }
+      }));
+      await tx.insert(household).values(
+        rows.map(({ id, position, entryLine }) => ({
+          id,
+          eventId,
+          position,
+          entryKey,
+          entryLine
+        }))
+      );
+      await tx.insert(invitee).values(
+        rows.flatMap(({ id, people }) =>
+          people.map((person, index) => ({
+            ...{ householdId: id, name: person.name, isChild: person.isChild, position: index + 1 }
+          }))
+        )
+      );
+      return 'written';
+    },
+    'added'
+  );
+
+const touch = (tx: NodePgDatabase, id: string) =>
+  tx
+    .update(household)
+    .set({ updatedAt: sql`now()` })
+    .where(eq(household.id, id));
+
+const isCurrent = (state: string | undefined, { people }: Household) =>
+  state === stateOfPeople(people);
+const isSamePerson = (a: Person, b: Person) => a.name === b.name && a.isChild === b.isChild;
+
+/** Finds the household with this person. */
+const homeOf = (households: StoredHousehold[], personId: string) =>
+  households.find(({ people }) => people.some(({ id }) => id === personId));
+
+/** Gives names and ages to all people of a household. */
+export const changePeople = (
+  db: NodePgDatabase,
+  right: Right,
+  id: string,
+  state: string | undefined,
+  people: StoredPerson[]
+) =>
+  change<'changed' | 'outdated' | 'gone'>(
+    ...([db, right, 'expect'] as const),
+    async ({ tx, households }) => {
+      const stored = households.find((it) => it.id === id);
+      if (!stored) return 'gone';
+      const next = new Map(people.map((person) => [person.id, person]));
+      const changed = stored.people.flatMap((person) => {
+        const wanted = next.get(person.id);
+        return wanted && isSamePerson(wanted, person) ? [] : [wanted];
+      });
+      const known = changed.filter((person) => person !== undefined);
+      // Otherwise the form is about people who have joined, or left, since it was opened.
+      const isComplete = next.size === stored.people.length && known.length === changed.length;
+      if (isComplete && changed.length === 0) return 'changed';
+      if (!isComplete || !isCurrent(state, stored)) return 'outdated';
+      for (const { id, name, isChild } of known) {
+        await tx.update(invitee).set({ name, isChild }).where(eq(invitee.id, id));
+      }
+      await touch(tx, id);
+      return 'written';
+    },
+    'changed'
+  );
+
+/** Adds somebody at the end of a household. */
+export const addPerson = (
+  db: NodePgDatabase,
+  right: Right,
+  id: string,
+  state: string | undefined,
+  { name, isChild }: Person
+) =>
+  change<'changed' | 'outdated' | 'gone' | 'crowded' | 'full'>(
+    ...([db, right, 'expect'] as const),
+    async ({ tx, households }) => {
+      const stored = households.find((it) => it.id === id);
+      if (!stored) return 'gone';
+      const last = stored.people.at(-1);
+      // The same form once more.
+      if (
+        last &&
+        isSamePerson(last, { name, isChild }) &&
+        state === stateOfPeople(stored.people.slice(0, -1))
+      ) {
+        return 'changed';
+      }
+      if (!isCurrent(state, stored)) return 'outdated';
+      if (stored.people.length >= MAX_PEOPLE) return 'crowded';
+      if (sizeOf(households).people >= MAX_EXPECTED) return 'full';
+      const position = stored.people.length + 1;
+      await tx.insert(invitee).values({ householdId: id, name, isChild, position });
+      await touch(tx, id);
+      return 'written';
+    },
+    'changed'
+  );
+
+/** Puts people into a household, in this order from this position on. One after the other. */
+async function place(
+  tx: NodePgDatabase,
+  householdId: string,
+  people: StoredPerson[],
+  from: number
+) {
+  for (const [index, { id }] of people.entries()) {
+    await tx
+      .update(invitee)
+      .set({ householdId, position: from + index })
+      .where(eq(invitee.id, id));
+  }
+}
+
+/** Closes the gap that somebody has left. */
+async function leave(tx: NodePgDatabase, { id, people }: StoredHousehold, personId: string) {
+  await place(
+    ...([tx, id] as const),
+    people.filter((person) => person.id !== personId),
+    1
+  );
+  await touch(tx, id);
+}
+
+/**
+ * Makes one household of two. The older one stays at its place and takes in the people of the other.
+ * `crowded` when they are too many together.
+ */
+export const mergeHouseholds = (
+  db: NodePgDatabase,
+  right: Right,
+  one: { id: string; state?: string },
+  other: { id: string; state?: string }
+) =>
+  change<'changed' | 'outdated' | 'gone' | 'crowded'>(
+    ...([db, right, 'expect'] as const),
+    async ({ tx, households }) => {
+      if (one.id === other.id) return 'gone';
+      const find = (id: string) => households.find((it) => it.id === id);
+      const [first, second] = [find(one.id), find(other.id)];
+      const left = first ?? second;
+      if (!left) return 'gone';
+      if (!first || !second) {
+        // The same form once more: what is left consists of exactly these two.
+        const isDone = left.people.some((_, index) => {
+          const parts = [left.people.slice(0, index), left.people.slice(index)].map(stateOfPeople);
+          return [one.state, other.state].every((state) => state && parts.includes(state));
+        });
+        return isDone ? 'changed' : 'gone';
+      }
+      if (!isCurrent(one.state, first) || !isCurrent(other.state, second)) return 'outdated';
+      if (first.people.length + second.people.length > MAX_PEOPLE) return 'crowded';
+      const isOlder =
+        first.createdAt.getTime() - second.createdAt.getTime() || first.position - second.position;
+      const [kept, dissolved] = isOlder <= 0 ? [first, second] : [second, first];
+      await place(tx, kept.id, dissolved.people, kept.people.length + 1);
+      await tx.delete(household).where(eq(household.id, dissolved.id));
+      await touch(tx, kept.id);
+      return 'written';
+    },
+    'changed'
+  );
+
+/** Gives somebody a household of their own, right behind the one they have left. */
+export const splitPerson = (
+  db: NodePgDatabase,
+  right: Right,
+  personId: string,
+  state: string | undefined
+) =>
+  change<'changed' | 'outdated' | 'gone' | 'full'>(
+    ...([db, right, 'expect'] as const),
+    async ({ tx, eventId, households }) => {
+      const stored = homeOf(households, personId);
+      const person = stored?.people.find(({ id }) => id === personId);
+      if (!stored || !person) return 'gone';
+      // The same form once more, or somebody else has done it.
+      if (stored.people.length === 1) return 'changed';
+      if (!isCurrent(state, stored)) return 'outdated';
+      if (households.length >= MAX_HOUSEHOLDS) return 'full';
+      await tx
+        .update(household)
+        .set({ position: sql`${household.position} + 1` })
+        .where(and(eq(household.eventId, eventId), gt(household.position, stored.position)));
+      const id = randomUUID();
+      await tx.insert(household).values({ id, eventId, position: stored.position + 1 });
+      await place(tx, id, [person], 1);
+      await leave(tx, stored, personId);
+      return 'written';
+    },
+    'changed'
+  );
+
+/**
+ * Takes people off the list: a whole household, or one person. A household without people goes, too.
+ * Twice does no harm. Possible whatever the state of the event.
+ */
+export const removeExpected = (
+  db: NodePgDatabase,
+  right: Right,
+  target: { household: string } | { person: string },
+  state: string | undefined
+) =>
+  change<'removed' | 'outdated'>(
+    ...([db, right, 'strike'] as const),
+    async ({ tx, households }) => {
+      const stored =
+        'person' in target
+          ? homeOf(households, target.person)
+          : households.find(({ id }) => id === target.household);
+      if (!stored) return 'removed';
+      if (!isCurrent(state, stored)) return 'outdated';
+      if ('person' in target && stored.people.length > 1) {
+        await tx.delete(invitee).where(eq(invitee.id, target.person));
+        await leave(tx, stored, target.person);
+      } else {
+        await tx.delete(household).where(eq(household.id, stored.id));
+      }
+      return 'written';
+    },
+    'removed'
+  );

@@ -13,6 +13,8 @@ import {
   event,
   fileDeletion,
   hostLink,
+  household,
+  invitee,
   question,
   response
 } from '#lib/server/db/schema.ts';
@@ -335,6 +337,8 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       await db.insert(companion).values({ responseId, name: 'Bob' });
       const { id: questionId } = await newQuestion(id);
       await db.insert(answer).values({ eventId: id, responseId, questionId, value: 'By train' });
+      const [added] = await db.insert(household).values({ eventId: id, position: 1 }).returning();
+      await db.insert(invitee).values({ householdId: added?.id ?? '', name: 'Cem', position: 1 });
       await newPicture(id);
       return id;
     };
@@ -352,13 +356,13 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     const one = await count();
     expect(one).toEqual({
       ...{ answer: 1, asset: 1, companion: 1, event: 1, host_link: 1, question: 1, response: 1 },
-      file_deletion: 0
+      ...{ household: 1, invitee: 1, file_deletion: 0 }
     });
 
     const removed = await fill();
     expect(await count()).toEqual({
       ...{ answer: 2, asset: 2, companion: 2, event: 2, host_link: 2, question: 2, response: 2 },
-      file_deletion: 0
+      ...{ household: 2, invitee: 2, file_deletion: 0 }
     });
     await db.delete(event).where(eq(event.id, removed));
     // Only the names of the two files stay, until the files are deleted. They tell nothing else.

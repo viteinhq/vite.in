@@ -5,7 +5,8 @@ import type { ResponseInput } from './db/responses.ts';
 // else has changed since without having seen it. This compares contents and not times: two changes
 // can happen at the same moment.
 
-const digest = (value: unknown) =>
+/** A short text that stands for a value. */
+export const digest = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 22);
 
 const SEPARATOR = '.';

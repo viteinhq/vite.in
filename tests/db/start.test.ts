@@ -13,7 +13,17 @@ import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const MIGRATIONS = (await readdir('drizzle')).sort();
 const TABLES = [
-  ...['answer', 'asset', 'companion', 'event', 'file_deletion', 'host_link', 'question', 'response']
+  ...[
+    'answer',
+    'asset',
+    'companion',
+    'event',
+    'file_deletion',
+    'host_link',
+    'household',
+    'invitee'
+  ],
+  ...['question', 'response']
 ];
 
 /** What an event from before has in the columns for changes. */
