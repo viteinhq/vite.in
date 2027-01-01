@@ -134,7 +134,7 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
       expect(await told(nobody, 'en')).toContain('belongs to nobody on your list');
       const taken = await it.undo(party, anna);
       expect(await told(taken, 'de')).toContain('Die Zuordnung ist aufgehoben.');
-      expect(await told(taken, 'en')).toContain('This response has no household any more.');
+      expect(await told(taken, 'en')).toContain('The assignment has been undone.');
     });
 
     test('ends with «not on my list», and comes back afterwards', async () => {

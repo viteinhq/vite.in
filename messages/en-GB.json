@@ -885,7 +885,7 @@
   "assign_certain_none": "There are no certain households to confirm at the moment.",
   "guests_assigned": "The household has been saved.",
   "guests_assigned_some": "Not all of these households are saved. Some responses, households or decisions have changed in the meantime. They stay as they are now.",
-  "guests_unassigned": "This response has no household any more.",
+  "guests_unassigned": "The assignment has been undone.",
   "guests_not_listed": "Saved: this response belongs to nobody on your list.",
   "guests_repeated": "Some people may be counted twice here. These households have several responses with “Yes” or “Maybe”:",
   "guests_repeated_more": "And {count} more.",
