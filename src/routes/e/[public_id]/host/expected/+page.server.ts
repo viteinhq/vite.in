@@ -38,21 +38,24 @@ export const actions: Actions = {
   /** Adds one household at once. */
   default: async (event) => {
     const form = await readForm(event.request);
-    const right = await requireRight(event);
+    const { hosted } = await requireHost(event, event.params.public_id);
     const key = form.get('key');
     if (!isUuid(key)) error(400);
     // The field has one line, whatever the form contains.
     const sent = (readText(form, 'household') ?? '').replace(/[\r\n\v\f\u0085\u2028\u2029]+/g, ' ');
     const { text, isLong, households, problems } = readList(sent);
     const value = cut(text, MAX_TEXT);
+    // Before the names, because nobody can correct them any more. The page explains it.
+    const closed = () => fail(409, { unsaved: value });
+    if (!may('expect', hosted.phase)) return closed();
     const problem = isLong ? 'long' : problems[0]?.problem;
     if (problem) return fail(400, { key, value, problem });
     if (households.length === 0) return fail(400, { key, value, problem: 'missing' as const });
+    const right = await requireRight(event);
     const outcome = await addHouseholds(getDatabase(), right, key, households);
     const result = resultOf(event, outcome);
     if (result === 'added') finish(event, 'added', 'expected');
-    // The page explains it, because `canExpect` is false now.
-    if (result === 'closed') return fail(409, { unsaved: value });
+    if (result === 'closed') return closed();
     if (result === 'different') return fail(409, { value, used: true });
     return fail(409, { key, value, problem: outcome?.problem?.problem ?? 'all' });
   }

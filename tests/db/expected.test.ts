@@ -557,8 +557,19 @@ describe.each(POSTGRES_VERSIONS)('the expected guests on Postgres %i', (version)
         ]
       ] as const) {
         expect(answer.status).toBe(REFUSED);
-        expect(visibleText(answer.body)).toContain('The event is cancelled');
+        const said = visibleText(answer.body);
+        expect(said).toContain('The event is cancelled');
+        // True as well when the same form was stored before.
+        expect(said).toContain('Your input This form has changed nothing now.');
         expect(unsaved(answer)).toBe(kept);
+      }
+      // Also when the names need a correction.
+      for (const household of ['Ben + + Bo', 'x'.repeat(81), Array(11).fill('a').join(' + ')]) {
+        const sent = { key: randomUUID(), household };
+        const answer = await app.post(it.base(party), sent, party.cookie);
+        expect({ household, status: answer.status }).toEqual({ household, status: REFUSED });
+        expect(visibleText(answer.body)).toContain('The event is cancelled');
+        expect(unsaved(answer)).toBe(household);
       }
       expect(await it.list(party)).toEqual(['Ada + Mia*']);
       // Nothing was typed here.

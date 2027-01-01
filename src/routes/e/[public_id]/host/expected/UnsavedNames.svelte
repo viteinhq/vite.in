@@ -2,7 +2,7 @@
   import { m } from '#lib/paraglide/messages.js';
   import TextArea from '#lib/ui/TextArea.svelte';
 
-  /** Names that were sent, but cannot be saved any more. So the host can copy them. */
+  /** Names of a form that could not change anything any more. So the host can copy them. */
   interface Props {
     text: string | undefined;
   }
