@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import { m } from '#lib/paraglide/messages.js';
   import { RESPONSE_STATUS } from '#lib/response-rules.ts';
+  import { householdLabel } from '#lib/expected-text.ts';
   import { RESPONSE_LABELS } from '#lib/response.ts';
   import Button from '#lib/ui/Button.svelte';
   import Notice from '#lib/ui/Notice.svelte';
@@ -12,6 +13,7 @@
   import Deadline from '../Deadline.svelte';
   import Numbers from '../Numbers.svelte';
   import type { PageProps } from './$types';
+  import Assignment from './Assignment.svelte';
   import Paging from './Paging.svelte';
 
   let { data }: PageProps = $props();
@@ -23,7 +25,9 @@
     changed: m.guests_changed,
     confirmed: m.guests_confirmed,
     removed: m.guests_removed,
-    gone: m.guests_gone
+    gone: m.guests_gone,
+    assigned: m.guests_assigned,
+    assigned_some: m.guests_assigned_some
   };
   const filters = $derived([
     { status: undefined, label: m.guests_all({ count: data.responses.all }) },
@@ -50,11 +54,24 @@
 <Page>
   <h1>{m.guests_title()}</h1>
   {#if data.done}
-    <Notice variant={data.done === 'gone' ? 'info' : 'success'} focused>
+    <Notice variant={/^(gone|assigned_some)$/.test(data.done) ? 'info' : 'success'} focused>
       {done[data.done]()}
     </Notice>
   {/if}
   <Numbers people={data.people} unconfirmed={data.unconfirmed} />
+  {#if data.repeated.households.length > 0}
+    <div>
+      <p>{m.guests_repeated()}</p>
+      <ul class="repeated">
+        {#each data.repeated.households as { id, people } (id)}
+          <li>{householdLabel(people)}</li>
+        {/each}
+        {#if data.repeated.more > 0}
+          <li>{m.guests_repeated_more({ count: data.repeated.more })}</li>
+        {/if}
+      </ul>
+    </div>
+  {/if}
   <div>
     {#if data.cancelled}
       <Notice>{m.guests_cancelled()}</Notice>
@@ -98,12 +115,22 @@
         {/each}
       </ul>
     </nav>
+    {#if data.certain > 0}
+      <div>
+        <Button variant="secondary" href="{path}/certain">
+          {m.assign_certain_link({ count: data.certain })}
+        </Button>
+      </div>
+    {/if}
     {#if data.part.total > 0}
       <p>{m.guests_part({ from: data.part.from, to: data.part.to, total: data.part.total })}</p>
       <ul class="guests" role="list">
         {#each data.guests as guest (guest.id)}
           <ResponseRow response={guest}>
             <p class="about">{about(guest)}</p>
+            {#if guest.assignment}
+              <Assignment {guest} assignment={guest.assignment} {path} place={data.place} />
+            {/if}
             <div class="links">
               {#if data.canConfirm && guest.unconfirmed}
                 <a
@@ -195,6 +222,10 @@
 
   .links {
     flex-basis: 100%;
+  }
+
+  .repeated {
+    padding-inline-start: var(--space-5);
   }
 
   .guests {

@@ -28,6 +28,8 @@ const RULES = {
   vouch: BEFORE_START,
   /** The host removes a response. */
   remove: PUBLISHED,
+  /** The host says to which household on the list a response belongs, or takes that back. */
+  assign: PUBLISHED,
   /** The host adds people to the list of those who are expected, or changes them. */
   expect: ['draft', 'open', 'closed', 'started'],
   /** The host takes people off this list. */

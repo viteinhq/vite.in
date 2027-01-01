@@ -2,6 +2,7 @@ import { redirect, type RequestEvent } from '@sveltejs/kit';
 import { formatDay } from '#lib/deadline.ts';
 import { toLocal } from '#lib/event-time.ts';
 import type { Locale } from '#lib/paraglide/runtime.js';
+import { RESPONSE_STATUS } from '#lib/response-rules.ts';
 import { requireHost } from './access.ts';
 
 // What the pages of a host about responses, and about expected guests, have in common.
@@ -38,7 +39,10 @@ export function pageNumber({ url }: RequestEvent): number {
 
 export const DONE_COOKIE = 'host_done';
 /** What a host has done with an entry, or that there is nothing left to do it with. */
-const DONE = ['added', 'changed', 'confirmed', 'removed', 'gone'] as const;
+const DONE = [
+  ...(['added', 'changed', 'confirmed', 'removed', 'gone'] as const),
+  ...(['assigned', 'assigned_some'] as const)
+] as const;
 export type Done = (typeof DONE)[number];
 /** Long enough for a slow page. */
 const MAX_AGE = 60;
@@ -53,15 +57,37 @@ const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>, list: Li
   secure: url.protocol === 'https:'
 });
 
-/** Leads back to the list. The page says once what has happened, and its address never does. */
+/**
+ * Leads back to the list. The page says once what has happened, and its address never does. `query`
+ * names the part of the list that the host comes from, see `partOfList`.
+ */
 export function finish(
   event: RequestEvent<{ public_id: string }>,
   done: Done,
-  list: List = 'guests'
+  list: List = 'guests',
+  query = ''
 ): never {
   const { path, ...rules } = rulesFor(event, list);
   event.cookies.set(DONE_COOKIE, done, { ...rules, path, maxAge: MAX_AGE });
-  redirect(303, path);
+  redirect(303, path + query);
+}
+
+/** Reads the filter from the address. An unknown status shows everything. */
+export const statusFilter = ({ url }: RequestEvent) =>
+  RESPONSE_STATUS.find((status) => status === url.searchParams.get('status'));
+
+/**
+ * The filter and the page of the responses in an address, as a query of its own. Empty for the
+ * beginning of the whole list. Nothing else of the address gets into it.
+ */
+export function partOfList(event: RequestEvent): string {
+  const status = statusFilter(event);
+  const page = pageNumber(event);
+  const query = new URLSearchParams({
+    ...(status && { status }),
+    ...(page > 1 && { page: String(page) })
+  }).toString();
+  return query && `?${query}`;
 }
 
 /** What the page has to say, only once. */

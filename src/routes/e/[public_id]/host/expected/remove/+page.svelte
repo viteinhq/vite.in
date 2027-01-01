@@ -32,7 +32,10 @@
   {#if form?.outdated}
     <Notice variant="error" focused>{m.expected_remove_stale()}</Notice>
   {/if}
-  <p>{m.expected_remove_text()}</p>
+  <p>
+    {m.expected_remove_text()}
+    {#if data.hasResponses}{m.expected_remove_assigned()}{/if}
+  </p>
   <form method="POST" autocomplete="off">
     <input type="hidden" name="state" value={data.state} />
     <Button variant="danger">

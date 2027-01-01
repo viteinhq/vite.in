@@ -14,9 +14,9 @@ import { may, type Action } from '#lib/event-rules.ts';
 import { stateOfPeople } from '../expected-state.ts';
 import { checkRoom, type LineWithProblem, type ReadHousehold } from '../expected-text.ts';
 import { isPublicId, updateEvent, type Event } from './events.ts';
-import { atOneMoment } from './guests.ts';
 import { findHostedEvent, lockHosted, type Right } from './host-links.ts';
-import { household, invitee } from './schema.ts';
+import { atOneMoment } from './one-moment.ts';
+import { household, invitee, response } from './schema.ts';
 
 // Whom a host expects. Whoever reads has checked the right to it with `requireHost`. Whatever
 // changes something checks it again, under the lock of the event.
@@ -24,7 +24,7 @@ import { household, invitee } from './schema.ts';
 // A form says what the household contained when it was opened. This compares contents and not
 // `updated_at`, because two changes can happen at the same moment.
 
-interface StoredHousehold extends Household {
+export interface StoredHousehold extends Household {
   position: number;
   createdAt: Date;
   entryKey: string | null;
@@ -55,6 +55,10 @@ export async function listExpected(
   }
   return [...households.values()];
 }
+
+/** Whether the host has assigned a response to this household. */
+export const hasResponses = async (db: NodePgDatabase, eventId: string, id: string) =>
+  (await db.$count(response, and(eq(response.eventId, eventId), eq(response.householdId, id)))) > 0;
 
 /** The same for a file. Undefined when the host may not manage the event any more. */
 export const readExpected = (
@@ -293,9 +297,16 @@ async function leave(tx: NodePgDatabase, { id, people }: StoredHousehold, person
   await touch(tx, id);
 }
 
+/** Nobody but the host notices this, so the response itself does not count as changed. */
+const moveResponses = (tx: NodePgDatabase, eventId: string, from: string, to: string) =>
+  tx
+    .update(response)
+    .set({ householdId: to, updatedAt: sql`${response.updatedAt}` })
+    .where(and(eq(response.eventId, eventId), eq(response.householdId, from)));
+
 /**
  * Makes one household of two. The older one stays at its place and takes in the people of the other.
- * `crowded` when they are too many together.
+ * `crowded` when they are too many together. Responses move along.
  */
 export const mergeHouseholds = (
   db: NodePgDatabase,
@@ -305,7 +316,7 @@ export const mergeHouseholds = (
 ) =>
   change<'changed' | 'outdated' | 'gone' | 'crowded'>(
     ...([db, right, 'expect'] as const),
-    async ({ tx, households }) => {
+    async ({ tx, eventId, households }) => {
       if (one.id === other.id) return 'gone';
       const find = (id: string) => households.find((it) => it.id === id);
       const [first, second] = [find(one.id), find(other.id)];
@@ -325,6 +336,7 @@ export const mergeHouseholds = (
         first.createdAt.getTime() - second.createdAt.getTime() || first.position - second.position;
       const [kept, dissolved] = isOlder <= 0 ? [first, second] : [second, first];
       await place(tx, kept.id, dissolved.people, kept.people.length + 1);
+      await moveResponses(tx, eventId, dissolved.id, kept.id);
       await tx.delete(household).where(eq(household.id, dissolved.id));
       await touch(tx, kept.id);
       return 'written';
@@ -332,7 +344,10 @@ export const mergeHouseholds = (
     'changed'
   );
 
-/** Gives somebody a household of their own, right behind the one they have left. */
+/**
+ * Gives somebody a household of their own, right behind the one they have left. Responses stay with
+ * the household that they were assigned to.
+ */
 export const splitPerson = (
   db: NodePgDatabase,
   right: Right,
@@ -364,6 +379,7 @@ export const splitPerson = (
 
 /**
  * Takes people off the list: a whole household, or one person. A household without people goes, too.
+ * Its responses stay, and only lose the household. The database takes care of that.
  * `gone` when there is no such entry, also because it was removed a moment ago. Possible whatever
  * the state of the event.
  */
