@@ -35,8 +35,7 @@ export function fileHeading({ questions, locale, hasList }: Options): string {
 
 /**
  * One row for each person. Those who come along follow whoever has responded for them, with the same
- * number. Note and answers stand once, in the row of the response. The household stands in each row,
- * like everything that is the same for all of them.
+ * number. Note, answers and the household stand once, in the row of the response.
  */
 export function fileRows(
   guests: (ListedGuest & { number: number })[],
@@ -52,7 +51,7 @@ export function fileRows(
       `${date} ${time}`
     ];
     const household = hasList ? [householdLabel(guest.household)] : [];
-    const nothing = ['', ...questions.map(() => ''), ...household];
+    const nothing = ['', ...questions.map(() => ''), ...household.map(() => '')];
     const answers = questions.map((question) => {
       const value = guest.answers[question.id];
       return value === undefined ? '' : answerText(question, value);
