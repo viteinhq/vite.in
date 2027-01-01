@@ -87,6 +87,12 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     return row;
   };
 
+  const newHousehold = async (eventId: string) => {
+    const [row] = await db.insert(household).values({ eventId, position: 1 }).returning();
+    if (!row) throw new Error('No household was created');
+    return row.id;
+  };
+
   const newPicture = (eventId: string, values: Partial<typeof asset.$inferInsert> = {}) =>
     db.insert(asset).values({ eventId, kind: 'picture', storageKey: newStorageKey(), ...values });
 
@@ -264,6 +270,23 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       }
     });
 
+    test('a household of another event, and one for somebody who is on no list', async () => {
+      const [one, two] = [await newEvent(), await newEvent()];
+      const [own, foreign] = [await newHousehold(one.id), await newHousehold(two.id)];
+      const missing = '00000000-0000-4000-8000-000000000000';
+      for (const householdId of [foreign, missing]) {
+        await rejects(newResponse(one.id, { householdId }), FOREIGN_KEY);
+      }
+      const { id } = await newResponse(one.id, { householdId: own });
+      const change = (values: Partial<typeof response.$inferInsert>) =>
+        db.update(response).set(values).where(eq(response.id, id));
+      await rejects(change({ householdId: foreign }), FOREIGN_KEY);
+      await rejects(change({ eventId: two.id }), FOREIGN_KEY);
+      await rejects(change({ notOnList: true }), CHECK, 'response_household_check');
+      await change({ notOnList: true, householdId: null });
+      await rejects(change({ householdId: own }), CHECK, 'response_household_check');
+    });
+
     test('rows that belong to nothing', async () => {
       const missing = '00000000-0000-4000-8000-000000000000';
       await rejects(newLink(missing), FOREIGN_KEY);
@@ -329,16 +352,32 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     }
   });
 
+  test('deleting a household keeps its responses, which only lose their household', async () => {
+    const { id } = await newEvent();
+    const [gone, kept] = [await newHousehold(id), await newHousehold(id)];
+    const before = [
+      await newResponse(id, { householdId: gone }),
+      await newResponse(id, { householdId: gone }),
+      await newResponse(id, { householdId: kept }),
+      await newResponse(id, { notOnList: true })
+    ];
+    await db.delete(household).where(eq(household.id, gone));
+    for (const [index, row] of before.entries()) {
+      const [after] = await db.select().from(response).where(eq(response.id, row.id));
+      expect(after).toEqual({ ...row, householdId: index < 2 ? null : row.householdId });
+    }
+  });
+
   test('deleting an event leaves no rows behind in any table', async () => {
     const fill = async () => {
       const { id } = await newEvent();
       await newLink(id);
-      const { id: responseId } = await newResponse(id);
+      const householdId = await newHousehold(id);
+      await db.insert(invitee).values({ householdId, name: 'Cem', position: 1 });
+      const { id: responseId } = await newResponse(id, { householdId });
       await db.insert(companion).values({ responseId, name: 'Bob' });
       const { id: questionId } = await newQuestion(id);
       await db.insert(answer).values({ eventId: id, responseId, questionId, value: 'By train' });
-      const [added] = await db.insert(household).values({ eventId: id, position: 1 }).returning();
-      await db.insert(invitee).values({ householdId: added?.id ?? '', name: 'Cem', position: 1 });
       await newPicture(id);
       return id;
     };
