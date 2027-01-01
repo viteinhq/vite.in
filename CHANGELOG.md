@@ -122,7 +122,7 @@
 - The list of expected guests can be downloaded as a text file and pasted into another event. The result is the same list.
 - The page with the responses is now called "Responses" instead of "Guest list", so that it cannot be confused with the expected guests.
 - The app accepts up to 512 KB for the form that adds expected guests, only from the host of the event, and at most four forms above 64 KB at the same time. Everybody else has the usual limit.
-- Names that can no longer be saved, because the event was cancelled or the household removed meanwhile, are shown so that the host can copy them.
+- When the event was cancelled or the household removed before a form with names arrives, the names are shown so that the host can copy them.
 - The question before an event is deleted also names the list of expected guests.
 - `/privacy` says that hosts can store the names of people they expect.
 - A migration adds the tables `household` and `invitee`. They are deleted together with the event.
