@@ -68,7 +68,7 @@
 <style>
   .assignment {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--space-2);
     flex-basis: 100%;
     min-inline-size: 0;
     padding-inline-start: var(--space-4);
