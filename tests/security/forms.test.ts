@@ -122,6 +122,8 @@ const pages = () => [
   `${invitation}/host/guests/change`,
   `${invitation}/host/guests/confirm`,
   `${invitation}/host/guests/remove`,
+  ...['assign', 'nobody', 'undo'].map((name) => `${invitation}/host/guests/assign?/${name}`),
+  `${invitation}/host/guests/certain`,
   `${invitation}/host/expected`,
   ...['preview', 'edit', 'save'].map((name) => `${invitation}/host/expected/add?/${name}`),
   ...['people', 'add', 'merge', 'split'].map(
