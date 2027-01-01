@@ -43,8 +43,10 @@ const MAX_WORDS = 12;
  * every script. Only signs that stand for a whole phrase become longer.
  */
 const MAX_LENGTH = 320;
-/** For all names of a response together. A step compares two words, or rules out some people. */
+/** For all names of a response together. A step compares two words, or looks at a few shelves. */
 export const MAX_STEPS = 20_000;
+/** To look at a shelf takes a fraction of the time that two words need. */
+const SHELVES_PER_STEP = 4;
 
 /** Signs that show nothing, such as the one that only says where a word may break. */
 const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu;
@@ -332,10 +334,11 @@ export function createMatcher(
     const { words } = readName(text, numberOf);
     const initials = initialsOf(words);
     const found = new Set<number>();
+    let shelves = 0;
     round++;
     for (const key of new Set(words.flatMap(({ keys, isWhole }) => (isWhole ? keys : [])))) {
       for (const shelf of byWord.get(key)?.values() ?? []) {
-        if (--budget.left < 0) return 'unfinished';
+        if (++shelves % SHELVES_PER_STEP === 0 && --budget.left < 0) return 'unfinished';
         const [few, many] =
           words.length <= shelf.length ? [initials, shelf.initials] : [shelf.initials, initials];
         if ((few & ~many) !== 0) continue;

@@ -149,6 +149,8 @@ describe('several households', () => {
     expect(said(suggest([pair, 'Beat'], 'Müller Muller'))).toBe('certain 0');
     expect(said(suggest([pair, 'Beat'], 'Muller Müller'))).toBe('certain 0');
     expect(said(suggest([pair, 'Beat'], 'Muller Muller'))).toBe('nothing');
+    // The first one that fits has to change its place for the second one.
+    expect(said(suggest(['Müller Muller', 'Beat'], 'Müller Mueller'))).toBe('certain 0');
   });
 
   test('with two people of this name in the same one are no choice', () => {
@@ -273,6 +275,26 @@ describe('the steps for a response', () => {
     expect(said(match({ own: 'Beat Roth', companions: ['Cem'] }).suggestion)).toBe('likely 52');
   });
 
+  test('have to suffice for every full name, also when the own one is certain', () => {
+    const [stored, sent] = CASES['twelve words with two spellings'] ?? [];
+    if (!stored || !sent) throw new Error('The case is missing');
+    const match = createMatcher(listOf([...hardListOf(stored), 'Anna Weber']));
+    expect(said(match({ own: 'Anna Weber', companions: [] }).suggestion)).toBe('certain 50');
+    // One of these could be the full name of somebody in another household.
+    const companions = Array.from({ length: 10 }, (_, n) => sent(n));
+    expect(match({ own: 'Anna Weber', companions })).toEqual({
+      ...{ steps: MAX_STEPS, isFinished: false }
+    });
+  });
+
+  test('are the same for names that another response had before', () => {
+    const match = createMatcher(listOf(['Anna Müller', 'Beat Müller + Cem Müller', 'Dora Roth']));
+    const names = { own: 'Müller', companions: ['Anna Müller', 'Roth'] };
+    const first = match(names);
+    expect(first.steps).toBeGreaterThan(0);
+    expect(match(names)).toEqual(first);
+  });
+
   const FIRST =
     `Anna Beat Cem Dora Emil Fay Gil Hanna Ida Jan Käthi Lea Mia Nina Ole Paul Rosa Sam Tom Ueli
     Vera Willi Xenia Yves Zoë Anja Bruno Carla Dario Eva Fritz Gina Hugo Ines Jörg Karin Lukas Marie
@@ -282,7 +304,7 @@ describe('the steps for a response', () => {
   test.each<[string, (n: number) => string]>([
     ['ten family names', (n) => `${pick(FIRST, n)} ${pick(LAST, n / 50)}`],
     ['one family name', (n) => `${pick(FIRST, n)}${pick(['', 'a', 'o'], n / 50)} Müller`],
-    // Nobody has such a list, and it still fits.
+    // Nobody has such a list, and it still leaves a quarter.
     [
       'one family name and two first names for everybody',
       (n) => `${pick(FIRST, n)} ${pick(FIRST, n / 50 + 7)} Müller`
@@ -311,8 +333,9 @@ describe('the steps for a response', () => {
         most = Math.max(most, steps);
       }
     }
-    // Leaves half of them as a reserve.
-    if (!what.endsWith('everybody')) expect(most).toBeLessThan(MAX_STEPS / 2);
+    // The reserve is for lists that nobody has thought of.
+    const isUnusual = what.endsWith('everybody');
+    expect(most).toBeLessThan(isUnusual ? (MAX_STEPS * 3) / 4 : MAX_STEPS / 2);
   });
 });
 
