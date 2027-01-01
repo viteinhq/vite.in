@@ -36,6 +36,11 @@ const RULES = {
   strike: PHASES,
   /** The host removes the picture. */
   removePicture: PHASES,
+  /**
+   * Pages offer texts to remind guests, and the host notes whom they have reminded. While it is
+   * `closed`, only guests who can still confirm get one.
+   */
+  remind: BEFORE_START,
   /** The host changes the event, its questions or its picture. */
   edit: ['draft', ...BEFORE_START],
   /** The host closes the responses or opens them again. */

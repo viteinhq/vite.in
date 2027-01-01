@@ -276,7 +276,12 @@ export const household = snakeCase.table(
      */
     entryKey: uuid(),
     /** In which line of the form it stood, counted from 1. */
-    entryLine: integer()
+    entryLine: integer(),
+    /**
+     * When the host has last noted that they have reminded this household. It says nothing about the
+     * people, so it does not count as a change. Guests never see it.
+     */
+    remindedAt: moment()
   },
   (table) => [
     index().on(table.eventId),

@@ -41,14 +41,15 @@ export const DONE_COOKIE = 'host_done';
 /** What a host has done with an entry, or that there is nothing left to do it with. */
 const DONE = [
   ...(['added', 'changed', 'confirmed', 'removed', 'gone'] as const),
-  ...(['assigned', 'assigned_some', 'unassigned', 'not_listed'] as const)
+  ...(['assigned', 'assigned_some', 'unassigned', 'not_listed'] as const),
+  ...(['reminded', 'reminded_some'] as const)
 ] as const;
 export type Done = (typeof DONE)[number];
 /** Long enough for a slow page. */
 const MAX_AGE = 60;
 
 /** The lists that confirm a change. Each has a cookie of its own, so that none speaks for the other. */
-type List = 'guests' | 'expected';
+type List = 'guests' | 'expected' | 'missing';
 
 const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>, list: List) => ({
   path: `/e/${params.public_id}/host/${list}`,
@@ -59,7 +60,7 @@ const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>, list: Li
 
 /**
  * Leads back to the list. The page says once what has happened, and its address never does. `query`
- * names the part of the list that the host comes from, see `partOfList`.
+ * names the part of the list that the host comes from, see `partOfList` and `reminderFilter`.
  */
 export function finish(
   event: RequestEvent<{ public_id: string }>,
@@ -89,6 +90,10 @@ export function partOfList(event: RequestEvent): string {
   }).toString();
   return query && `?${query}`;
 }
+
+/** Reads from the address which households a host wants to see: with a reminder, or without one. */
+export const reminderFilter = ({ url }: RequestEvent) =>
+  (['yes', 'no'] as const).find((value) => value === url.searchParams.get('reminded'));
 
 /** What the page has to say, only once. */
 export function takeDone(

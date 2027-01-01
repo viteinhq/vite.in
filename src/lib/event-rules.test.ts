@@ -16,6 +16,8 @@ test.each<[Action, open: boolean, closed: boolean, started: boolean, cancelled: 
   ['strike', true, true, true, true],
   // Package 2.2.
   ['assign', true, true, true, true],
+  // Package 2.3.
+  ['remind', true, true, false, false],
   // Package 1.8. The file itself stays until the event is deleted.
   ['calendar', true, true, false, true]
 ])('%s', (action, ...expected) => {
@@ -29,7 +31,8 @@ test.each<[Action, draft: boolean]>([
   ['strike', true],
   ['enter', false],
   ['remove', false],
-  ['assign', false]
+  ['assign', false],
+  ['remind', false]
 ])('%s in a draft', (action, expected) => {
   expect(may(action, 'draft')).toBe(expected);
 });

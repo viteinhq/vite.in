@@ -4,13 +4,15 @@ import { may } from '#lib/event-rules.ts';
 import { stateOfPeople } from '../expected-state.ts';
 import { createPlaces } from '../downloads.ts';
 import { createMatcher, type Names, type Suggestion } from '../matching.ts';
+import { sortOut } from '../missing.ts';
 import { takeStepsInTurn } from '../turns.ts';
-import { isPublicId } from './events.ts';
+import { isPublicId, isUnconfirmed } from './events.ts';
 import { listExpected, type StoredHousehold } from './expected.ts';
 import { findGuest, readGuests } from './guests.ts';
 import { findHostedEvent, lockHosted, type Right } from './host-links.ts';
 import { atOneMoment } from './one-moment.ts';
-import { companion, household, response } from './schema.ts';
+import { responseFields } from './responses.ts';
+import { companion, event, household, response } from './schema.ts';
 
 // To whom on the list of the host each response belongs. Whoever reads has checked the right to it
 // with `requireHost`. Whatever changes something checks it again, under the lock of the event.
@@ -182,6 +184,39 @@ export const readGuestsWithList = (
     });
     const suggestions = await suggest(eventId, households, names);
     return { ...rest, list: { households: byId(households), suggestions } satisfies ListOfHost };
+  });
+
+/** What `sortOut` needs of all responses, the oldest one first. */
+function readAnswers(tx: NodePgDatabase, eventId: string) {
+  const { guestName, isChild, status, companionAdults, companionChildren } = responseFields;
+  const { id, addedByHost, householdId } = response;
+  return tx
+    .select({
+      ...{ id, guestName, isChild, status, companionAdults, companionChildren },
+      ...{ unconfirmed: isUnconfirmed, addedByHost, householdId }
+    })
+    .from(response)
+    .innerJoin(event, eq(event.id, response.eventId))
+    .where(eq(response.eventId, eventId))
+    .orderBy(asc(response.createdAt), asc(response.id));
+}
+
+/**
+ * Who on the list is still missing, and for how many people the host has to plan. `silenceIsNo` once
+ * no response counts as a no. `hasList` is false when nobody is expected.
+ */
+export const readMissing = (db: NodePgDatabase, eventId: string, silenceIsNo: boolean) =>
+  withPlace(async (readToCompare) => {
+    const { names, households, answers } = await atOneMoment(db, async (tx) => {
+      const names = await readToCompare(tx, eventId);
+      const households = await listExpected(tx, eventId);
+      return { names, households, answers: await readAnswers(tx, eventId) };
+    });
+    const suggestions = await suggest(eventId, households, names);
+    return {
+      hasList: households.length > 0,
+      ...sortOut({ households, answers, suggestions }, silenceIsNo)
+    };
   });
 
 /** One response with everything that helps to find its household. Undefined when it is gone. */

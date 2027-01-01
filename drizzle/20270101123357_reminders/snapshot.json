@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0615e52e-5f5b-40e2-801e-2c6c0119921a",
+  "prevIds": [
+    "68e5bcf4-c852-4123-bb72-4ac3b862c352"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "household",
+        "reminded_at"
+      ],
+      "writes": [
+        "s|col|public.household.reminded_at",
+        "n|col|public.household.reminded_at",
+        "e|col|public.household.reminded_at"
+      ],
+      "reads": [
+        "n|tbl|public.household",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "household",
+        "name": "reminded_at",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -13,12 +13,16 @@
     invitation: string;
     /** The text, which the host can change with scripts. */
     message: string;
+    /** What the host has made of the text. It stays when the page loads its data again. */
+    changed?: string;
     /** The language of the text. */
     locale: Locale;
     /** The secret part of the host's own link, so that it never becomes part of a message. */
     token: string;
     /** Also offers to copy the whole text. */
     canBeCopied?: boolean;
+    /** False when WhatsApp is offered elsewhere, for each receiver. */
+    hasWhatsApp?: boolean;
     /** How many lines the field shows. */
     rows?: number;
   }
@@ -26,9 +30,11 @@
     label,
     invitation,
     message,
+    changed = $bindable(),
     locale,
     token,
     canBeCopied = false,
+    hasWhatsApp = true,
     rows = 4
   }: Props = $props();
 
@@ -43,8 +49,6 @@
     canShare = 'share' in navigator;
   });
 
-  /** What the host has made of the message. It stays when the page loads its data again. */
-  let changed = $state<string>();
   const text = $derived(changed ?? message);
   const isSecret = $derived(leaksSecretLink(text, token));
   let result = $state('');
@@ -87,7 +91,9 @@
 {/if}
 {#if !isSecret}
   <div class="ways">
-    <Button href={whatsAppLink(text, invitation)} rel="noreferrer">{m.share_whatsapp()}</Button>
+    {#if hasWhatsApp}
+      <Button href={whatsAppLink(text, invitation)} rel="noreferrer">{m.share_whatsapp()}</Button>
+    {/if}
     {#if canShare}
       <Button type="button" variant="secondary" onclick={share}>{m.share_menu()}</Button>
     {/if}
@@ -98,7 +104,7 @@
     <p role="status">{result}</p>
   </div>
 {/if}
-<p class="hint">{m.share_whatsapp_hint()}</p>
+{#if hasWhatsApp}<p class="hint">{m.share_whatsapp_hint()}</p>{/if}
 
 <style>
   .ways {

@@ -2,27 +2,30 @@
   /**
    * One thing that is either on or off. Always sends `no`, and `yes` as well when it is checked, so
    * that the server can tell an empty box from a form without it. See `readCheckbox`.
+   *
+   * With a `value`, it is one of several with the same name. Then it only sends this when checked.
    */
   interface Props {
     label: string;
     name: string;
+    value?: string;
     hint?: string;
     checked?: boolean;
     disabled?: boolean;
   }
-  let { label, name, hint, checked = false, disabled }: Props = $props();
+  let { label, name, value, hint, checked = false, disabled }: Props = $props();
   const id = $props.id();
   // Svelte keeps what somebody has chosen before the scripts arrive.
   let isChecked = $derived(checked);
 </script>
 
 <div class="checkbox" data-field>
-  <input type="hidden" {name} value="no" {disabled} />
+  {#if value === undefined}<input type="hidden" {name} value="no" {disabled} />{/if}
   <input
     {id}
     {name}
     type="checkbox"
-    value="yes"
+    value={value ?? 'yes'}
     {disabled}
     aria-describedby={hint && `${id}-hint`}
     bind:checked={isChecked}
