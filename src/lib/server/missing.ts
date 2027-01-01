@@ -103,14 +103,15 @@ export function sortOut<Household extends { id: string; people: unknown[] }>(
     },
     /** Who has agreed to the date as it is now. */
     sure,
-    /** Together with everybody who may still come. Rather too many than too few. */
+    /** Together with everybody who may still come. Never too few, sometimes too many. */
     most: sure + perhaps + expected
   };
 }
 
 /**
- * The people on the list from whom nothing has arrived, as far as one can tell. A response that fits
- * to several households counts on its own, so the smallest one of them is left out.
+ * The people on the list from whom nothing may have arrived, never fewer than possible. A response
+ * that fits to several households counts on its own, so the smallest one of them is left out, unless
+ * it may belong to the same household as another response for which one is left out.
  */
 function countSilent<Household extends { id: string; people: unknown[] }>(
   households: Household[],
@@ -121,16 +122,34 @@ function countSilent<Household extends { id: string; people: unknown[] }>(
   const unclear = new Set(
     probable.filter((it) => it.isOneOfSeveral).map(({ household }) => household.id)
   );
+  const sizeOf = (id: string) => sizes.get(id) ?? 0;
+  const choices = [...suggestions.values()]
+    // A household that is settled counts as nobody here, and the response may belong to it. Then it
+    // says nothing about the others.
+    .filter(
+      ({ level, households }) => level === 'several' && households.every((id) => unclear.has(id))
+    )
+    .map(({ households }) => {
+      const [smallest = ''] = households.toSorted((a, b) => sizeOf(a) - sizeOf(b));
+      return { households, smallest };
+    })
+    // The order decides how close the number gets, and never whether it is large enough.
+    .toSorted(
+      (a, b) => sizeOf(b.smallest) - sizeOf(a.smallest) || a.households.length - b.households.length
+    );
   const leftOut = new Set<string>();
-  for (const { level, households } of suggestions.values()) {
-    // A household that is settled counts as nobody here. So it is the smallest one already.
-    if (level !== 'several' || !households.every((id) => unclear.has(id))) continue;
-    const [smallest] = households.toSorted((a, b) => (sizes.get(a) ?? 0) - (sizes.get(b) ?? 0));
-    if (smallest) leftOut.add(smallest);
+  /** The households of all responses for which one is left out. */
+  const taken = new Set<string>();
+  for (const { households, smallest } of choices) {
+    // Both could belong to the same household. Only without a common one are they certain to be from
+    // different ones.
+    if (households.some((id) => taken.has(id))) continue;
+    leftOut.add(smallest);
+    for (const id of households) taken.add(id);
   }
   const silent = [...unclear].filter((id) => !leftOut.has(id));
   return (
     open.reduce((sum, { household }) => sum + household.people.length, 0) +
-    silent.reduce((sum, id) => sum + (sizes.get(id) ?? 0), 0)
+    silent.reduce((sum, id) => sum + sizeOf(id), 0)
   );
 }

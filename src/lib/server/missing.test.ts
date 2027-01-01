@@ -33,6 +33,16 @@ function look(households: ReturnType<typeof list>, answers: Answer[], silenceIsN
     loose: [...loose.unconfirmed, ...loose.maybe].map(({ guestName }) => guestName)
   };
 }
+/** The same numbers from 0 to 1 in every run (mulberry32). */
+function randomFrom(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d_2b_79_f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
 const NOTHING = { open: [], probable: [], maybe: [], unconfirmed: [], loose: [] };
 
 describe('every household', () => {
@@ -131,5 +141,68 @@ describe('a response that fits to several households', () => {
     expect(look(TWO, [answer('Anna'), answer('Anna Müller')])).toEqual({
       ...{ ...NOTHING, probable: ['one', 'two ?'], sure: 2, most: 2 + 3 }
     });
+    // Also when the smaller one is left. The response may belong to the settled one.
+    expect(look(TWO, [answer('Anna'), answer('B.', { householdId: 'two' })])).toEqual({
+      ...{ ...NOTHING, probable: ['one ?'], sure: 2, most: 2 + 1 }
+    });
+  });
+
+  test('leaves out none when it may belong to the same household as another response', () => {
+    const households = list(
+      ['one', 'Anna Müller'],
+      ['two', 'Anna Keller + Beat Keller'],
+      ['three', 'Beat Roth + Cleo Roth + Dora Roth']
+    );
+    // Both may be from Keller. Then nothing has arrived from Müller and Roth.
+    const both = [answer('Anna'), answer('Beat')];
+    for (const answers of [both, both.toReversed()]) {
+      expect(look(households, answers)).toMatchObject({ sure: 2, most: 2 + 1 + 3 });
+    }
+  });
+
+  test('never makes the number smaller than what is possible', () => {
+    const random = randomFrom(20_270_101);
+    const below = (end: number) => Math.floor(random() * end);
+    let closer = 0;
+    for (let round = 0; round < 3000; round++) {
+      const households = Array.from({ length: 2 + below(5) }, (_, index) => ({
+        id: `h${index}`,
+        people: Array.from({ length: 1 + below(4) })
+      }));
+      const ids = households.map(({ id }) => id);
+      const answers: Answer[] = [];
+      const suggestions = new Map<string, Suggestion>();
+      const settled = new Set<string>();
+      // Some are settled, by a response of their own or by a suggestion that leads to them alone.
+      for (const id of ids.filter(() => below(5) === 0)) {
+        const own = answer('Own', { status: 'no', householdId: below(2) === 0 ? id : null });
+        answers.push(own);
+        settled.add(id);
+        if (!own.householdId) suggestions.set(own.id, { level: 'likely', households: [id] });
+      }
+      const choices: string[][] = [];
+      for (let index = below(5); index > 0; index--) {
+        const fitting = ids.filter(() => below(2) === 0);
+        if (fitting.length < 2) continue;
+        const unclear = answer('Unclear', { status: 'no' });
+        answers.push(unclear);
+        suggestions.set(unclear.id, { level: 'several', households: fitting });
+        choices.push(fitting);
+      }
+      const silent = (answered: Set<string>) =>
+        households.reduce((sum, { id, people }) => sum + (answered.has(id) ? 0 : people.length), 0);
+      /** Every way in which the responses can belong to the households. */
+      const largest = (index: number, answered: Set<string>): number => {
+        const choice = choices[index];
+        if (!choice) return silent(answered);
+        return Math.max(...choice.map((id) => largest(index + 1, new Set([...answered, id]))));
+      };
+      const { most } = sortOut({ households, answers, suggestions }, false);
+      expect(most, `round ${round}`).toBeGreaterThanOrEqual(largest(0, settled));
+      expect(most, `round ${round}`).toBeLessThanOrEqual(silent(settled));
+      if (most < silent(settled)) closer++;
+    }
+    // So the comparison is not only about cases in which nothing is left out.
+    expect(closer).toBeGreaterThan(1000);
   });
 });
