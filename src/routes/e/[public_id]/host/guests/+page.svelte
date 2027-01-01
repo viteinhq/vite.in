@@ -27,7 +27,9 @@
     removed: m.guests_removed,
     gone: m.guests_gone,
     assigned: m.guests_assigned,
-    assigned_some: m.guests_assigned_some
+    assigned_some: m.guests_assigned_some,
+    unassigned: m.guests_unassigned,
+    not_listed: m.guests_not_listed
   };
   const filters = $derived([
     { status: undefined, label: m.guests_all({ count: data.responses.all }) },

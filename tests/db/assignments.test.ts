@@ -119,6 +119,24 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
       expect(await row(party, anna)).toContain('Suggestion: Beat Roth (certain)');
     });
 
+    test('is confirmed, refused or taken back, and the list says which of them', async () => {
+      const { party, guests } = await it.gather(LIST, 'Anna Müller');
+      const [anna] = guests as [Guest];
+      const told = async (answer: Parameters<typeof done>[0], language: string) => {
+        const cookie = `${party.cookie}; host_done=${done(answer)}`;
+        return visibleText((await app.get(it.base(party), cookie, language)).body);
+      };
+      const assigned = await it.assign(party, anna, 'Anna Müller');
+      expect(await told(assigned, 'de')).toContain('Die Zuordnung ist gespeichert.');
+      expect(await told(assigned, 'en')).toContain('The household has been saved.');
+      const nobody = await it.nobody(party, anna);
+      expect(await told(nobody, 'de')).toContain('gehört zu niemandem auf deiner Liste');
+      expect(await told(nobody, 'en')).toContain('belongs to nobody on your list');
+      const taken = await it.undo(party, anna);
+      expect(await told(taken, 'de')).toContain('Die Zuordnung ist aufgehoben.');
+      expect(await told(taken, 'en')).toContain('This response has no household any more.');
+    });
+
     test('ends with «not on my list», and comes back afterwards', async () => {
       const { party, guests } = await it.gather(LIST, 'Anna Müller');
       const [anna] = guests as [Guest];
@@ -600,7 +618,15 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
       const { party, guests } = await it.gather(LIST, 'Tom Weber', 'Lea Weber', 'Beat Roth');
       const [tom, lea, beat] = guests as [Guest, Guest, Guest];
       const HINT = 'Some people may be counted twice here.';
-      const hint = async () => visibleText(await page(party)).includes(HINT);
+      const hint = async () => {
+        const isShown = visibleText(await page(party)).includes(HINT);
+        // The page with the event shows the same numbers. So it says it, too, and leads here.
+        const { body } = await app.get(`${party.address}/host`, party.cookie);
+        const text = 'twice here: 1 household has several responses';
+        expect(visibleText(body).includes(text)).toBe(isShown);
+        expect(body.includes('Show these households')).toBe(isShown);
+        return isShown;
+      };
       expect(await hint()).toBe(false);
       await it.confirm(party);
       expect(await hint()).toBe(true);
@@ -687,6 +713,22 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
       expect(await count()).toBe(2);
     });
 
+    test('says when the household in its address can no longer be chosen', async () => {
+      const { party, guests } = await it.gather('Anna Müller\nBeat Roth', 'Anna Müller');
+      const [id = ''] = (await it.valueFor(party, 'Anna Müller')).split('.');
+      const GONE = 'The household you chose has a response by now or is no longer on your list.';
+      const text = async (household: string) =>
+        visibleText(await page(party, `/new?household=${household}`));
+      expect(await text(id)).not.toContain(GONE);
+      await it.assign(party, guests[0] as Guest, 'Anna Müller');
+      expect(await text(id)).toContain(`${GONE} You can choose another one`);
+      expect(await text(randomUUID())).toContain(GONE);
+      expect(await text('')).not.toContain(GONE);
+      const beat = await app.respond(party.address, { name: 'Beat Roth' });
+      await it.assign(party, beat, 'Beat Roth');
+      expect(await text(id)).toContain(`${GONE} You can add the guest without`);
+    });
+
     test('with something wrong in it is still about this household', async () => {
       const party = await expected.inviteWith(LIST);
       const answer = await enter(party, 'Beat Roth', { name: ' ' });
@@ -713,7 +755,7 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
       return parse(body, { bom: true, record_delimiter: '\r\n', delimiter });
     };
 
-    test('has a column for the household, in every row of the response', async () => {
+    test('has a column for the household, in the row of the response', async () => {
       const { party, guests } = await it.gather(LIST, 'Tom Weber', 'Somebody');
       await app.change(guests[0] as Guest, { name: 'Tom Weber', companion_adults: '1' });
       await it.confirm(party);
@@ -722,7 +764,7 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
       expect(rows.map((cells) => [cells[1], cells.at(-1)])).toEqual([
         ['Name', 'Household on your list'],
         ['Tom Weber', 'Tom Weber, Lea Weber, Mia (child)'],
-        ['', 'Tom Weber, Lea Weber, Mia (child)'],
+        ['', ''],
         ['Somebody', '']
       ]);
       const german = await file(party, 'de');

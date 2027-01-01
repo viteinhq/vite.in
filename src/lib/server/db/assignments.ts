@@ -88,6 +88,10 @@ async function countOfHouseholds(tx: NodePgDatabase, eventId: string) {
   return new Map(rows.map(({ id, ...counts }) => [id, counts]));
 }
 
+/** How many households have several responses that count people, so that some may count twice. */
+export const countRepeated = async (db: NodePgDatabase, eventId: string) =>
+  [...(await countOfHouseholds(db, eventId)).values()].filter(({ counted }) => counted > 1).length;
+
 export interface ListOfHost {
   households: Map<string, StoredHousehold>;
   suggestions: Map<string, Suggestion>;

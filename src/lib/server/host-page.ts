@@ -41,7 +41,7 @@ export const DONE_COOKIE = 'host_done';
 /** What a host has done with an entry, or that there is nothing left to do it with. */
 const DONE = [
   ...(['added', 'changed', 'confirmed', 'removed', 'gone'] as const),
-  ...(['assigned', 'assigned_some'] as const)
+  ...(['assigned', 'assigned_some', 'unassigned', 'not_listed'] as const)
 ] as const;
 export type Done = (typeof DONE)[number];
 /** Long enough for a slow page. */

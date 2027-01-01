@@ -61,7 +61,8 @@ async function decide(
   const result = await assignResponse(getDatabase(), right, id, to, seen);
   if (!result) error(404);
   if (result === 'assigned' || result === 'gone') {
-    finish(event, result, 'guests', partOfList(event));
+    const done = to === undefined ? 'unassigned' : to === NOBODY ? 'not_listed' : 'assigned';
+    finish(event, result === 'gone' ? 'gone' : done, 'guests', partOfList(event));
   }
   return fail(409, { reason: result });
 }

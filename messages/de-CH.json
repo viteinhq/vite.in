@@ -585,6 +585,21 @@
   "host_unconfirmed_one": "{status} (nicht bestätigt)",
   "host_late_unconfirmed": "{status} (nach der Frist, nicht bestätigt)",
   "host_crowded": "Mehr Begleitung, als du jetzt erlaubst (höchstens {max}). Diese Antworten bleiben, wie sie sind:",
+  "host_repeated": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "Hier könnten Personen doppelt gezählt sein: {number} Haushalt hat mehrere Antworten mit Ja oder Vielleicht.",
+        "plural=other": "Hier könnten Personen doppelt gezählt sein: {number} Haushalte haben mehrere Antworten mit Ja oder Vielleicht."
+      }
+    }
+  ],
+  "host_repeated_link": "Diese Haushalte ansehen",
   "host_crowded_one": "{name} mit {count}",
   "host_crowded_more": "und {count} weitere",
   "guests_confirmed": "Die Bestätigung ist eingetragen.",
@@ -870,6 +885,8 @@
   "assign_certain_none": "Im Moment gibt es keine sicheren Zuordnungen zu bestätigen.",
   "guests_assigned": "Die Zuordnung ist gespeichert.",
   "guests_assigned_some": "Nicht alle diese Zuordnungen sind gespeichert. Einige Antworten, Haushalte oder Zuordnungen haben sich inzwischen geändert. Sie bleiben, wie sie jetzt sind.",
+  "guests_unassigned": "Die Zuordnung ist aufgehoben.",
+  "guests_not_listed": "Gespeichert: Diese Antwort gehört zu niemandem auf deiner Liste.",
   "guests_repeated": "Hier könnten Personen doppelt gezählt sein. Von diesen Haushalten gibt es mehrere Antworten mit Ja oder Vielleicht:",
   "guests_repeated_more": "Dazu {count} weitere.",
   "guest_household": "Haushalt auf deiner Liste (freiwillig)",
@@ -878,6 +895,8 @@
   "guest_household_chosen": "Dieser Eintrag gehört zu: {names}",
   "guest_household_drop": "Ohne diesen Haushalt eintragen",
   "guest_household_taken": "Der gewählte Haushalt hat inzwischen eine Antwort, hat sich geändert oder steht nicht mehr auf deiner Liste. Es ist noch nichts gespeichert, und deine Eingabe steht unten. Sende sie nochmals, um den Gast ohne Haushalt einzutragen. Zuordnen kannst du ihn danach bei den Antworten.",
+  "guest_household_missing": "Der gewählte Haushalt hat inzwischen eine Antwort oder steht nicht mehr auf deiner Liste. Du kannst einen anderen wählen oder den Gast ohne Haushalt eintragen. Zuordnen kannst du ihn danach bei den Antworten.",
+  "guest_household_missing_all": "Der gewählte Haushalt hat inzwischen eine Antwort oder steht nicht mehr auf deiner Liste. Du kannst den Gast ohne Haushalt eintragen und danach bei den Antworten zuordnen.",
   "export_household": "Haushalt laut Liste",
   "expected_assign": "Dort ordnest du Antworten auch deiner Liste zu.",
   "expected_remove_assigned": "Zugeordnete Antworten bleiben und haben danach keinen Haushalt mehr.",

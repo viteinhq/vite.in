@@ -126,6 +126,14 @@
     {/if}
   </div>
   <Numbers people={data.people} unconfirmed={data.unconfirmed} />
+  {#if data.repeated > 0}
+    <div>
+      <p>{m.host_repeated({ count: data.repeated })}</p>
+      <a class="standalone" href={resolve('/e/[public_id]/host/guests', params)}>
+        {m.host_repeated_link()}
+      </a>
+    </div>
+  {/if}
   {#if data.crowded.guests.length > 0}
     <div>
       <p>{m.host_crowded({ max: data.maxCompanions })}</p>

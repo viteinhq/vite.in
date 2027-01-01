@@ -18,11 +18,14 @@ export const load: PageServerLoad = async (event) => {
   const { hosted } = await requirePublished(event);
   const open = await listOpen(getDatabase(), hosted.id);
   // Only the ID, never a name. Somebody else may have entered this household in the meantime.
-  const chosen = open.find(({ id }) => id === event.url.searchParams.get('household'));
+  const wanted = event.url.searchParams.get('household');
+  const chosen = open.find(({ id }) => id === wanted);
   return {
     /** Nobody of them has responded yet, as far as the host has said. */
     open: open.map(({ id, people }) => ({ id, people, value: valueOf({ id, people }) })),
     chosen: chosen && valueOf(chosen),
+    /** The address names a household that can no longer be chosen. */
+    isMissing: Boolean(wanted) && !chosen,
     values: chosen && guestFrom(chosen.people),
     cancelled: !may('enter', hosted.phase),
     when: eventDates(hosted.startsAt, hosted.endsAt, hosted.timezone, event.locals.locale).when,

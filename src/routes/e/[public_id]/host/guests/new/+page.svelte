@@ -39,7 +39,13 @@
     {:else if form?.reason === 'moved'}
       <DateMoved when={data.when} host />
     {/if}
-    {#if isTaken}<Notice variant="error" focused>{m.guest_household_taken()}</Notice>{/if}
+    {#if isTaken}
+      <Notice variant="error" focused>{m.guest_household_taken()}</Notice>
+    {:else if !form && data.isMissing}
+      <Notice focused>
+        {data.open.length > 0 ? m.guest_household_missing() : m.guest_household_missing_all()}
+      </Notice>
+    {/if}
     <p>{m.guest_add_intro()}</p>
     <!-- Once something is entered, another household would replace it. -->
     {#if household}

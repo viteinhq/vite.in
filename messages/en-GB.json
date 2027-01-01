@@ -585,6 +585,21 @@
   "host_unconfirmed_one": "{status} (not confirmed)",
   "host_late_unconfirmed": "{status} (after the deadline, not confirmed)",
   "host_crowded": "More companions than you allow now ({max} at most). These responses stay as they are:",
+  "host_repeated": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "Some people may be counted twice here: {number} household has several responses with “Yes” or “Maybe”.",
+        "plural=other": "Some people may be counted twice here: {number} households have several responses with “Yes” or “Maybe”."
+      }
+    }
+  ],
+  "host_repeated_link": "Show these households",
   "host_crowded_one": "{name} with {count}",
   "host_crowded_more": "and {count} more",
   "guests_confirmed": "The confirmation has been entered.",
@@ -870,6 +885,8 @@
   "assign_certain_none": "There are no certain households to confirm at the moment.",
   "guests_assigned": "The household has been saved.",
   "guests_assigned_some": "Not all of these households are saved. Some responses, households or decisions have changed in the meantime. They stay as they are now.",
+  "guests_unassigned": "This response has no household any more.",
+  "guests_not_listed": "Saved: this response belongs to nobody on your list.",
   "guests_repeated": "Some people may be counted twice here. These households have several responses with “Yes” or “Maybe”:",
   "guests_repeated_more": "And {count} more.",
   "guest_household": "Household on your list (optional)",
@@ -878,6 +895,8 @@
   "guest_household_chosen": "This entry belongs to: {names}",
   "guest_household_drop": "Add without this household",
   "guest_household_taken": "The household you chose has a response by now, has changed or is no longer on your list. Nothing is saved yet, and what you entered is below. Send it again to add the guest without a household. You can assign one afterwards among the responses.",
+  "guest_household_missing": "The household you chose has a response by now or is no longer on your list. You can choose another one or add the guest without a household. You can assign one afterwards among the responses.",
+  "guest_household_missing_all": "The household you chose has a response by now or is no longer on your list. You can add the guest without a household and assign one afterwards among the responses.",
   "export_household": "Household on your list",
   "expected_assign": "There you also assign responses to your list.",
   "expected_remove_assigned": "Responses that are assigned to this household stay, but no longer have one.",
