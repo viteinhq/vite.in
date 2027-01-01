@@ -88,13 +88,13 @@
   );
 </script>
 
-{#snippet remind(names: string, canAct: boolean)}
+{#snippet remind(names: string, canAct: boolean, isInset = false)}
   {#if message !== undefined && !canAct}
-    <p class="about">{m.missing_by_host()}</p>
+    <p class={['about', 'remind', { inset: isInset }]}>{m.missing_by_host()}</p>
   {:else if link}
     <!-- eslint-disable svelte/no-navigation-without-resolve -- leads to WhatsApp -->
     <a
-      class="standalone"
+      class={['standalone', 'remind', { inset: isInset }]}
       href={link}
       rel="noreferrer"
       aria-label={m.missing_whatsapp_one({ names })}
@@ -141,7 +141,7 @@
             {#if household.reminded}<p>{m.missing_reminded({ time: household.reminded })}</p>{/if}
           </div>
         </div>
-        {@render remind(names, household.canAct)}
+        {@render remind(names, household.canAct, true)}
       </li>
     {/each}
   </ul>
@@ -254,6 +254,14 @@
   }
 
   h3 {
-    margin-block-start: var(--space-3);
+    margin-block-start: var(--space-2);
+    font-size: var(--text-md);
+  }
+
+  /* Beside the name when there is room. */
+  @media (width >= 40rem) {
+    .remind.inset {
+      padding-inline-start: 0;
+    }
   }
 </style>

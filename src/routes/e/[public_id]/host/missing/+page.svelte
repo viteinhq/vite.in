@@ -51,7 +51,8 @@
       isLost = result.type === 'error' && result.status === undefined;
       isSending = false;
       if (result.type === 'redirect') formElement.reset();
-      if (!isLost) await update();
+      // A failure can mean that the page no longer shows how things are.
+      if (!isLost) await update({ refreshAll: result.type === 'failure' });
       await tick();
       area?.querySelector<HTMLElement>('.notice[tabindex]')?.focus();
     };
@@ -116,7 +117,7 @@
         locale={data.invitationLocale}
         token={data.token}
         canBeCopied
-        rows={6}
+        rows={12}
       />
     </section>
   {/if}
