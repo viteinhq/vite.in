@@ -1,15 +1,16 @@
-import { setImmediate } from 'node:timers/promises';
-import { and, asc, count, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, exists, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { may } from '#lib/event-rules.ts';
 import { stateOfPeople } from '../expected-state.ts';
+import { createPlaces } from '../downloads.ts';
 import { createMatcher, type Names, type Suggestion } from '../matching.ts';
+import { takeStepsInTurn } from '../turns.ts';
 import { isPublicId } from './events.ts';
 import { listExpected, type StoredHousehold } from './expected.ts';
 import { findGuest, readGuests } from './guests.ts';
 import { findHostedEvent, lockHosted, type Right } from './host-links.ts';
 import { atOneMoment } from './one-moment.ts';
-import { companion, response } from './schema.ts';
+import { companion, household, response } from './schema.ts';
 
 // To whom on the list of the host each response belongs. Whoever reads has checked the right to it
 // with `requireHost`. Whatever changes something checks it again, under the lock of the event.
@@ -55,23 +56,83 @@ async function readNames(
     .orderBy(asc(response.createdAt), asc(response.id));
 }
 
+/**
+ * Whether there is anything to compare: a household, and a response without one. Costs far less than
+ * to read all of them.
+ */
+async function canCompare(tx: NodePgDatabase, eventId: string, ids?: string[]): Promise<boolean> {
+  const [found] = await tx
+    .select({ id: response.id })
+    .from(response)
+    .where(
+      and(
+        ...[isUndecided(eventId), ids && inArray(response.id, ids)],
+        exists(
+          tx.select({ id: household.id }).from(household).where(eq(household.eventId, eventId))
+        )
+      )
+    )
+    .limit(1);
+  return found !== undefined;
+}
+
 /** How many responses are compared before others have their turn. */
 const AT_ONCE = 10;
+/** Compares for one event at a time, and alternates between events. */
+const inSteps = takeStepsInTurn();
+/**
+ * How many requests may compare or wait for it, in this process. Each of them keeps its names in
+ * memory. A host with several tabs needs fewer.
+ */
+const takePlace = createPlaces({ all: 36, each: 12 });
+
+/** All places are taken. The same request can succeed a moment later. */
+export class TooManyComparisons extends Error {}
 
 /**
  * Suggests households for these responses. This is work for the processor alone. So it happens
- * outside of transactions and locks, and lets other requests in between.
+ * outside of transactions and locks, and lets other requests in between. Whoever calls it has a
+ * place.
  */
-async function suggest(households: StoredHousehold[], responses: NamesOfResponse[]) {
-  const suggestions = new Map<string, Suggestion>();
-  if (households.length === 0) return suggestions;
-  const match = createMatcher(households);
-  for (const [index, names] of responses.entries()) {
-    if (index > 0 && index % AT_ONCE === 0) await setImmediate();
-    const { suggestion } = match(names);
-    if (suggestion) suggestions.set(names.id, suggestion);
+const suggest = (eventId: string, households: StoredHousehold[], responses: NamesOfResponse[]) =>
+  inSteps(eventId, async (step) => {
+    const suggestions = new Map<string, Suggestion>();
+    if (households.length === 0 || responses.length === 0) return suggestions;
+    const match = await step(() => createMatcher(households));
+    for (let start = 0; start < responses.length; start += AT_ONCE) {
+      await step(() => {
+        for (const names of responses.slice(start, start + AT_ONCE)) {
+          const { suggestion } = match(names);
+          if (suggestion) suggestions.set(names.id, suggestion);
+        }
+      });
+    }
+    return suggestions;
+  });
+
+/** Reads the names to compare, for these responses or for all. */
+type ReadToCompare = (
+  tx: NodePgDatabase,
+  eventId: string,
+  ids?: string[]
+) => Promise<NamesOfResponse[]>;
+
+/**
+ * For work that may compare names. Calls to `read` stand at its beginning, because whoever finds no
+ * place should not have read anything large. The place is free again however the work ends.
+ */
+async function withPlace<Result>(work: (read: ReadToCompare) => Promise<Result>): Promise<Result> {
+  let giveBack: (() => void) | undefined;
+  try {
+    return await work(async (tx, eventId, ids) => {
+      if (!(await canCompare(tx, eventId, ids))) return [];
+      giveBack ??= takePlace(eventId);
+      if (!giveBack) throw new TooManyComparisons('Too many requests compare names');
+      return readNames(tx, eventId, ids);
+    });
+  } finally {
+    giveBack?.();
   }
-  return suggestions;
 }
 
 /** How many responses each household has, and how many of them count people. */
@@ -103,44 +164,47 @@ const byId = (households: StoredHousehold[]) => new Map(households.map((it) => [
  * One page of the responses as `readGuests` returns it, with the list of expected guests.
  * `repeated` contains the households with several responses that count people.
  */
-export async function readGuestsWithList(
+export const readGuestsWithList = (
   db: NodePgDatabase,
   eventId: string,
   part: Parameters<typeof readGuests>[2]
-) {
-  const { households, names, ...rest } = await atOneMoment(db, async (tx) => {
-    const households = await listExpected(tx, eventId);
-    const counts = await countOfHouseholds(tx, eventId);
-    return {
-      ...(await readGuests(tx, eventId, part)),
-      households,
-      names: households.length > 0 ? await readNames(tx, eventId) : [],
-      repeated: households.filter(({ id }) => (counts.get(id)?.counted ?? 0) > 1)
-    };
+) =>
+  withPlace(async (readToCompare) => {
+    const { households, names, ...rest } = await atOneMoment(db, async (tx) => {
+      const names = await readToCompare(tx, eventId);
+      const households = await listExpected(tx, eventId);
+      const counts = await countOfHouseholds(tx, eventId);
+      return {
+        ...(await readGuests(tx, eventId, part)),
+        ...{ households, names },
+        repeated: households.filter(({ id }) => (counts.get(id)?.counted ?? 0) > 1)
+      };
+    });
+    const suggestions = await suggest(eventId, households, names);
+    return { ...rest, list: { households: byId(households), suggestions } satisfies ListOfHost };
   });
-  const suggestions = await suggest(households, names);
-  return { ...rest, list: { households: byId(households), suggestions } satisfies ListOfHost };
-}
 
 /** One response with everything that helps to find its household. Undefined when it is gone. */
 export const readUnassigned = (db: NodePgDatabase, eventId: string, id: string) =>
-  atOneMoment(db, async (tx) => {
-    const guest = await findGuest(tx, eventId, id);
-    const [stored] = await tx
-      .select({ householdId: response.householdId, notOnList: response.notOnList })
-      .from(response)
-      .where(and(eq(response.eventId, eventId), eq(response.id, id)));
-    if (!guest || !stored) return undefined;
-    const households = await listExpected(tx, eventId);
-    const counts = await countOfHouseholds(tx, eventId);
-    const companions = [...guest.adultNames, ...guest.childNames];
+  withPlace(async (readToCompare) => {
+    const found = await atOneMoment(db, async (tx) => {
+      const names = await readToCompare(tx, eventId, [id]);
+      const guest = await findGuest(tx, eventId, id);
+      const [stored] = await tx
+        .select({ householdId: response.householdId, notOnList: response.notOnList })
+        .from(response)
+        .where(and(eq(response.eventId, eventId), eq(response.id, id)));
+      if (!guest || !stored) return undefined;
+      const households = await listExpected(tx, eventId);
+      const counts = await countOfHouseholds(tx, eventId);
+      return { guest, decision: decisionOf(stored), households, counts, names };
+    });
+    if (!found) return undefined;
+    const { guest, decision, households, counts, names } = found;
     return {
-      guest,
-      decision: decisionOf(stored),
+      ...{ guest, decision },
       households: households.map((it) => ({ ...it, responses: counts.get(it.id)?.all ?? 0 })),
-      suggestion: decisionOf(stored)
-        ? undefined
-        : createMatcher(households)({ own: guest.guestName, companions }).suggestion
+      suggestion: (await suggest(eventId, households, names)).get(id)
     };
   });
 
@@ -152,19 +216,20 @@ export const listOpen = (db: NodePgDatabase, eventId: string) =>
   });
 
 /** All responses whose household is certain, in the order of the list. */
-export async function listCertain(db: NodePgDatabase, eventId: string) {
-  const { households, names } = await atOneMoment(db, async (tx) => ({
-    households: await listExpected(tx, eventId),
-    names: await readNames(tx, eventId)
-  }));
-  const suggestions = await suggest(households, names);
-  const certain = names.filter(({ id }) => suggestions.get(id)?.level === 'certain');
-  return households.flatMap((household) =>
-    certain
-      .filter(({ id }) => suggestions.get(id)?.households[0] === household.id)
-      .map(({ id, own }) => ({ id, guestName: own, household }))
-  );
-}
+export const listCertain = (db: NodePgDatabase, eventId: string) =>
+  withPlace(async (readToCompare) => {
+    const { households, names } = await atOneMoment(db, async (tx) => {
+      const names = await readToCompare(tx, eventId);
+      return { names, households: await listExpected(tx, eventId) };
+    });
+    const suggestions = await suggest(eventId, households, names);
+    const certain = names.filter(({ id }) => suggestions.get(id)?.level === 'certain');
+    return households.flatMap((household) =>
+      certain
+        .filter(({ id }) => suggestions.get(id)?.households[0] === household.id)
+        .map(({ id, own }) => ({ id, guestName: own, household }))
+    );
+  });
 
 type Allowed = Omit<Right, 'retentionDays'>;
 
@@ -248,18 +313,25 @@ export async function confirmCertain(
   pairs: Pair[]
 ): Promise<'all' | 'some' | undefined> {
   if (!isPublicId(publicId)) return undefined;
+  return withPlace((readToCompare) => confirmWith(readToCompare, db, { publicId, token }, pairs));
+}
+
+async function confirmWith(
+  readToCompare: ReadToCompare,
+  db: NodePgDatabase,
+  { publicId, token }: Allowed,
+  pairs: Pair[]
+): Promise<'all' | 'some' | undefined> {
   for (let round = 1; ; round++) {
     const seen = await atOneMoment(db, async (tx) => {
       const hosted = await findHostedEvent(tx, publicId, token);
-      return (
-        hosted && {
-          households: await listExpected(tx, hosted.id),
-          names: await readNames(tx, hosted.id, idsOf(pairs))
-        }
-      );
+      if (!hosted) return undefined;
+      const names = await readToCompare(tx, hosted.id, idsOf(pairs));
+      const households = await listExpected(tx, hosted.id);
+      return { eventId: hosted.id, households, names };
     });
     if (!seen) return undefined;
-    const suggestions = await suggest(seen.households, seen.names);
+    const suggestions = await suggest(seen.eventId, seen.households, seen.names);
     const names = new Map(seen.names.map((it) => [it.id, namesIn(it)]));
     const certain = pairs.filter((pair) => {
       const suggestion = suggestions.get(pair.response);

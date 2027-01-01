@@ -6,6 +6,7 @@ import { limitBody } from '#lib/server/body.ts';
 import { compressPage } from '#lib/server/compression.ts';
 import { readConfig, warnAboutMissing } from '#lib/server/config.ts';
 import { openCreateAccess } from '#lib/server/create-access.ts';
+import { TooManyComparisons } from '#lib/server/db/assignments.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { isLockTimeout } from '#lib/server/db/retry.ts';
@@ -99,6 +100,10 @@ async function answer(
 export const handleError: HandleServerError = ({ kind, error, event }) => {
   // All other kinds are expected, such as a page that does not exist.
   if (kind !== 'unknown') return;
+  // Not worth a line in the log: the same page works again a moment later.
+  if (error instanceof TooManyComparisons) {
+    return { status: 503, message: 'Service Unavailable', busy: 'comparing' };
+  }
   // The route is a pattern such as `/h/[token]`. The address could contain a secret link.
   console.error(`Unexpected error in ${event.route.id ?? 'no route'}: ${describeError(error)}`);
   // Others were changing the same event for too long. The same form can succeed a moment later.

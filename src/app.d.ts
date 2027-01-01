@@ -3,6 +3,10 @@ import type { Design } from '#lib/ui/themes.ts';
 
 declare global {
   namespace App {
+    interface Error {
+      /** Why the server cannot answer at the moment, when it is not another change of the event. */
+      busy?: 'comparing';
+    }
     interface Locals {
       /** The language of the answer, see `resolveLocale`. */
       locale: Locale;
