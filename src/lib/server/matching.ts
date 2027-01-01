@@ -44,7 +44,7 @@ const LETTERS: Record<string, string> = {
 };
 const SPECIAL = new RegExp(`[${Object.keys(LETTERS).join('')}]`, 'g');
 /** Accents of Latin, Greek and Cyrillic letters. In other scripts, such signs are vowels. */
-const ACCENT = /[\u0300-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\uFE20-\uFE2F]/g;
+const ACCENT = /[\u0300-\u036F]|[\u1AB0-\u1AFF]|[\u1DC0-\u1DFF]|[\uFE20-\uFE2F]/g;
 const UMLAUT = /([aou])\u0308/g;
 /** Letters and numbers with their signs. Everything else separates words, also a hyphen. */
 const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu;
@@ -167,22 +167,35 @@ export interface Names {
   companions: string[];
 }
 
+interface Person {
+  words: Word[];
+  initials: number;
+  household: number;
+  /** The last name that this person was compared with, so that it happens only once. */
+  round: number;
+}
+
 /** Reads the list once, so that many responses can be compared with it. */
 export function createMatcher(
   households: { id: string; people: { name: string }[] }[]
 ): (names: Names) => Suggestion | undefined {
-  const people: { words: Word[]; initials: number; household: number }[] = [];
+  let round = 0;
   const byFullName = new Map<string, Set<number>>();
   /** The people with a whole word. */
-  const byWord = new Map<string, Set<number>>();
+  const byWord = new Map<string, Person[]>();
   for (const [household, { people: members }] of households.entries()) {
     for (const { name } of members) {
       const { words, full } = readName(name);
       for (const spelling of full) add(byFullName, spelling, household);
+      const person: Person = { words, initials: initialsOf(words), household, round };
       for (const { keys, isWhole } of words) {
-        if (isWhole) for (const key of keys) add(byWord, key, people.length);
+        if (!isWhole) continue;
+        for (const key of keys) {
+          const found = byWord.get(key);
+          if (found) found.push(person);
+          else byWord.set(key, [person]);
+        }
       }
-      people.push({ words, initials: initialsOf(words), household });
     }
   }
 
@@ -190,21 +203,23 @@ export function createMatcher(
     const { words, full } = readName(text);
     const same = full.flatMap((spelling) => [...(byFullName.get(spelling) ?? [])]);
     if (same.length > 0) return { isCertain: true, households: new Set(same) };
-    const candidates = new Set(
-      words
-        .filter(({ isWhole }) => isWhole)
-        .flatMap(({ keys }) => keys.flatMap((key) => [...(byWord.get(key) ?? [])]))
-    );
     const initials = initialsOf(words);
     const found = new Set<number>();
-    for (const index of candidates) {
-      const person = people[index];
-      if (!person || found.has(person.household)) continue;
-      const [few, many] =
-        words.length <= person.words.length
-          ? [initials, person.initials]
-          : [person.initials, initials];
-      if ((few & ~many) === 0 && isPart(words, person.words)) found.add(person.household);
+    round++;
+    for (const { keys, isWhole } of words) {
+      if (!isWhole) continue;
+      for (const key of keys) {
+        for (const person of byWord.get(key) ?? []) {
+          if (person.round === round) continue;
+          person.round = round;
+          const [few, many] =
+            words.length <= person.words.length
+              ? [initials, person.initials]
+              : [person.initials, initials];
+          if ((few & ~many) !== 0 || found.has(person.household)) continue;
+          if (isPart(words, person.words)) found.add(person.household);
+        }
+      }
     }
     return found.size > 0 ? { isCertain: false, households: found } : undefined;
   };
