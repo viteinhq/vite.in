@@ -126,3 +126,10 @@
 - The question before an event is deleted also names the list of expected guests.
 - `/privacy` says that hosts can store the names of people they expect.
 - A migration adds the tables `household` and `invitee`. They are deleted together with the event.
+- Hosts say to which household on their list a response belongs, in every phase of a published event. vite.in compares the names and suggests a household: certain, likely, or a choice without a default. Nothing is assigned on its own, and typing errors are not guessed. A host can also say that a response is not on the list, and change or undo each decision.
+- All certain suggestions can be confirmed at once, after a look at them. Only what is still certain at that moment is saved.
+- The responses show when the number of people differs from the list, and which households have several responses, because their people may be counted twice.
+- When hosts enter a guest by hand, they can choose a household without a response. Its names are filled in, and the entry is assigned to it.
+- The CSV file has a column with the household as soon as there is a list of expected guests.
+- Guests do not see to whom their response is assigned. Their pages and answers are the same whether or not their name is on the list. `/privacy` says that hosts can assign responses.
+- A migration adds the columns `household_id` and `not_on_list` to `response`. Existing responses stay as they are. Removing a household keeps its responses, and merging two households keeps the assignments of both.
