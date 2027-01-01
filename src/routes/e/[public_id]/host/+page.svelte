@@ -84,6 +84,9 @@
   {#if data.hasImagePage}
     <a class="standalone" href={resolve('/e/[public_id]/host/image', params)}>{m.image_title()}</a>
   {/if}
+  <a class="standalone" href={resolve('/e/[public_id]/host/expected', params)}>
+    {m.expected_title()}
+  </a>
   {#if data.tidings}
     <Tell
       invitation={data.invitation}

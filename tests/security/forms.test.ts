@@ -5,7 +5,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { answerField } from '#lib/question.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
-import { event, question } from '#lib/server/db/schema.ts';
+import { event, household, invitee, question } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { usePostgres } from '../db/postgres.ts';
@@ -17,7 +17,12 @@ const ORIGIN = 'https://party.example';
 const LIMIT = 64 * 1024;
 /** For the pages that create and change an event, whose texts are longer. */
 const EVENT_LIMIT = 128 * 1024;
-const limitOf = (path: string) => (/^\/new$|\/edit$/.test(path) ? EVENT_LIMIT : LIMIT);
+/** For the list of expected guests, which has up to 500 names. */
+const LIST_LIMIT = 512 * 1024;
+const limitOf = (path: string) => {
+  if (/\/expected\/add/.test(path)) return LIST_LIMIT;
+  return /^\/new$|\/edit$/.test(path) ? EVENT_LIMIT : LIMIT;
+};
 const MEGABYTE = 1024 * 1024;
 /** Far more than an answer needs, so that a busy computer does not matter. */
 const SOON = 5_000;
@@ -120,6 +125,12 @@ const pages = () => [
   `${invitation}/host/guests/change`,
   `${invitation}/host/guests/confirm`,
   `${invitation}/host/guests/remove`,
+  `${invitation}/host/expected`,
+  ...['preview', 'edit', 'save'].map((name) => `${invitation}/host/expected/add?/${name}`),
+  ...['people', 'add', 'merge', 'split'].map(
+    (name) => `${invitation}/host/expected/household?/${name}`
+  ),
+  `${invitation}/host/expected/remove`,
   `${invitation}/reply/confirm`,
   `${invitation}/reply/delete`
 ];
@@ -177,7 +188,7 @@ describe('a form that is larger than the limit', () => {
     expect(body).toContain('Das war zu viel Text');
   });
 
-  test('means more than 64 KB, exactly, and 128 KB for the texts of an event', async () => {
+  test('means more than 64 KB, exactly, 128 KB for the texts of an event, and 512 KB for a list', async () => {
     const start = urlencoded({ locale: 'de-CH', page: '/', more: '' });
     const chunked = { 'transfer-encoding': 'chunked' };
     // What each page answers to a form that fits, but has nothing else to offer.
@@ -324,6 +335,36 @@ describe('a form within the limit', () => {
       expect({ label, options: given }).toEqual({ label: longest.label, options });
     }
     await db.delete(question).where(eq(question.eventId, eventId));
+  });
+
+  test('may contain the longest list of guests, in every step', async () => {
+    const line = `- ${Array(10)
+      .fill(`${'🎉'.repeat(80)} (child)`)
+      .join(' + ')}`;
+    const list = Array(50).fill(line).join('\r\n');
+    // A little too long, so that it has to come back.
+    const more = `${list}\r\n${'🎉'.repeat(81)}`;
+    for (const [type, encode] of [
+      [URLENCODED, urlencoded],
+      [MULTIPART, multipart]
+    ] as const) {
+      await db.delete(household);
+      const fields = { key: crypto.randomUUID(), list };
+      const path = `${invitation}/host/expected/add`;
+      const wrong = await send(`${path}?/preview`, encode({ ...fields, list: more }), type, {
+        cookie: host
+      });
+      expect(wrong.status).toBe(400);
+      expect(wrong.body).toContain(`${'🎉'.repeat(81)}</textarea>`);
+      const steps = ['preview', 'edit', 'save'].map((step) => `${path}?/${step}`);
+      for (const [index, step] of steps.entries()) {
+        const { status, duration } = await send(step, encode(fields), type, { cookie: host });
+        expect({ step, status }).toEqual({ step, status: index === 2 ? 303 : 200 });
+        expect(duration).toBeLessThan(SOON);
+      }
+      expect(await db.select().from(invitee)).toHaveLength(500);
+    }
+    await db.delete(household);
   });
 
   test('may use every field of an event up to its maximum, also when a text is twice too long', async () => {

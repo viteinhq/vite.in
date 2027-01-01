@@ -183,7 +183,7 @@ for (const kind of ['localhost', 'http', 'https'] as const) {
     const hostWatched = watch(host);
     await hostPage.goto(origin + hostLink);
     await showsAddress(hostPage, `${origin}${invitation}/host`);
-    await hostPage.getByRole('link', { name: 'Show the guest list' }).click();
+    await hostPage.getByRole('link', { name: 'Show the responses' }).click();
     await showsAnswer(hostPage, 'Ada', 'No');
     await hostPage.getByRole('link', { name: 'Back to your event' }).click();
     await showsAddress(hostPage, `${origin}${invitation}/host`);

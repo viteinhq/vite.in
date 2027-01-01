@@ -44,6 +44,9 @@
     <a class="standalone" href={resolve('/e/[public_id]/host/questions', params)}>
       {m.questions_title()}
     </a>
+    <a class="standalone" href={resolve('/e/[public_id]/host/expected', params)}>
+      {m.expected_title()}
+    </a>
     <LinkToKeep title={m.host_link()} text={m.host_link_text()} address={data.link} />
     <a class="standalone" href={resolve('/e/[public_id]/host/delete', params)}>
       {m.host_delete()}

@@ -53,7 +53,7 @@ export async function reveal(page: Page, name: string): Promise<void> {
 /** Opens all responses the way a host does, with the link and one tap. */
 export async function openGuests(page: Page, hostLink: string): Promise<void> {
   await page.goto(hostLink);
-  await page.getByRole('link', { name: /^(Gästeliste ansehen|Show the guest list)$/ }).click();
+  await page.getByRole('link', { name: /^(Antworten ansehen|Show the responses)$/ }).click();
   await page.waitForURL(/\/host\/guests$/);
 }
 
