@@ -1,12 +1,13 @@
-import { and, asc, count, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { setImmediate } from 'node:timers/promises';
+import { and, asc, count, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { may } from '#lib/event-rules.ts';
 import { stateOfPeople } from '../expected-state.ts';
-import { createMatcher, type Suggestion } from '../matching.ts';
+import { createMatcher, type Names, type Suggestion } from '../matching.ts';
 import { isPublicId } from './events.ts';
 import { listExpected, type StoredHousehold } from './expected.ts';
 import { findGuest, readGuests } from './guests.ts';
-import { lockHosted, type Right } from './host-links.ts';
+import { findHostedEvent, lockHosted, type Right } from './host-links.ts';
 import { atOneMoment } from './one-moment.ts';
 import { companion, response } from './schema.ts';
 
@@ -30,25 +31,45 @@ const isUndecided = (eventId: string) =>
     ...[eq(response.eventId, eventId), isNull(response.householdId), eq(response.notOnList, false)]
   );
 
-/** Suggests households for all responses without one. */
-async function suggest(tx: NodePgDatabase, eventId: string, households: StoredHousehold[]) {
-  const suggestions = new Map<string, Suggestion>();
-  if (households.length === 0) return suggestions;
-  const rows = await tx
+interface NamesOfResponse extends Names {
+  id: string;
+}
+
+/** The names of all responses without a household, or of those with these IDs. */
+async function readNames(
+  tx: NodePgDatabase,
+  eventId: string,
+  ids?: string[]
+): Promise<NamesOfResponse[]> {
+  return tx
     .select({
-      ...{ id: response.id, guestName: response.guestName },
+      ...{ id: response.id, own: response.guestName },
       companions: sql<string[]>`coalesce(
-        array_agg(${companion.name}) filter (where ${companion.name} is not null), '{}')`
+        array_agg(${companion.name} order by ${companion.name})
+          filter (where ${companion.name} is not null), '{}')`
     })
     .from(response)
     .leftJoin(companion, eq(companion.responseId, response.id))
-    .where(isUndecided(eventId))
+    .where(and(isUndecided(eventId), ids && inArray(response.id, ids)))
     .groupBy(response.id)
     .orderBy(asc(response.createdAt), asc(response.id));
+}
+
+/** How many responses are compared before others have their turn. */
+const AT_ONCE = 10;
+
+/**
+ * Suggests households for these responses. This is work for the processor alone. So it happens
+ * outside of transactions and locks, and lets other requests in between.
+ */
+async function suggest(households: StoredHousehold[], responses: NamesOfResponse[]) {
+  const suggestions = new Map<string, Suggestion>();
+  if (households.length === 0) return suggestions;
   const match = createMatcher(households);
-  for (const { id, guestName, companions } of rows) {
-    const suggestion = match({ own: guestName, companions });
-    if (suggestion) suggestions.set(id, suggestion);
+  for (const [index, names] of responses.entries()) {
+    if (index > 0 && index % AT_ONCE === 0) await setImmediate();
+    const { suggestion } = match(names);
+    if (suggestion) suggestions.set(names.id, suggestion);
   }
   return suggestions;
 }
@@ -78,23 +99,24 @@ const byId = (households: StoredHousehold[]) => new Map(households.map((it) => [
  * One page of the responses as `readGuests` returns it, with the list of expected guests.
  * `repeated` contains the households with several responses that count people.
  */
-export const readGuestsWithList = (
+export async function readGuestsWithList(
   db: NodePgDatabase,
   eventId: string,
   part: Parameters<typeof readGuests>[2]
-) =>
-  atOneMoment(db, async (tx) => {
+) {
+  const { households, names, ...rest } = await atOneMoment(db, async (tx) => {
     const households = await listExpected(tx, eventId);
     const counts = await countOfHouseholds(tx, eventId);
     return {
       ...(await readGuests(tx, eventId, part)),
-      list: {
-        households: byId(households),
-        suggestions: await suggest(tx, eventId, households)
-      } satisfies ListOfHost,
+      households,
+      names: households.length > 0 ? await readNames(tx, eventId) : [],
       repeated: households.filter(({ id }) => (counts.get(id)?.counted ?? 0) > 1)
     };
   });
+  const suggestions = await suggest(households, names);
+  return { ...rest, list: { households: byId(households), suggestions } satisfies ListOfHost };
+}
 
 /** One response with everything that helps to find its household. Undefined when it is gone. */
 export const readUnassigned = (db: NodePgDatabase, eventId: string, id: string) =>
@@ -114,7 +136,7 @@ export const readUnassigned = (db: NodePgDatabase, eventId: string, id: string) 
       households: households.map((it) => ({ ...it, responses: counts.get(it.id)?.all ?? 0 })),
       suggestion: decisionOf(stored)
         ? undefined
-        : createMatcher(households)({ own: guest.guestName, companions })
+        : createMatcher(households)({ own: guest.guestName, companions }).suggestion
     };
   });
 
@@ -126,22 +148,19 @@ export const listOpen = (db: NodePgDatabase, eventId: string) =>
   });
 
 /** All responses whose household is certain, in the order of the list. */
-export const listCertain = (db: NodePgDatabase, eventId: string) =>
-  atOneMoment(db, async (tx) => {
-    const households = await listExpected(tx, eventId);
-    const suggestions = await suggest(tx, eventId, households);
-    const names = await tx
-      .select({ id: response.id, guestName: response.guestName })
-      .from(response)
-      .where(isUndecided(eventId));
-    const nameOf = new Map(names.map(({ id, guestName }) => [id, guestName]));
-    const certain = [...suggestions].filter(([, { level }]) => level === 'certain');
-    return households.flatMap((household) =>
-      certain
-        .filter(([, it]) => it.households[0] === household.id)
-        .map(([id]) => ({ id, guestName: nameOf.get(id) ?? '', household }))
-    );
-  });
+export async function listCertain(db: NodePgDatabase, eventId: string) {
+  const { households, names } = await atOneMoment(db, async (tx) => ({
+    households: await listExpected(tx, eventId),
+    names: await readNames(tx, eventId)
+  }));
+  const suggestions = await suggest(households, names);
+  const certain = names.filter(({ id }) => suggestions.get(id)?.level === 'certain');
+  return households.flatMap((household) =>
+    certain
+      .filter(({ id }) => suggestions.get(id)?.households[0] === household.id)
+      .map(({ id, own }) => ({ id, guestName: own, household }))
+  );
+}
 
 type Allowed = Omit<Right, 'retentionDays'>;
 
@@ -203,11 +222,21 @@ export interface Pair {
   household: string;
 }
 
+/** Everything on the list that suggestions depend on. */
+const namesOn = (households: StoredHousehold[]) =>
+  JSON.stringify(households.map(({ id, people }) => [id, ...people.map(({ name }) => name)]));
+const namesIn = ({ own, companions }: Names) => JSON.stringify([own, ...companions]);
+
+/** How often the names are compared again when the list changes in the meantime. */
+const MAX_ROUNDS = 3;
+
 /**
- * Assigns the responses whose household was certain when the host saw them, and still is. What is
- * certain is calculated anew under the lock. So everything that has changed since stays as it is, and
- * a response that has arrived since, too. Returns whether all of the pairs are stored now, and
- * undefined without the right to it.
+ * Assigns the responses whose household was certain when the host saw them, and still is. Returns
+ * whether all of the pairs are stored now, and undefined without the right to it.
+ *
+ * What is certain is calculated anew, before the lock of the event. Under the lock, this only looks
+ * whether the list and the names are still the ones that were compared. So others do not wait for
+ * long, and everything that has changed since stays as it is, also a response that has arrived.
  */
 export async function confirmCertain(
   db: NodePgDatabase,
@@ -215,31 +244,73 @@ export async function confirmCertain(
   pairs: Pair[]
 ): Promise<'all' | 'some' | undefined> {
   if (!isPublicId(publicId)) return undefined;
-  return db.transaction(async (tx) => {
-    const found = await lockHosted(tx, token, publicId);
-    if (!found || !may('assign', found.phase)) return undefined;
-    const eventId = found.event.id;
-    const suggestions = await suggest(tx, eventId, await listExpected(tx, eventId));
-    const valid = pairs.filter((pair) => {
+  for (let round = 1; ; round++) {
+    const seen = await atOneMoment(db, async (tx) => {
+      const hosted = await findHostedEvent(tx, publicId, token);
+      return (
+        hosted && {
+          households: await listExpected(tx, hosted.id),
+          names: await readNames(tx, hosted.id, idsOf(pairs))
+        }
+      );
+    });
+    if (!seen) return undefined;
+    const suggestions = await suggest(seen.households, seen.names);
+    const names = new Map(seen.names.map((it) => [it.id, namesIn(it)]));
+    const certain = pairs.filter((pair) => {
       const suggestion = suggestions.get(pair.response);
       return suggestion?.level === 'certain' && suggestion.households[0] === pair.household;
     });
-    if (valid.length > 0) {
-      await tx
-        .update(response)
-        .set({ ...unchanged, householdId: sql`pair.household` })
-        .from(
-          sql`unnest(${sql.param(valid.map((it) => it.response))}::uuid[],
-            ${sql.param(valid.map((it) => it.household))}::uuid[]) as pair (response, household)`
-        )
-        .where(and(isUndecided(eventId), sql`${response.id} = pair.response`));
-    }
-    const stored = await tx
-      .select({ id: response.id, householdId: response.householdId })
-      .from(response)
-      .where(eq(response.eventId, eventId));
-    const householdOf = new Map(stored.map((it) => [it.id, it.householdId]));
-    const isDone = pairs.every((pair) => householdOf.get(pair.response) === pair.household);
-    return isDone ? 'all' : 'some';
-  });
+    const result = await db.transaction(async (tx) => {
+      const found = await lockHosted(tx, token, publicId);
+      if (!found || !may('assign', found.phase)) return undefined;
+      const eventId = found.event.id;
+      if (certain.length > 0) {
+        const isSameList = namesOn(await listExpected(tx, eventId)) === namesOn(seen.households);
+        // Another household may fit now, or this one no longer does.
+        if (!isSameList) return round < MAX_ROUNDS ? 'again' : 'some';
+        await store(tx, eventId, certain, names);
+      }
+      const stored = await tx
+        .select({ id: response.id, householdId: response.householdId })
+        .from(response)
+        .where(and(eq(response.eventId, eventId), inArray(response.id, idsOf(pairs))));
+      const householdOf = new Map(stored.map((it) => [it.id, it.householdId]));
+      const isDone = pairs.every((pair) => householdOf.get(pair.response) === pair.household);
+      return isDone ? 'all' : 'some';
+    });
+    if (result !== 'again') return result;
+  }
+}
+
+const idsOf = (pairs: Pair[]) => [...new Set(pairs.map((it) => it.response))];
+
+/** Stores these pairs, as long as nobody has decided yet and the response has the same `names`. */
+async function store(
+  tx: NodePgDatabase,
+  eventId: string,
+  pairs: Pair[],
+  names: Map<string, string>
+): Promise<void> {
+  // Guests change and delete their own response without this lock. After this, they wait.
+  await tx
+    .select({ id: response.id })
+    .from(response)
+    .where(and(isUndecided(eventId), inArray(response.id, idsOf(pairs))))
+    .orderBy(asc(response.id))
+    .for('update');
+  const now = await readNames(tx, eventId, idsOf(pairs));
+  const unchangedOnes = new Set(
+    now.filter((it) => namesIn(it) === names.get(it.id)).map(({ id }) => id)
+  );
+  const valid = pairs.filter((pair) => unchangedOnes.has(pair.response));
+  if (valid.length === 0) return;
+  await tx
+    .update(response)
+    .set({ ...unchanged, householdId: sql`pair.household` })
+    .from(
+      sql`unnest(${sql.param(valid.map((it) => it.response))}::uuid[],
+        ${sql.param(valid.map((it) => it.household))}::uuid[]) as pair (response, household)`
+    )
+    .where(and(isUndecided(eventId), sql`${response.id} = pair.response`));
 }

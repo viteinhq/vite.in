@@ -242,6 +242,74 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
       expect(visibleText(told.body)).toContain('Not all of these households are saved.');
     });
 
+    test.each([
+      ['another household has the same name', 'insert', ''],
+      ['the guest has another name', 'rename', ''],
+      ['a companion has another name', 'companion', ''],
+      ['the household has other names', 'household', ''],
+      ['the host has decided', 'decide', 'none'],
+      ['somebody else is expected, too', 'other', 'Anna Müller']
+    ])('looks again under the lock whether %s', async (_, what, expectedName) => {
+      const { party, guests } = await it.gather(LIST, 'Anna Müller');
+      const [anna] = guests as [Guest];
+      await app.change(anna, {
+        ...{ name: 'Anna Müller', companion_adults: '1', adult_names: 'Somebody' }
+      });
+      const pairs = await it.certain(party);
+      const client = await app.connect();
+      try {
+        await client.query('begin');
+        await client.query('select 1 from event where id = $1 for update', [party.id]);
+        const confirming = it.confirm(party, pairs);
+        // The names are compared by then, and only the lock is missing.
+        await expect
+          .poll(async () => {
+            const [row] = await app.query<{ count: number }>(
+              `select count(*)::int as count from pg_stat_activity
+               where wait_event_type = 'Lock' and datname = current_database()`
+            );
+            return row?.count;
+          })
+          .toBe(1);
+        const add = (name: string) =>
+          client.query(
+            `with added as (
+               insert into household (event_id, position) values ($1, 99) returning id
+             )
+             insert into invitee (household_id, name, position) select id, $2, 1 from added`,
+            [party.id, name]
+          );
+        if (what === 'insert') await add('Anna Mueller');
+        if (what === 'other') await add('Somebody New');
+        if (what === 'rename') {
+          await client.query("update response set guest_name = 'Anna' where id = $1", [anna.id]);
+        }
+        if (what === 'companion') {
+          await client.query("update companion set name = 'Beat Roth' where response_id = $1", [
+            anna.id
+          ]);
+        }
+        if (what === 'household') {
+          await client.query(
+            `update invitee set name = 'Anna Meier' where name = 'Anna Müller'
+             and household_id in (select id from household where event_id = $1)`,
+            [party.id]
+          );
+        }
+        if (what === 'decide') {
+          await client.query('update response set not_on_list = true where id = $1', [anna.id]);
+        }
+        await client.query('commit');
+        expect(done(await confirming)).toBe(
+          expectedName === 'Anna Müller' ? 'assigned' : 'assigned_some'
+        );
+        expect(await it.nameOf(party, anna)).toBe(expectedName);
+      } finally {
+        await client.query('rollback');
+        client.release();
+      }
+    });
+
     test('only stores a pair that was shown, not another certain one', async () => {
       const { party, guests } = await it.gather(LIST, 'Anna Müller', 'Beat Roth');
       const [anna, beat] = guests as [Guest, Guest];
@@ -710,6 +778,91 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
     }
     expect(await page(party, '?status=yes')).toContain(`assign?id=${anna.id}&amp;status=yes`);
   });
+
+  test.each([11, 2])(
+    'names with %i beginnings that fit to very many others leave room for other requests',
+    { timeout: 120_000 },
+    async (size) => {
+      const party = await app.invite();
+      const letters = (n: number) =>
+        String.fromCharCode(97 + (n % 26), 97 + (Math.floor(n / 26) % 26), 97 + (n % 7));
+      const begin = Array.from({ length: size }, (_, k) => `m${String.fromCharCode(97 + k)}a`);
+      const stored = Array.from(
+        { length: 500 },
+        (_, n) => `mü ${begin.map((it) => it + letters(n)).join(' ')}`
+      );
+      const sent = (n: number) => `mü ${begin.slice(0, -1).join('. ')}. mx${letters(n)}q.`;
+      await app.query(
+        `with added as (
+           insert into household (event_id, position) select $1::uuid, n
+           from generate_series(1, 51) n returning id, position
+         ), known as (
+           insert into invitee (household_id, name, position)
+           select id, ($2::text[])[(position - 1) * 10 + n], n
+           from added, generate_series(1, 10) n where position <= 50
+         )
+         insert into invitee (household_id, name, position)
+         select id, 'Anna Müller', 1 from added where position = 51`,
+        [party.id, stored]
+      );
+      await app.query(
+        `with added as (
+           insert into response (event_id, guest_name, status, edit_token_hash)
+           select $1::uuid, case when n <= 400 then ($2::text[])[n] else 'Anna Müller' end,
+             'yes', $1::text || '-' || n
+           from generate_series(1, 499) n returning id
+         )
+         insert into companion (response_id, is_child, name)
+         select id, false, ($3::text[])[(row_number() over ())::int] from added, generate_series(1, 10) n`,
+        [
+          party.id,
+          Array.from({ length: 400 }, (_, n) => sent(n)),
+          Array.from({ length: 4990 }, (_, n) => sent(1000 + n))
+        ]
+      );
+      const pairs = await it.certain(party);
+      expect(pairs.split('_')).toHaveLength(99);
+      let longest = 0;
+      let isBusy = true;
+      const visits = (async () => {
+        while (isBusy) {
+          const start = performance.now();
+          expect((await app.get('/healthz')).status).toBe(200);
+          longest = Math.max(longest, performance.now() - start);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      })();
+      const times: string[] = [];
+      const measure = async <Result>(what: string, act: () => Promise<Result>) => {
+        longest = 0;
+        const start = performance.now();
+        const result = await act();
+        const all = performance.now() - start;
+        times.push(`${what}: ${Math.round(all)} ms, others wait ${Math.round(longest)} ms`);
+        expect(all).toBeLessThan(3_000);
+        // A busy computer needs longer than the 200 ms that this should take at most.
+        expect(longest).toBeLessThan(600);
+        return result;
+      };
+      await measure('list', () => app.get(it.base(party), party.cookie));
+      await measure('certain', () => app.get(`${it.base(party)}/certain`, party.cookie));
+      // A guest responds while the names are compared.
+      const [answer, late] = await measure('confirm', () =>
+        Promise.all([it.confirm(party, pairs), app.respond(party.address, { name: 'Anna Müller' })])
+      );
+      isBusy = false;
+      await visits;
+      console.info(times.join('\n'));
+      expect(done(answer)).toBe('assigned');
+      expect(late.status).toBe(OK);
+      expect(await it.decision(late)).toBe('');
+      const assigned = await app.query(
+        'select 1 from response where event_id = $1 and household_id is not null',
+        [party.id]
+      );
+      expect(assigned).toHaveLength(99);
+    }
+  );
 
   test(
     '500 responses and 200 households are shown and confirmed in less than a second',
