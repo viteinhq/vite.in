@@ -4,8 +4,8 @@ import type { Design } from '#lib/ui/themes.ts';
 declare global {
   namespace App {
     interface Error {
-      /** Why the server cannot answer at the moment, when it is not another change of the event. */
-      busy?: 'comparing';
+      /** Too many requests compare names: after a page was opened, or after a form was sent. */
+      comparing?: 'page' | 'form';
     }
     interface Locals {
       /** The language of the answer, see `resolveLocale`. */

@@ -969,6 +969,9 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
     /** More would have to wait for too long. Ordinary hosts never open as many at once. */
     const MOST = 12;
     const TOO_MANY = 503;
+    /** The two texts for it: after a page was opened, and after a form was sent. */
+    const READ_AGAIN = 'You can load this page again in a moment.';
+    const SEND_AGAIN = 'Nothing was saved. Go back and send it again in a moment.';
 
     test('let guests respond and other hosts read', { timeout: 240_000 }, async () => {
       const party = await inviteSimilar(11);
@@ -998,7 +1001,7 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
         expect(shown.length).toBeGreaterThanOrEqual(Math.min(size, MOST));
         for (const { status, body } of answers.filter((it) => !shown.includes(it))) {
           expect(status).toBe(TOO_MANY);
-          expect(visibleText(body)).toContain('vite.in is comparing many names at the moment.');
+          expect(visibleText(body)).toContain(READ_AGAIN);
         }
       }
       console.info(times.join('\n'));
@@ -1040,7 +1043,7 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
         );
         expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([TOO_MANY]));
         const texts = answers.map(({ body }) => visibleText(body));
-        expect(texts.filter((text) => text.includes('comparing many names'))).toHaveLength(1);
+        expect(texts.filter((text) => text.includes(SEND_AGAIN))).toHaveLength(1);
         // Whatever needs no comparison has no limit.
         expect((await app.get(`${party.address}/host`, party.cookie)).status).toBe(200);
       } finally {
@@ -1051,6 +1054,70 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
       expect(pages).toHaveLength(MOST);
       expect(done(await it.confirm(party, pairs))).toBe('assigned');
       expect(await names(party, guests)).toEqual(['Anna Müller']);
+    });
+
+    test('say what was saved, and only ask to send again what was not', async () => {
+      const { party, guests } = await it.gather(LIST, 'Anna Müller');
+      const [anna] = guests as [Guest];
+      const pairs = await it.certain(party);
+      const entered = await app.enter(party, { name: 'Rosa Entered' });
+      expect(entered.status).toBe(OK);
+      const list = entered.headers.location ?? '';
+      const client = await app.connect();
+      try {
+        await client.query('begin');
+        await client.query('select 1 from event where id = $1 for update', [party.id]);
+        const sent = Array.from({ length: MOST + 1 }, () => it.confirm(party, pairs));
+        // The first answer is the one without a place. All others keep theirs while they wait.
+        const refused = await Promise.race(sent);
+        const [opened, german, form] = await Promise.all([
+          app.get(list, party.cookie),
+          app.get(list, party.cookie, 'de'),
+          // Without a household. So the page with the form has to be shown again.
+          it.send(party, anna, 'assign', {}, { seen: '' })
+        ]);
+        for (const { status } of [refused, opened, german, form]) expect(status).toBe(TOO_MANY);
+        for (const { body } of [refused, form]) {
+          expect(visibleText(body)).toContain(SEND_AGAIN);
+          expect(visibleText(body)).not.toContain(READ_AGAIN);
+        }
+        const text = visibleText(opened.body);
+        expect(text).toContain(READ_AGAIN);
+        expect(text).toContain('do not send it again');
+        expect(text).not.toContain('Go back');
+        expect(visibleText(german.body)).toContain('sende es nicht noch einmal');
+        expect(visibleText(german.body)).not.toContain('Geh zurück');
+        await Promise.all(sent);
+      } finally {
+        await client.query('rollback');
+        client.release();
+      }
+      expect(await names(party, guests)).toEqual(['']);
+      const stored = await app.query(
+        "select 1 from response where event_id = $1 and guest_name = 'Rosa Entered'",
+        [party.id]
+      );
+      expect(stored).toHaveLength(1);
+      expect(visibleText(await page(party))).toContain('Rosa Entered');
+    });
+
+    test('are limited for all events together', { timeout: 120_000 }, async () => {
+      const parties: Party[] = [];
+      for (let count = 0; count < 4; count++) parties.push(await inviteSimilar(11));
+      // No event has more than its own places.
+      const open = async () => {
+        const answers = await Promise.all(
+          parties.flatMap((party) =>
+            Array.from({ length: MOST }, () => app.get(it.base(party), party.cookie))
+          )
+        );
+        return answers.map(({ status }) => status);
+      };
+      const statuses = await open();
+      expect(statuses.filter((status) => status === 200).length).toBeGreaterThanOrEqual(36);
+      expect(statuses.filter((status) => status === TOO_MANY).length).toBeGreaterThan(0);
+      expect(new Set(statuses)).toEqual(new Set([200, TOO_MANY]));
+      expect(await page(parties[3] as Party)).toContain('<main');
     });
 
     test('have no limit as long as there is nothing to compare', async () => {

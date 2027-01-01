@@ -102,7 +102,10 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
   if (kind !== 'unknown') return;
   // Not worth a line in the log: the same page works again a moment later.
   if (error instanceof TooManyComparisons) {
-    return { status: 503, message: 'Service Unavailable', busy: 'comparing' };
+    // A form that stores something never compares names after that. It leads to another page, which
+    // is opened on its own. So after a form, nothing is stored.
+    const comparing = event.request.method === 'POST' ? 'form' : 'page';
+    return { status: 503, message: 'Service Unavailable', comparing };
   }
   // The route is a pattern such as `/h/[token]`. The address could contain a secret link.
   console.error(`Unexpected error in ${event.route.id ?? 'no route'}: ${describeError(error)}`);
