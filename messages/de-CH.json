@@ -599,7 +599,7 @@
       }
     }
   ],
-  "host_repeated_link": "Diese Haushalte ansehen",
+  "host_repeated_link": "Bei den Antworten nachsehen",
   "host_crowded_one": "{name} mit {count}",
   "host_crowded_more": "und {count} weitere",
   "guests_confirmed": "Die Bestätigung ist eingetragen.",

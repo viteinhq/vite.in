@@ -122,11 +122,13 @@ test.describe('a host', () => {
     await settle(page);
     await link(page, 'Zuordnung ändern: Onkel Fritz').click();
     await button(page, 'Nicht auf meiner Liste').click();
+    await expect(page.getByRole('status')).toContainText('gehört zu niemandem');
     await expect(said(page, 'Onkel Fritz')).toHaveText('Nicht auf deiner Liste.');
     await expect(page.locator('ul.repeated')).toHaveCount(0);
     await settle(page);
     await link(page, 'Zuordnung ändern: Onkel Fritz').click();
     await button(page, 'Zuordnung aufheben').click();
+    await expect(page.getByRole('status')).toContainText('Die Zuordnung ist aufgehoben.');
     await expect(said(page, 'Onkel Fritz')).toHaveText('Noch keinem Haushalt zugeordnet.');
   });
 
@@ -273,7 +275,8 @@ test.describe('the pages', () => {
     await page.waitForURL(/household=/);
     await settle(page);
     await check('entry for a household');
-    await device.goto(page.url());
+    const taken = page.url();
+    await device.goto(taken);
     await settle(device);
     await device.locator('input[name=status][value=yes]').check();
     await device.locator('main form button').last().click();
@@ -283,6 +286,12 @@ test.describe('the pages', () => {
     await page.locator('main form button').last().click();
     await expect(page.getByRole('alert')).toBeFocused();
     await check('entry for a household that has a response');
+    await page.goto(`${list}/new?household=${new URL(taken).searchParams.get('household')}`);
+    await expect(page.locator('.notice')).toBeFocused();
+    await check('entry without the household of the address');
+    await page.goto(`${party.invitation}/host`);
+    await expect(page.locator('main a[href$="/host/guests"]')).toHaveCount(2);
+    await check('event with households that have several responses');
   }
 
   for (const locale of ['de-CH', 'en-GB']) {

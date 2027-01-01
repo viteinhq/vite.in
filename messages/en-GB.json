@@ -599,7 +599,7 @@
       }
     }
   ],
-  "host_repeated_link": "Show these households",
+  "host_repeated_link": "Check among the responses",
   "host_crowded_one": "{name} with {count}",
   "host_crowded_more": "and {count} more",
   "guests_confirmed": "The confirmation has been entered.",

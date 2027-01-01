@@ -624,7 +624,7 @@ describe.each(POSTGRES_VERSIONS)('responses and households on Postgres %i', (ver
         const { body } = await app.get(`${party.address}/host`, party.cookie);
         const text = 'twice here: 1 household has several responses';
         expect(visibleText(body).includes(text)).toBe(isShown);
-        expect(body.includes('Show these households')).toBe(isShown);
+        expect(body.includes('Check among the responses')).toBe(isShown);
         return isShown;
       };
       expect(await hint()).toBe(false);

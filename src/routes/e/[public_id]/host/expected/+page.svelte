@@ -24,7 +24,9 @@
     // Only the other list has these.
     confirmed: m.expected_changed,
     assigned: m.expected_changed,
-    assigned_some: m.expected_changed
+    assigned_some: m.expected_changed,
+    unassigned: m.expected_changed,
+    not_listed: m.expected_changed
   };
 </script>
 
