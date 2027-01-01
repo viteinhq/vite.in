@@ -222,7 +222,7 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
         'the host no longer expects somebody': guestList.includes('/host/expected/remove?id='),
         'the host assigns a response': list.includes(link(`assign?id=${guest.id}`)),
         // While responses are closed, only for the guest who can still confirm the date.
-        'the host reminds a household': reminders.includes('https://wa.me/'),
+        'the host reminds a household': reminders.includes('href="https://wa.me/?text='),
         'the host removes the picture': image.includes('?/remove')
       };
       expect(forms).toEqual(
