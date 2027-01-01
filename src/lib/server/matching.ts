@@ -1,6 +1,10 @@
 // Finds the households that a response probably belongs to. Only the host ever sees the result, and
 // nothing follows from it on its own. A wrong household does more harm than none. So typing errors
 // are never guessed, and wherever a rule leaves a doubt, the more careful level counts.
+//
+// Every response has a fixed number of steps to compare its names, whatever they contain. Steps are
+// counted, and not time. So the result is the same on every computer, and never depends on other
+// responses. Usual lists need far fewer. When the steps do not suffice, there is no suggestion.
 
 /**
  * `certain`: a full name is the same, in exactly one household. `likely`: a part of a name is, or
@@ -18,6 +22,9 @@ interface Word {
    * So it is the same as both of them, and they are not the same as each other.
    */
   keys: string[];
+  /** A number for the first and the last of them, which are faster to compare. */
+  first: number;
+  last: number;
   /** Neither a number nor shortened, as far as one can tell. */
   isWhole: boolean;
   /** May stand for a longer word that begins with it. */
@@ -25,14 +32,19 @@ interface Word {
 }
 interface Name {
   words: Word[];
-  /** All spellings of the whole name, whatever the order of its words. Empty for a part of a name. */
-  full: string[];
+  /** Has at least two whole words, so it can be the full name of somebody. */
+  isFull: boolean;
 }
 
-/** Longer names are no names. This also bounds the time for one that somebody has made up. */
+/** Longer names are no names. */
 const MAX_WORDS = 12;
-/** With more words that have two spellings, the whole name is written in one or the other way. */
-const MAX_SPELLINGS = 8;
+/**
+ * The same, counted after Unicode has taken the characters apart. Names of 80 characters fit in
+ * every script. Only signs that stand for a whole phrase become longer.
+ */
+const MAX_LENGTH = 320;
+/** For all names of a response together. A step compares two words, or rules out some people. */
+export const MAX_STEPS = 20_000;
 
 /** Signs that show nothing, such as the one that only says where a word may break. */
 const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu;
@@ -63,27 +75,15 @@ function keysOf(word: string): string[] {
   return long === short ? [short] : [long, short];
 }
 
-/** All spellings of a whole name, each as its words in the order of the alphabet. */
-function spellingsOf(words: Word[]): string[] {
-  const join = (keys: string[]) => keys.toSorted().join(' ');
-  const count = words.reduce((product, { keys }) => product * keys.length, 1);
-  if (count > MAX_SPELLINGS) {
-    return [0, 1].map((way) => join(words.map(({ keys }) => keys[way] ?? keys[0] ?? '')));
-  }
-  let all: string[][] = [[]];
-  for (const { keys } of words) all = all.flatMap((rest) => keys.map((key) => [...rest, key]));
-  return [...new Set(all.map(join))];
-}
+const NO_NAME: Name = { words: [], isFull: false };
 
-function readName(text: string): Name {
-  const letters = text
-    .replace(INVISIBLE, '')
-    .replace(APOSTROPHE, '')
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(SPECIAL, (letter) => LETTERS[letter] ?? letter);
+/** `numberOf` gives every spelling a number of its own. */
+function readName(text: string, numberOf: (key: string) => number): Name {
+  const plainText = text.replace(INVISIBLE, '').replace(APOSTROPHE, '').normalize('NFKD');
+  if (plainText.length > MAX_LENGTH) return NO_NAME;
+  const letters = plainText.toLowerCase().replace(SPECIAL, (letter) => LETTERS[letter] ?? letter);
   const found = [...letters.matchAll(WORD)];
-  if (found.length > MAX_WORDS) return { words: [], full: [] };
+  if (found.length > MAX_WORDS) return NO_NAME;
   /** How many whole words there are. A double name counts once, because it can be a first name. */
   let whole = 0;
   let isCounted = false;
@@ -103,50 +103,120 @@ function readName(text: string): Name {
     }
     const isLast = at > 0 && at === found.length - 1;
     const isBeginning = hasLetter && !DIGIT.test(word) && (isCut || !isLong || isLast);
-    return { keys, isWhole, isBeginning };
+    const [first = '', last = first] = keys;
+    return { keys, first: numberOf(first), last: numberOf(last), isWhole, isBeginning };
   });
-  return { words, full: whole > 1 ? spellingsOf(words) : [] };
+  return { words, isFull: whole > 1 };
 }
 
-const isSame = (a: Word, b: Word) => a.keys.some((key) => b.keys.includes(key));
-const begins = (a: Word, b: Word) =>
-  a.isBeginning && a.keys.some((start) => b.keys.some((key) => key.startsWith(start)));
+/** Counts what the names of one response may still cost. */
+interface Budget {
+  left: number;
+}
+const isSame = (a: Word, b: Word) =>
+  a.first === b.first || a.first === b.last || a.last === b.first || a.last === b.last;
+function begins(a: Word, b: Word): boolean {
+  if (!a.isBeginning) return false;
+  for (const start of a.keys) {
+    for (const key of b.keys) if (key.startsWith(start)) return true;
+  }
+  return false;
+}
 const lengthOf = ({ keys }: Word) => keys[0]?.length ?? 0;
 
 /**
  * Whether the shorter name can be a part of the longer one. Each of its words is either the same as
- * one there or the beginning of one, and at least one whole word is the same.
+ * one there or the beginning of one, and at least one whole word is the same. Means nothing once no
+ * steps are left.
  */
-function isPart(one: Word[], other: Word[]): boolean {
-  const [short, long] = one.length <= other.length ? [one, other] : [other, one];
-  const isFree = long.map(() => true);
-  const take = (fits: (word: Word) => boolean) => {
-    const at = long.findIndex((word, index) => isFree[index] && fits(word));
-    if (at >= 0) isFree[at] = false;
-    return long[at];
-  };
-  const rest: Word[] = [];
+function isPart(one: Word[], other: Word[], budget: Budget): boolean {
+  const short = one.length <= other.length ? one : other;
+  const long = short === one ? other : one;
+  const isEqual = short.length === long.length;
+  // Each word as one bit, because there are at most `MAX_WORDS`. This runs more often than anything
+  // else, so it creates no objects.
+  /** The words of the longer name that have a partner. */
+  let taken = 0;
+  /** The words of the shorter one that have none yet. */
+  let rest = 0;
   let sharesWord = false;
-  for (const word of short) {
-    const same = take((it) => isSame(word, it));
-    if (same) sharesWord ||= word.isWhole && same.isWhole;
-    else if (word.isBeginning || short.length === long.length) rest.push(word);
-    else return false;
+  for (let index = 0; index < short.length; index++) {
+    const word = short[index];
+    if (!word) continue;
+    let isFound = false;
+    for (let at = 0; at < long.length && !isFound; at++) {
+      const it = long[at];
+      if (!it || taken & (1 << at)) continue;
+      if (--budget.left < 0) return false;
+      if (!isSame(word, it)) continue;
+      taken |= 1 << at;
+      isFound = true;
+      sharesWord ||= word.isWhole && it.isWhole;
+    }
+    if (isFound) continue;
+    if (!word.isBeginning && !isEqual) return false;
+    rest |= 1 << index;
   }
   if (!sharesWord) return false;
-  // The longest beginning fits to the fewest words, so it chooses first.
-  return rest
-    .sort((a, b) => lengthOf(b) - lengthOf(a))
-    .every((word) =>
-      take((it) => begins(word, it) || (short.length === long.length && begins(it, word)))
-    );
+  while (rest !== 0) {
+    // The longest beginning fits to the fewest words, so it chooses first.
+    let word: Word | undefined;
+    let chosen = 0;
+    for (let index = 0; index < short.length; index++) {
+      const it = short[index];
+      if (!it || !(rest & (1 << index)) || (word && lengthOf(it) <= lengthOf(word))) continue;
+      word = it;
+      chosen = index;
+    }
+    if (!word) return false;
+    rest &= ~(1 << chosen);
+    let isFound = false;
+    for (let at = 0; at < long.length && !isFound; at++) {
+      const it = long[at];
+      if (!it || taken & (1 << at)) continue;
+      if (--budget.left < 0) return false;
+      if (!begins(word, it) && !(isEqual && begins(it, word))) continue;
+      taken |= 1 << at;
+      isFound = true;
+    }
+    if (!isFound) return false;
+  }
+  return true;
 }
 
-/** What one name leads to. Only its strongest level counts. */
-interface Found {
-  isCertain: boolean;
-  households: Set<number>;
+/**
+ * Whether two names have the same words, whatever their order. `Müller` can stand for two different
+ * words, so the first one that fits may be the wrong one. Then the words change places.
+ */
+function isSameName(one: Word[], other: Word[], budget: Budget): boolean {
+  if (one.length !== other.length) return false;
+  const partnerOf: (Word | undefined)[] = [];
+  const tried = new Uint8Array(other.length);
+  const findPlace = (word: Word): boolean => {
+    for (let at = 0; at < other.length; at++) {
+      if (--budget.left < 0) return false;
+      const it = other[at];
+      if (!it || tried[at] || !isSame(word, it)) continue;
+      tried[at] = 1;
+      const partner = partnerOf[at];
+      if (partner && !findPlace(partner)) continue;
+      partnerOf[at] = word;
+      return true;
+    }
+    return false;
+  };
+  return one.every((word) => {
+    tried.fill(0);
+    return findPlace(word);
+  });
 }
+
+/** The same for two names whenever they have the same words. Others can share it, but hardly do. */
+const roughly = (words: Word[]) =>
+  words
+    .map(({ keys }) => (keys[0] ?? '').replace(/([aou])e+/g, '$1'))
+    .sort()
+    .join(' ');
 
 /**
  * The first letters of all words, each as one bit. Words that fit to each other begin with the same
@@ -155,11 +225,19 @@ interface Found {
 const initialsOf = (words: Word[]) =>
   words.reduce((bits, { keys }) => bits | (1 << ((keys[0]?.charCodeAt(0) ?? 0) % 32)), 0);
 
-const add = <Key>(map: Map<Key, Set<number>>, key: Key, value: number) => {
+function addTo<Key, Value>(map: Map<Key, Value[]>, key: Key, value: Value): void {
   const found = map.get(key);
-  if (found) found.add(value);
-  else map.set(key, new Set([value]));
-};
+  if (found) found.push(value);
+  else map.set(key, [value]);
+}
+
+/** What one name leads to. Only its strongest level counts. */
+interface Found {
+  isCertain: boolean;
+  households: Set<number>;
+}
+/** `nothing` is an answer. `unfinished` is none: another household might fit as well. */
+type Search = Found | 'nothing' | 'unfinished';
 
 /** What a response contains that is compared. */
 export interface Names {
@@ -167,87 +245,179 @@ export interface Names {
   companions: string[];
 }
 
-interface Person {
-  words: Word[];
-  initials: number;
-  household: number;
-  /** The last name that this person was compared with, so that it happens only once. */
+export interface Comparison {
+  suggestion?: Suggestion;
+  /** How many steps it took, at most `MAX_STEPS`. */
+  steps: number;
+  /** False when there is no suggestion because the steps did not suffice. */
+  isFinished: boolean;
+}
+
+/** All people on the list with exactly this name. They are compared together. */
+interface Group extends Name {
+  households: number[];
+  /** The last name that this one was compared with, so that it happens only once. */
   round: number;
+}
+/** People who share a word, and whose names are as long and have the same first letters. */
+interface Shelf {
+  length: number;
+  initials: number;
+  groups: Group[];
 }
 
 /** Reads the list once, so that many responses can be compared with it. */
 export function createMatcher(
   households: { id: string; people: { name: string }[] }[]
-): (names: Names) => Suggestion | undefined {
+): (names: Names) => Comparison {
+  const numbers = new Map<string, number>();
+  const numberOf = (key: string) => {
+    const number = numbers.get(key) ?? numbers.size;
+    numbers.set(key, number);
+    return number;
+  };
   let round = 0;
-  const byFullName = new Map<string, Set<number>>();
-  /** The people with a whole word. */
-  const byWord = new Map<string, Person[]>();
-  for (const [household, { people: members }] of households.entries()) {
-    for (const { name } of members) {
-      const { words, full } = readName(name);
-      for (const spelling of full) add(byFullName, spelling, household);
-      const person: Person = { words, initials: initialsOf(words), household, round };
-      for (const { keys, isWhole } of words) {
-        if (!isWhole) continue;
-        for (const key of keys) {
-          const found = byWord.get(key);
-          if (found) found.push(person);
-          else byWord.set(key, [person]);
-        }
-      }
+  const groups = new Map<string, Group>();
+  for (const [household, { people }] of households.entries()) {
+    for (const { name } of people) {
+      const { words, isFull } = readName(name, numberOf);
+      if (words.length === 0) continue;
+      const text = JSON.stringify([isFull, words]);
+      const group = groups.get(text) ?? { words, isFull, households: [], round };
+      if (group.households.at(-1) !== household) group.households.push(household);
+      groups.set(text, group);
+    }
+  }
+  const byName = new Map<string, Group[]>();
+  const byWord = new Map<string, Map<string, Shelf>>();
+  for (const group of groups.values()) {
+    const { words } = group;
+    const shelf: Shelf = { length: words.length, initials: initialsOf(words), groups: [] };
+    const place = `${shelf.length} ${shelf.initials}`;
+    addTo(byName, roughly(words), group);
+    for (const key of new Set(words.flatMap(({ keys, isWhole }) => (isWhole ? keys : [])))) {
+      const shelves = byWord.get(key) ?? new Map<string, Shelf>();
+      byWord.set(key, shelves);
+      const found = shelves.get(place);
+      if (found) found.groups.push(group);
+      else shelves.set(place, { ...shelf, groups: [group] });
     }
   }
 
-  const find = (text: string): Found | undefined => {
-    const { words, full } = readName(text);
-    const same = full.flatMap((spelling) => [...(byFullName.get(spelling) ?? [])]);
-    if (same.length > 0) return { isCertain: true, households: new Set(same) };
+  /** Adds all households of a group. */
+  const collect = (found: Set<number>, group: Group, budget: Budget) => {
+    budget.left -= group.households.length;
+    for (const household of group.households) found.add(household);
+  };
+
+  /** Searches for people with exactly this name. */
+  const searchFull = (text: string, budget: Budget): Search => {
+    const { words, isFull } = readName(text, numberOf);
+    if (!isFull) return 'nothing';
+    const found = new Set<number>();
+    let isCertain = false;
+    for (const group of byName.get(roughly(words)) ?? []) {
+      if (budget.left < 0) return 'unfinished';
+      if (!isSameName(words, group.words, budget)) continue;
+      // «Anna-Lena» alone is no full name, but means the same people as «Anna Lena».
+      isCertain ||= group.isFull;
+      collect(found, group, budget);
+    }
+    if (budget.left < 0) return 'unfinished';
+    return isCertain ? { isCertain, households: found } : 'nothing';
+  };
+
+  /** Searches for people whose name has this one as a part, or is a part of it. */
+  const searchPart = (text: string, budget: Budget): Search => {
+    const { words } = readName(text, numberOf);
     const initials = initialsOf(words);
     const found = new Set<number>();
     round++;
-    for (const { keys, isWhole } of words) {
-      if (!isWhole) continue;
-      for (const key of keys) {
-        for (const person of byWord.get(key) ?? []) {
-          if (person.round === round) continue;
-          person.round = round;
-          const [few, many] =
-            words.length <= person.words.length
-              ? [initials, person.initials]
-              : [person.initials, initials];
-          if ((few & ~many) !== 0 || found.has(person.household)) continue;
-          if (isPart(words, person.words)) found.add(person.household);
+    for (const key of new Set(words.flatMap(({ keys, isWhole }) => (isWhole ? keys : [])))) {
+      for (const shelf of byWord.get(key)?.values() ?? []) {
+        if (--budget.left < 0) return 'unfinished';
+        const [few, many] =
+          words.length <= shelf.length ? [initials, shelf.initials] : [shelf.initials, initials];
+        if ((few & ~many) !== 0) continue;
+        for (const group of shelf.groups) {
+          if (--budget.left < 0) return 'unfinished';
+          if (group.round === round) continue;
+          group.round = round;
+          if (isPart(words, group.words, budget)) collect(found, group, budget);
         }
       }
     }
-    return found.size > 0 ? { isCertain: false, households: found } : undefined;
+    if (budget.left < 0) return 'unfinished';
+    return found.size > 0 ? { isCertain: false, households: found } : 'nothing';
   };
-  const known = new Map<string, Found | undefined>();
-  const findOnce = (text: string) => {
-    if (!known.has(text)) known.set(text, find(text));
-    return known.get(text);
+
+  /** Remembers what a name has led to, because families often send the same ones. */
+  const once = (search: (text: string, budget: Budget) => Search) => {
+    const known = new Map<string, { result: Search; steps: number }>();
+    return (text: string, budget: Budget): Search => {
+      const before = known.get(text);
+      if (before) {
+        // It costs the same again. So nothing depends on the other responses.
+        budget.left -= before.steps;
+        return budget.left < 0 ? 'unfinished' : before.result;
+      }
+      const { left } = budget;
+      const result = search(text, budget);
+      if (result !== 'unfinished') known.set(text, { result, steps: left - budget.left });
+      return result;
+    };
+  };
+  const findFull = once(searchFull);
+  const findPart = once(searchPart);
+
+  const suggestion = (level: Suggestion['level'], found: Iterable<number>): Suggestion => ({
+    level,
+    households: [...found].sort((a, b) => a - b).map((index) => households[index]?.id ?? '')
+  });
+  const suggest = (names: string[], budget: Budget): Suggestion | 'nothing' | 'unfinished' => {
+    // Any of these could decide, so all of them have to be known.
+    const full = names.map((name) => findFull(name, budget));
+    if (full.includes('unfinished')) return 'unfinished';
+    const certain = new Set(
+      full.flatMap((it) => (typeof it === 'string' ? [] : [...it.households]))
+    );
+    if (certain.size === 1 && full[0] !== 'nothing') return suggestion('certain', certain);
+
+    // Only the strongest level of a name counts.
+    const all = full.map((it, index) =>
+      it === 'nothing' ? findPart(names[index] ?? '', budget) : it
+    );
+    const [own] = all;
+    // Nobody belongs to a companion as long as the own name may lead to somebody else.
+    if (own === undefined || own === 'unfinished') return 'unfinished';
+    const isComplete = !all.includes('unfinished');
+    if (certain.size === 0 && !isComplete) return 'unfinished';
+    const found = all.filter((it) => typeof it !== 'string');
+    const strongest =
+      certain.size > 0 ? certain : new Set(found.flatMap((it) => [...it.households]));
+    if (strongest.size === 0) return 'nothing';
+    // Somebody who is expected elsewhere may only bring a guest of another household.
+    if (own !== 'nothing' && ![...own.households].some((it) => strongest.has(it))) {
+      return suggestion('several', new Set([...strongest, ...own.households]));
+    }
+    if (strongest.size === 1) {
+      return suggestion(certain.size > 0 ? 'certain' : 'likely', strongest);
+    }
+    const common = isComplete
+      ? [...strongest].filter((it) => found.every(({ households }) => households.has(it)))
+      : [];
+    if (common.length === 1) return suggestion('likely', common);
+    return suggestion('several', common.length > 0 ? common : strongest);
   };
 
   return ({ own, companions }) => {
-    const ofOwn = findOnce(own);
-    const all = [ofOwn, ...companions.map(findOnce)].filter((it) => it !== undefined);
-    if (all.length === 0) return undefined;
-    const suggest = (level: Suggestion['level'], found: Iterable<number>): Suggestion => ({
-      level,
-      households: [...found].sort((a, b) => a - b).map((index) => households[index]?.id ?? '')
-    });
-    const isCertain = all.some((it) => it.isCertain);
-    const strongest = new Set(
-      all.filter((it) => it.isCertain === isCertain).flatMap((it) => [...it.households])
-    );
-    // Somebody who is expected elsewhere may only bring a guest of another household.
-    if (ofOwn && ![...ofOwn.households].some((it) => strongest.has(it))) {
-      return suggest('several', new Set([...strongest, ...ofOwn.households]));
-    }
-    if (strongest.size === 1) return suggest(isCertain ? 'certain' : 'likely', strongest);
-    const common = [...strongest].filter((it) => all.every(({ households }) => households.has(it)));
-    if (common.length === 1) return suggest('likely', common);
-    return suggest('several', common.length > 0 ? common : strongest);
+    const budget: Budget = { left: MAX_STEPS };
+    // Neither the order of the companions nor the same name twice means anything.
+    const result = suggest([...new Set([own, ...companions.toSorted()])], budget);
+    return {
+      ...(typeof result !== 'string' && { suggestion: result }),
+      steps: MAX_STEPS - Math.max(0, budget.left),
+      isFinished: result !== 'unfinished'
+    };
   };
 }

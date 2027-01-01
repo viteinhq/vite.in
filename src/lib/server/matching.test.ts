@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { createMatcher, type Suggestion } from './matching.ts';
+import { createMatcher, MAX_STEPS, type Suggestion } from './matching.ts';
 
 // Package 2.2: which household a response probably belongs to.
 
@@ -10,7 +10,7 @@ const listOf = (texts: string[]) =>
     people: text.split(' + ').map((name) => ({ name }))
   }));
 const suggest = (list: string[], own: string, ...companions: string[]) =>
-  createMatcher(listOf(list))({ own, companions });
+  createMatcher(listOf(list))({ own, companions }).suggestion;
 /** A short text such as `certain 0` or `several 0 2`. */
 const said = (suggestion: Suggestion | undefined) =>
   suggestion ? [suggestion.level, ...suggestion.households].join(' ') : 'nothing';
@@ -133,6 +133,24 @@ describe('several households', () => {
     expect(said(suggest(['Anna', 'Anna M.', 'Beat'], 'Anna Müller'))).toBe('several 0 1');
   });
 
+  test('that fit equally well are a choice, in whatever way each one is written', () => {
+    const LONG = ['Jörg Käthi Jürg Bär', 'Joerg Kathi Jurg Baer'];
+    expect(said(suggest(LONG, 'Jörg Käthi Jürg Bär'))).toBe('several 0 1');
+    expect(said(suggest(LONG, 'Joerg Kathi Jurg Baer'))).toBe('several 0 1');
+    expect(said(suggest([...LONG, 'Joerg Kaethi'], 'Joerg Kaethi Juerg Baer'))).toBe('certain 0');
+    expect(said(suggest([...LONG, 'Jorg Kathi Juerg Bar'], 'Jörg Käthi Jürg Bär'))).toBe(
+      'several 0 1 2'
+    );
+    expect(said(suggest(['Anna-Lena', 'Anna Lena'], 'Anna Lena'))).toBe('several 0 1');
+    expect(said(suggest(['Anna-Lena', 'Anna Lena'], 'Anna-Lena'))).toBe('several 0 1');
+    expect(said(suggest(['Anna-Lena', 'Anna Lena Roth'], 'Anna Lena Roth'))).toBe('certain 1');
+    // Each «Müller» can stand for one of the other two, but not both of them for the same one.
+    const pair = 'Mueller Müller';
+    expect(said(suggest([pair, 'Beat'], 'Müller Muller'))).toBe('certain 0');
+    expect(said(suggest([pair, 'Beat'], 'Muller Müller'))).toBe('certain 0');
+    expect(said(suggest([pair, 'Beat'], 'Muller Muller'))).toBe('nothing');
+  });
+
   test('with two people of this name in the same one are no choice', () => {
     expect(said(suggest(['Anna Müller + Anna Weber', 'Beat'], 'Anna'))).toBe('likely 0');
     expect(said(suggest(['Anna Müller + Anna Müller', 'Beat'], 'Anna Müller'))).toBe('certain 0');
@@ -181,6 +199,121 @@ describe('the names of companions', () => {
 
 test('an empty list suggests nothing', () => {
   expect(said(suggest([], 'Anna Müller'))).toBe('nothing');
+});
+
+describe('the steps for a response', () => {
+  const letters = (n: number) =>
+    String.fromCharCode(97 + (n % 26), 97 + (Math.floor(n / 26) % 26), 97 + (n % 7));
+  const count = (size: number, text: (n: number) => string) =>
+    Array.from({ length: size }, (_, n) => text(n)).join(' ');
+  const middle = (n: number) => String.fromCharCode(97 + n);
+  /** What stands on the list for each person, and what the names of the responses are. */
+  const CASES: Record<string, [(n: number) => string, (n: number) => string]> = {
+    'twelve words that begin in the same way': [
+      (n) => `mü ${count(11, (k) => `m${middle(k)}a${letters(n)}`)}`,
+      (n) => `mü ${count(10, (k) => `m${middle(k)}a.`)} mx${letters(n)}.`
+    ],
+    'three words that begin in the same way': [
+      (n) => `mü maa${letters(n)} mba${letters(n)}`,
+      (n) => `mü maa. mx${letters(n)}.`
+    ],
+    'twelve words with two spellings': [
+      (n) => count(12, (k) => `${(n >> (k % 9)) & 1 ? 'mü' : 'mue'}${'m'.repeat(k % 3)}`),
+      (n) => count(12, (k) => `${(n >> (k % 9)) & 1 ? 'mü' : 'mu'}${'m'.repeat(k % 3)}`)
+    ],
+    'a sign that stands for several words': [
+      (n) => `\uFDFA \uFDFA ${letters(n)}`,
+      (n) => `\uFDFA \uFDFA ${letters(n + 1)}.`
+    ],
+    'only signs that stand for several words': [(n) => `\uFDFA ${n}`, () => '\uFDFA'.repeat(80)],
+    'one family name and the longest words': [
+      (n) => `Müller ${letters(n)} ${'ä'.repeat(60)}`,
+      (n) => `${letters(n + 1)}x müller ${'ä'.repeat(60)}`
+    ]
+  };
+  const hardListOf = (name: (n: number) => string) =>
+    Array.from({ length: 50 }, (_, index) =>
+      Array.from({ length: 10 }, (_, n) => name(index * 10 + n)).join(' + ')
+    );
+
+  test.each(Object.entries(CASES))('are limited with %s', (_, [stored, sent]) => {
+    const match = createMatcher(listOf(hardListOf(stored)));
+    const results = Array.from({ length: 50 }, (_, n) => {
+      const companions = Array.from({ length: 10 }, (_, at) => sent(50 + n * 10 + at));
+      return match({ own: sent(n), companions });
+    });
+    for (const { steps, isFinished, suggestion } of results) {
+      expect(steps).toBeLessThanOrEqual(MAX_STEPS);
+      if (!isFinished) expect(suggestion).toBeUndefined();
+    }
+    // Each response has its own steps, so the other ones and their order make no difference.
+    const alone = createMatcher(listOf(hardListOf(stored)));
+    const companions = Array.from({ length: 10 }, (_, at) => sent(50 + 7 * 10 + at));
+    expect(alone({ own: sent(7), companions: companions.reverse() })).toEqual(results[7]);
+  });
+
+  test('do not suffice for some names, which then have no suggestion', () => {
+    const [stored, sent] = CASES['twelve words that begin in the same way'] ?? [];
+    if (!stored || !sent) throw new Error('The case is missing');
+    const list = [...hardListOf(stored), 'Anna Weber', 'Beat Roth', 'Beat Roth + Cem'];
+    const match = createMatcher(listOf(list));
+    const many = Array.from({ length: 10 }, (_, n) => sent(n));
+    expect(match({ own: sent(1), companions: many }).isFinished).toBe(false);
+    // The own name may belong elsewhere, so the one of a companion does not decide.
+    const hard = sent(1);
+    const others = [...many.slice(2), 'Anna Weber'];
+    expect(match({ own: hard, companions: others })).toMatchObject({ isFinished: false });
+    expect(match({ own: hard, companions: others }).suggestion).toBeUndefined();
+    expect(match({ own: 'Anna', companions: many }).suggestion).toBeUndefined();
+    // The full name of whoever responds needs few steps, and nothing weaker counts beside it.
+    expect(said(match({ own: 'Anna Weber', companions: many }).suggestion)).toBe('certain 50');
+    // A choice is not narrowed down by a part of the names.
+    const choice = match({ own: 'Beat Roth', companions: [...many, 'Cem'] }).suggestion;
+    expect(said(choice)).toBe('several 51 52');
+    expect(said(match({ own: 'Beat Roth', companions: ['Cem'] }).suggestion)).toBe('likely 52');
+  });
+
+  const FIRST =
+    `Anna Beat Cem Dora Emil Fay Gil Hanna Ida Jan Käthi Lea Mia Nina Ole Paul Rosa Sam Tom Ueli
+    Vera Willi Xenia Yves Zoë Anja Bruno Carla Dario Eva Fritz Gina Hugo Ines Jörg Karin Lukas Marie
+    Noah Olivia Peter Rahel Simon Tina Urs Viktor Andrin Björn Céline Daniel`.split(/\s+/);
+  const LAST = 'Müller Meier Schmid Keller Weber Huber Schneider Meyer Steiner Fischer'.split(' ');
+  const pick = (from: string[], n: number) => from[Math.floor(n) % from.length] ?? '';
+  test.each<[string, (n: number) => string]>([
+    ['ten family names', (n) => `${pick(FIRST, n)} ${pick(LAST, n / 50)}`],
+    ['one family name', (n) => `${pick(FIRST, n)}${pick(['', 'a', 'o'], n / 50)} Müller`],
+    // Nobody has such a list, and it still fits.
+    [
+      'one family name and two first names for everybody',
+      (n) => `${pick(FIRST, n)} ${pick(FIRST, n / 50 + 7)} Müller`
+    ],
+    ['double family names', (n) => `${pick(FIRST, n)} ${pick(LAST, n / 7)}-${pick(LAST, n / 50)}`]
+  ])('are always enough for usual lists with %s', (what, name) => {
+    const list = Array.from({ length: 200 }, (_, index) => ({
+      id: String(index),
+      people: Array.from({ length: index < 100 ? 3 : 2 }, (_, n) => ({
+        name: name(index < 100 ? index * 3 + n : 300 + (index - 100) * 2 + n)
+      }))
+    }));
+    expect(list.flatMap(({ people }) => people)).toHaveLength(500);
+    const match = createMatcher(list);
+    let most = 0;
+    for (let index = 0; index < 500; index++) {
+      for (const shorten of [
+        (text: string) => text,
+        (text: string) => text.split(' ')[0] ?? '',
+        (text: string) => text.replace(/(\S+ \S).*/, '$1.'),
+        (text: string) => text.split(' ').at(-1) ?? ''
+      ]) {
+        const companions = Array.from({ length: 10 }, (_, n) => shorten(name(index * 11 + n + 1)));
+        const { isFinished, steps } = match({ own: shorten(name(index * 11)), companions });
+        expect(isFinished).toBe(true);
+        most = Math.max(most, steps);
+      }
+    }
+    // Leaves half of them as a reserve.
+    if (!what.endsWith('everybody')) expect(most).toBeLessThan(MAX_STEPS / 2);
+  });
 });
 
 describe('500 responses and 200 households', () => {
