@@ -103,7 +103,7 @@ export function sortOut<Household extends { id: string; people: unknown[] }>(
     },
     /** Who has agreed to the date as it is now. */
     sure,
-    /** Together with everybody who may still come. Never too few, sometimes too many. */
+    /** Together with everybody who may still come, if each response speaks for its household. */
     most: sure + perhaps + expected
   };
 }
