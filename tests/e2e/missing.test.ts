@@ -307,6 +307,46 @@ test.describe('a host', () => {
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
+  test('with scripts, a text of the host leads nowhere once there are no reminders', async ({
+    page
+  }) => {
+    test.skip(!hasScripts(), 'without JavaScript, the text is fixed');
+    const party = await gather(page);
+    const ways = page.locator('[href^="https://wa.me"]');
+    const fields = [
+      'Text für die Gruppe',
+      'Text für offene Haushalte',
+      'Text für «Vielleicht»',
+      'Text für die Bestätigung'
+    ];
+    const write = async () => {
+      await openPage(page, party.invitation);
+      for (const field of fields) await page.getByLabel(field).fill('Mein Text');
+      // The group, and one for each row.
+      await expect(ways).toHaveCount(1 + 4);
+    };
+
+    // Closed meanwhile. Only who has to confirm can still do something.
+    await write();
+    await change(party.invitation, { responsesClosedAt: new Date() });
+    await link(page, 'Noch nicht erinnert (6)').click();
+    await expect(page.getByText('neue sind nicht möglich')).toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveCount(2);
+    await expect(ways).toHaveCount(1 + 1);
+    await expect(link(page, 'Per WhatsApp erinnern: Rosa Gast')).toBeVisible();
+
+    // Cancelled meanwhile, and the form is still open.
+    await change(party.invitation, { responsesClosedAt: null });
+    await write();
+    await page.getByRole('checkbox', { name: 'Ueli Frei' }).check();
+    await change(party.invitation, { status: 'cancelled' });
+    await group(page, 'Offen').getByRole('button', { name: 'Als erinnert markieren' }).click();
+    await expect(page.getByRole('alert')).toContainText('Es ist nichts markiert.');
+    await expect(page.getByText('Das Event ist abgesagt.')).toBeVisible();
+    await expect(page.locator('textarea, main form')).toHaveCount(0);
+    await expect(ways).toHaveCount(0);
+  });
+
   test('finds no reminder after the start or a cancellation, also with an open form', async ({
     page
   }) => {

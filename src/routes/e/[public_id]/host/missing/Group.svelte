@@ -73,7 +73,8 @@
     }[group]()
   );
 
-  const text = $derived(changed ?? message);
+  /** Without a text of the app, there is nothing to remind of. What the host has written waits. */
+  const text = $derived(message === undefined ? undefined : (changed ?? message));
   /** The same for all rows. Missing while the text contains a secret link. */
   const link = $derived(
     text === undefined || leaksSecretLink(text, token) ? undefined : whatsAppLink(text, invitation)
