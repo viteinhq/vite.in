@@ -921,7 +921,16 @@
   "reminder_group_reinstated": "Schon geantwortet? Das Fest findet doch statt. Klappt es, genügt eine kurze Bestätigung.",
   "reminder_group_link": "Hier geht es zur Einladung:",
   "missing_title": "Wer fehlt noch?",
-  "missing_sure": "sind sicher dabei",
+  "missing_sure": [
+    {
+      "declarations": ["input count", "local plural = count: plural"],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "ist sicher dabei",
+        "plural=other": "sind sicher dabei"
+      }
+    }
+  ],
   "missing_most": "höchstens",
   "missing_most_list": "«Höchstens» zählt auch «Vielleicht», nicht bestätigte Zusagen und alle auf deiner Liste, die noch offen sind.",
   "missing_most_silence": "«Höchstens» zählt auch «Vielleicht» und nicht bestätigte Zusagen. Wer noch offen ist, gilt jetzt als abgesagt und zählt nicht mehr dazu.",
@@ -930,6 +939,7 @@
   "missing_no_list_link": "Erwartete Gäste eintragen",
   "missing_no_list_over": "Auf deiner Liste ist niemand. Darum steht hier nicht, wer noch nicht geantwortet hat.",
   "missing_none": "Alle auf deiner Liste haben geantwortet.",
+  "missing_none_undecided": "Alle auf deiner Liste haben geantwortet, aber noch nicht alle haben sich entschieden oder den Termin bestätigt.",
   "missing_started": "Das Event hat begonnen. Darum gibt es keine Erinnerungen mehr.",
   "missing_cancelled": "Das Event ist abgesagt. Darum gibt es keine Erinnerungen.",
   "missing_closed_open": "Antworten sind geschlossen, neue sind nicht möglich. Darum gibt es hier keine Erinnerung, bis du sie wieder öffnest.",

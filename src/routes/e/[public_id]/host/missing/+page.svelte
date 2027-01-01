@@ -85,7 +85,7 @@
 
   <KeyFigure
     figure={data.sure}
-    label={m.missing_sure()}
+    label={m.missing_sure({ count: data.sure })}
     others={[{ figure: data.most, label: m.missing_most() }]}
   />
   <div>
@@ -102,8 +102,10 @@
         </Button>
       </div>
     {/if}
-  {:else if data.counts.all === 0}
-    <p><strong>{m.missing_none()}</strong></p>
+  {:else if data.hasEverybodyResponded}
+    <p>
+      <strong>{data.counts.all === 0 ? m.missing_none() : m.missing_none_undecided()}</strong>
+    </p>
   {/if}
 
   {#if data.forGroup !== undefined}

@@ -921,7 +921,16 @@
   "reminder_group_reinstated": "Replied already? The event is taking place after all. If it works out, a short confirmation is enough.",
   "reminder_group_link": "Here is the invitation:",
   "missing_title": "Who is still missing?",
-  "missing_sure": "are certain to come",
+  "missing_sure": [
+    {
+      "declarations": ["input count", "local plural = count: plural"],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "is certain to come",
+        "plural=other": "are certain to come"
+      }
+    }
+  ],
   "missing_most": "at most",
   "missing_most_list": "“At most” also counts “Maybe”, a “Yes” that is not confirmed, and everybody on your list who is still open.",
   "missing_most_silence": "“At most” also counts “Maybe” and a “Yes” that is not confirmed. Those who are still open count as declined now, so they are no longer included.",
@@ -930,6 +939,7 @@
   "missing_no_list_link": "Enter expected guests",
   "missing_no_list_over": "Nobody is on your list. So this page cannot say who has not responded.",
   "missing_none": "Everybody on your list has responded.",
+  "missing_none_undecided": "Everybody on your list has responded, but not everybody has decided or confirmed the date yet.",
   "missing_started": "The event has started. So there are no more reminders.",
   "missing_cancelled": "The event is cancelled. So there are no reminders.",
   "missing_closed_open": "Responses are closed, and new ones are not possible. So there is no reminder here until you open them again.",

@@ -63,6 +63,8 @@ export const load: PageServerLoad = async (event) => {
     ...{ sure, most, hasList, filter, canRemind, silenceIsNo },
     isCancelled: phase === 'cancelled',
     canExpect: may('expect', phase),
+    /** Says nothing about responses without a household. */
+    hasEverybodyResponded: hasList && groups.open.length + groups.probable.length === 0,
     deadline: deadlineOfHost(hosted, locale),
     isReinstated: lastChange(hosted)?.reason === 'reinstated',
     counts: { all: all.length, yes: reminded, no: all.length - reminded },

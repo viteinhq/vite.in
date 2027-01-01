@@ -136,6 +136,42 @@ describe.each(POSTGRES_VERSIONS)('missing guests on Postgres %i', (version) => {
     );
   });
 
+  test('says that everybody has responded, and that some are not done yet', async () => {
+    const party = await expected.inviteWith('Ada Muster\nBen Roth');
+    const all = 'Everybody on your list has responded';
+    const some = `${all}, but not everybody has decided or confirmed the date yet.`;
+    const text = async (query = '') => visibleText((await it.open(party, query)).body);
+    const respond = async (name: string, status: string, household?: string) => {
+      const guest = await app.respond(party.address, { name, status });
+      if (household) await assignments.assign(party, guest, household);
+      return guest;
+    };
+    await respond('Ada', 'maybe', 'Ada Muster');
+    expect(await text()).not.toContain(all);
+    const ben = await respond('Ben Roth', 'yes');
+    // Only the host knows whether it was him.
+    expect(await text()).not.toContain(all);
+    await assignments.assign(party, ben, 'Ben Roth');
+    expect(await text()).toContain(some);
+    // Whatever part of the list is open.
+    expect(await text('?reminded=yes')).toContain(some);
+    await move(party);
+    expect(await text()).toContain(some);
+  });
+
+  test('speaks of one person as of one', async () => {
+    const party = await app.invite();
+    const text = async (language: string) =>
+      visibleText((await it.open(party, '', language)).body).replaceAll(/\s+/g, ' ');
+    expect(await text('en')).toContain('0 are certain to come');
+    await app.respond(party.address, { name: 'Ada' });
+    expect(await text('en')).toContain('1 is certain to come');
+    expect(await text('de')).toContain('1 ist sicher dabei');
+    await app.respond(party.address, { name: 'Ben' });
+    expect(await text('en')).toContain('2 are certain to come');
+    expect(await text('de')).toContain('2 sind sicher dabei');
+  });
+
   describe('a mark', () => {
     test('is stored for several at once, and changes nothing else', async () => {
       const party = await expected.inviteWith('Ada\nBen + Cleo\nDora');
