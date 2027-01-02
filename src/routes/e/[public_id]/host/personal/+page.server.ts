@@ -16,7 +16,7 @@ export const csr = false;
 /** The personal links of all households. Also for a draft, which has none yet. */
 export const load: PageServerLoad = async (event) => {
   const { hosted } = await requireHost(event, event.params.public_id);
-  const { households, links } = await readListWithLinks(getDatabase(), hosted.id);
+  const { households, links, revoked } = await readListWithLinks(getDatabase(), hosted.id);
   const retired = atLimit(links);
   return {
     phase: hosted.phase,
@@ -30,7 +30,7 @@ export const load: PageServerLoad = async (event) => {
     max: MAX_LINKS,
     hasLinks: links.size > 0,
     /** What the host sees before all households get a link. */
-    state: stateOfLinks(households, retired),
+    state: stateOfLinks(households, retired, revoked),
     // The links follow from it, so that sending the form twice creates them once.
     key: newToken(),
     done: takeDone(event, 'personal')

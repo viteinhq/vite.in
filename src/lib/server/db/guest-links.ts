@@ -47,11 +47,22 @@ export async function readLinks(
   return links;
 }
 
+/** How many personal links have been revoked so far. Those of a household go with it. */
+const countRevoked = (db: NodePgDatabase, eventId: string) =>
+  db.$count(
+    guestLink,
+    and(
+      ...[eq(guestLink.eventId, eventId), isNotNull(guestLink.householdId)],
+      isNotNull(guestLink.revokedAt)
+    )
+  );
+
 /** The list with its links, both of the same moment. */
 export const readListWithLinks = (db: NodePgDatabase, eventId: string) =>
   atOneMoment(db, async (tx) => ({
     households: await listExpected(tx, eventId),
-    links: await readLinks(tx, eventId)
+    links: await readLinks(tx, eventId),
+    revoked: await countRevoked(tx, eventId)
   }));
 
 /** How many households are on the list, and how many of them have no valid personal link. */
@@ -195,8 +206,8 @@ export interface HouseholdWithToken extends Household {
  * When the same form arrives again, nothing is added, and the result contains the same links. `used`
  * when one of them is no longer valid, or when there is another household by now.
  *
- * `outdated` when the list is no longer the one that the host has seen, or when other households lose
- * their oldest link by now. `empty` without a list. `closed` and undefined as in `createLink`.
+ * `outdated` when the list is no longer the one that the host has seen, when other households lose
+ * their oldest link by now, or when a link has been revoked since. `empty` without a list. `closed` and undefined as in `createLink`.
  */
 export async function createAllLinks(
   db: NodePgDatabase,
@@ -218,7 +229,8 @@ export async function createAllLinks(
         return isWhole ? 'created' : 'used';
       }
       const retired = atLimit(await readLinks(tx, eventId));
-      if (state !== stateOfLinks(households, retired)) return 'outdated';
+      if (state !== stateOfLinks(households, retired, await countRevoked(tx, eventId)))
+        return 'outdated';
       await makeRoom(tx, retired);
       await addLinks(
         tx,

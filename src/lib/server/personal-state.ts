@@ -11,11 +11,11 @@ export const atLimit = <Entry extends { valid: number }>(links: Map<string, Entr
   [...links].filter(([, { valid }]) => valid >= MAX_LINKS).map(([id]) => id);
 
 /**
- * What the host has seen before all households get a link: their names, and which of them lose an
- * older one. Another text means that the page no longer shows how things are.
+ * What the host has seen before all households get a link: their names, which of them lose an older
+ * one, and how many links have been revoked so far. Another text means that the page no longer shows how things are.
  */
-export const stateOfLinks = (households: Household[], retired: string[]): string =>
-  digest([households.map(({ people }) => stateOfPeople(people)), retired.toSorted()]);
+export const stateOfLinks = (households: Household[], retired: string[], revoked: number): string =>
+  digest([households.map(({ people }) => stateOfPeople(people)), retired.toSorted(), revoked]);
 
 /**
  * The secret part of the link for a household, from the one-time value of a form. That has 256
