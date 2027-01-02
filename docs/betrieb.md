@@ -129,12 +129,13 @@ docker rm --force caddy
 docker volume rm caddy-data caddy-config
 cd /opt/vitein &&
 docker compose down --volumes --rmi local &&
+[ -z "$(docker volume ls --quiet --filter label=com.docker.compose.project=vitein)" ] &&
 cd / &&
 rm -rf /opt/vitein /etc/caddy /var/backups/vitein /var/backups/vitein-restoring &&
 rm -f /usr/local/sbin/vitein-backup /etc/cron.d/vitein /root/vitein-previous /tmp/caddy-root.crt
 ```
 
-Die Images von Caddy und Postgres und der Zwischenspeicher vom Bauen bleiben, weil andere Projekte sie benutzen könnten. Ein importiertes Zertifikat auch im Browser wieder entfernen.
+Benutzt noch ein anderer Container ein Volume, hört der Block vor dem Löschen der Ordner auf. Dann diesen Container entfernen und den Block wiederholen. Die Images von Caddy und Postgres und der Zwischenspeicher vom Bauen bleiben, weil andere Projekte sie benutzen könnten. Ein importiertes Zertifikat auch im Browser wieder entfernen.
 
 ## Zugangscode
 
@@ -198,7 +199,7 @@ vitein-backup
 mkdir -p -m 700 "$HOME/vitein-backup"
 cat > "$HOME/vitein-backup-copy" <<'EOF'
 #!/bin/sh
-clean() { find "$HOME/vitein-backup" -type f \( -name '.*' -o -mmin +10020 \) -delete; }
+clean() { find "$HOME/vitein-backup" -type f \( -name '.*' -mmin +60 -o -mmin +10020 \) -delete; }
 clean
 rsync --archive --timeout=300 --rsh='ssh -o ConnectTimeout=30' --exclude='*.part' root@fest.example.com:/var/backups/vitein/ "$HOME/vitein-backup/"
 clean
@@ -207,7 +208,7 @@ chmod 700 "$HOME/vitein-backup-copy"
 (crontab -l 2>/dev/null; echo '10 * * * * "$HOME/vitein-backup-copy"') | crontab -
 ```
 
-- `rsync` behält Zeit und Rechte der Dateien. Der Rechner löscht darum selbst, was fast 7 Tage alt ist, auch wenn der Server nicht mehr antwortet, und Reste einer abgebrochenen Übertragung sofort. In diesem Ordner darf nichts anderes liegen. So gilt dieselbe Frist, solange der Rechner läuft. War er aus, löscht er bei der nächsten vollen Stunde und zehn Minuten.
+- `rsync` behält Zeit und Rechte der Dateien. Der Rechner löscht darum selbst, was fast 7 Tage alt ist, auch wenn der Server nicht mehr antwortet, und Reste einer abgebrochenen Übertragung nach ein bis zwei Stunden. In diesem Ordner darf nichts anderes liegen. So gilt dieselbe Frist, solange der Rechner läuft. War er aus, löscht er bei der nächsten vollen Stunde und zehn Minuten.
 - Ist der Server ausgefallen, bleiben also höchstens 7 Tage für die Wiederherstellung.
 - Der Schlüssel öffnet den Server als `root`. Er gehört nur auf diesen Rechner.
 
@@ -271,7 +272,7 @@ docker compose cp app:/data/. - | tar -tv --numeric-owner
 
 ## Update
 
-Vorher im `CHANGELOG.md` nachlesen, was sich ändert. Während des Neustarts ist die App einige Sekunden nicht erreichbar.
+Vorher im `CHANGELOG.md` nachlesen, was sich ändert. Steht dort etwas zum Backup, nach dem Update den Block unter [Backup](#backup) nochmals ausführen, denn das Update ersetzt `vitein-backup` nicht. Während des Neustarts ist die App einige Sekunden nicht erreichbar.
 
 ```sh
 cd /opt/vitein &&
