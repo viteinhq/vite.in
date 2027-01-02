@@ -63,7 +63,11 @@ const lineOf = (people: PersonValues[]) =>
   people.map(({ name, age }) => personLabel({ name, isChild: age === 'child' })).join(' + ');
 
 /** Leads to the list, or returns why nothing is stored. */
-function conclude<Reason extends string>(event: RequestEvent, result: Reason | 'changed' | 'gone') {
+function conclude<Reason extends string>(
+  event: RequestEvent,
+  result: Reason | 'changed' | 'ended' | 'gone'
+) {
+  if (result === 'ended') finish(event, 'links_ended', 'expected');
   if (result === 'gone') finish(event, 'gone', 'expected');
   return concludeNames(event, result);
 }
@@ -144,7 +148,7 @@ export const actions: Actions = {
 
   /** Gives somebody a household of their own. */
   split: async (event) => {
-    const { form, right, state } = await read(event);
+    const { form, right, id, state } = await read(event);
     const person = form.get('person');
     if (!isUuid(person)) error(400);
     const reason = conclude(
@@ -154,7 +158,7 @@ export const actions: Actions = {
         await splitPerson(
           getDatabase(),
           right,
-          person,
+          { person, household: id },
           state,
           readCheckbox(form, 'revoke') === true
         )

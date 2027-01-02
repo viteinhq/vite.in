@@ -22,6 +22,7 @@
     changed: m.expected_changed,
     removed: m.expected_removed,
     gone: m.expected_gone,
+    links_ended: m.expected_link_ended,
     // Only the other lists have these.
     confirmed: m.expected_changed,
     assigned: m.expected_changed,

@@ -40,6 +40,7 @@
   </p>
   <form method="POST" autocomplete="off">
     <input type="hidden" name="state" value={data.state} />
+    <input type="hidden" name="household" value={data.household} />
     {#if data.links === 'stay'}
       <p>{m.expected_link_stays()}</p>
       <Checkbox

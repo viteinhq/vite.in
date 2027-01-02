@@ -1143,6 +1143,7 @@
   "expected_link_revoke_hint": "Everybody needs a new link after that.",
   "expected_link_ends": "The personal links of this household stop working then. Whoever has responded keeps access to that response.",
   "expected_link_merge": "The personal links of both households are revoked. They need a new one after that.",
+  "expected_link_ended": "The personal links of this household are revoked. There was nothing left to change on your list.",
   "assign_personal": "This response came over the personal link of the household. It belongs to it and cannot be assigned to another one as long as its links are valid.",
   "assign_done_personal": "Over the personal link of: {names}",
   "host_restricted": "The open invitation is set to “view only”.",

@@ -356,25 +356,39 @@ export const mergeHouseholds = (
   );
 
 /**
+ * Revokes the links of a household that somebody has left already, because this form asks for it.
+ * `gone` when the event has no such household any more. Its links went with it, or were revoked.
+ */
+async function endAfterwards({ tx, eventId, households }: Locked, id: string) {
+  if (!households.some((it) => it.id === id)) return 'gone';
+  await endPersonalLinks(tx, eventId, [id]);
+  return 'ended';
+}
+
+/**
  * Gives somebody a household of their own, right behind the one they have left. Responses stay with
  * the household that they were assigned to. A reminder has reached both. Personal links still lead to
- * the household that was left, unless `ends` revokes them.
+ * the household that was left, unless `ends` revokes them. `household` is the one that the form is
+ * about, and `ended` says that only its links were left to revoke.
  */
 export const splitPerson = (
   db: NodePgDatabase,
   right: Right,
-  personId: string,
+  { person: personId, household: left }: { person: string; household: string },
   state: string | undefined,
   ends = false
 ) =>
-  changeList<'changed' | 'outdated' | 'gone' | 'full'>(
+  changeList<'changed' | 'ended' | 'outdated' | 'gone' | 'full'>(
     ...([db, right, 'expect'] as const),
-    async ({ tx, eventId, households }) => {
+    async (locked) => {
+      const { tx, eventId, households } = locked;
       const stored = homeOf(households, personId);
       const person = stored?.people.find(({ id }) => id === personId);
-      if (!stored || !person) return 'gone';
       // The same form once more, or somebody else has done it.
-      if (stored.people.length === 1) return 'changed';
+      const isDone = !stored || !person || stored.people.length === 1;
+      if (isDone && ends) return endAfterwards(locked, left);
+      if (!stored || !person) return 'gone';
+      if (isDone) return 'changed';
       if (!isCurrent(state, stored)) return 'outdated';
       if (households.length >= MAX_HOUSEHOLDS) return 'full';
       await tx
@@ -399,23 +413,28 @@ export const splitPerson = (
  * the state of the event.
  *
  * The personal links of a household go with it. When only one person leaves, they still lead to the
- * others, unless `ends` revokes them.
+ * others, unless `ends` revokes them. Then the form names the household that the person was in, and
+ * `ended` says that only its links were left to revoke.
  */
 export const removeExpected = (
   db: NodePgDatabase,
   right: Right,
-  target: { household: string } | { person: string },
+  target: { household: string } | { person: string; from?: string },
   state: string | undefined,
   ends = false
 ) =>
-  changeList<'removed' | 'outdated' | 'gone'>(
+  changeList<'removed' | 'ended' | 'outdated' | 'gone'>(
     ...([db, right, 'strike'] as const),
-    async ({ tx, eventId, households }) => {
+    async (locked) => {
+      const { tx, eventId, households } = locked;
       const stored =
         'person' in target
           ? homeOf(households, target.person)
           : households.find(({ id }) => id === target.household);
-      if (!stored) return 'gone';
+      if (!stored) {
+        const from = 'person' in target ? target.from : undefined;
+        return ends && from ? endAfterwards(locked, from) : 'gone';
+      }
       if (!isCurrent(state, stored)) return 'outdated';
       if ('person' in target && stored.people.length > 1) {
         await tx.delete(invitee).where(eq(invitee.id, target.person));
