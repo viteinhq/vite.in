@@ -24,8 +24,11 @@ const tokenIn = (text: string) => /name="token" value="([^"]+)"/.exec(text)?.[1]
 test('the page of an invitation contains only a token that is new each time', async () => {
   const party = await app.invite({}, QUESTIONS);
   const fields = answersTo(party.questions, 'With a hidden train');
-  const guest = await app.respond(party.address, { note: 'A hidden note', ...fields });
+  // Random values contain no dot, so they never look like this name by chance.
+  const name = 'Mia.Hidden';
+  const guest = await app.respond(party.address, { name, note: 'A hidden note', ...fields });
   expect(guest.status).toBe(303);
+  expect(textOf(await get(`${party.address}/reply`, guest.cookie))).toContain(name);
   const states = {
     ...{ nobody: '', guest: guest.cookie, host: party.cookie },
     both: `${guest.cookie}; ${party.cookie}`
@@ -42,7 +45,7 @@ test('the page of an invitation contains only a token that is new each time', as
       expect(text.includes(hashToken(token).toString())).toBe(false);
     }
     expect(text.includes(guest.id)).toBe(false);
-    for (const word of ['A hidden', 'Mia']) expect(text).not.toContain(word);
+    for (const word of ['A hidden', name]) expect(text).not.toContain(word);
     return text;
   };
   for (const cookie of Object.values(states)) {
@@ -68,7 +71,7 @@ test('every other page and every answer to a form stays uncompressed', async () 
   const pages = [
     ...[
       ...['/reply', '/reply/delete', '/host', '/host/edit', '/host/questions', '/host/delete'],
-      ...['/host/image', '/host/guests', '/host/guests/export'],
+      ...['/host/image', '/host/guests', '/host/guests/export', '/host/guests/certain'],
       ...['/host/print/card', '/host/print/sheet', '/host/cancel']
     ].map((page) => [party.address + page, both]),
     [`${party.address}/__data.json`, both],

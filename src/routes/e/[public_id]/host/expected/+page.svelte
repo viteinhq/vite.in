@@ -22,7 +22,11 @@
     removed: m.expected_removed,
     gone: m.expected_gone,
     // Only the other list has these.
-    confirmed: m.expected_changed
+    confirmed: m.expected_changed,
+    assigned: m.expected_changed,
+    assigned_some: m.expected_changed,
+    unassigned: m.expected_changed,
+    not_listed: m.expected_changed
   };
 </script>
 
@@ -48,7 +52,10 @@
   <p>{m.expected_intro()}</p>
   {#if !data.isDraft}
     <div>
-      <p>{m.expected_responses()}</p>
+      <p>
+        {m.expected_responses()}
+        {#if data.size.people > 0}{m.expected_assign()}{/if}
+      </p>
       <a class="standalone" href={resolve('/e/[public_id]/host/guests', params)}>
         {m.guests_open()}
       </a>

@@ -2,7 +2,7 @@ import { error, fail } from '@sveltejs/kit';
 import { requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
-import { listExpected, removeExpected } from '#lib/server/db/expected.ts';
+import { hasResponses, listExpected, removeExpected } from '#lib/server/db/expected.ts';
 import { idFrom, readText, requireRight, resultOf } from '#lib/server/expected-page.ts';
 import { stateOfPeople } from '#lib/server/expected-state.ts';
 import { finish } from '#lib/server/host-page.ts';
@@ -23,7 +23,10 @@ export const load: PageServerLoad = async (event) => {
     'person' in target ? people.some((it) => it.id === target.person) : id === target.household
   );
   if (!found) finish(event, 'gone', 'expected');
+  const isWhole = !('person' in target) || found.people.length === 1;
   return {
+    /** Responses lose their household then. */
+    hasResponses: isWhole && (await hasResponses(getDatabase(), hosted.id, found.id)),
     people: found.people,
     person: 'person' in target ? found.people.find(({ id }) => id === target.person) : undefined,
     state: stateOfPeople(found.people)

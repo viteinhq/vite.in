@@ -4,6 +4,7 @@ import { may } from '#lib/event-rules.ts';
 import { matchLocale } from '#lib/locale.ts';
 import { hostToken, requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
+import { countRepeated } from '#lib/server/db/assignments.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { listCrowded, readNumbers } from '#lib/server/db/guests.ts';
 import { canReinstate, pauseResponses } from '#lib/server/db/host-links.ts';
@@ -49,6 +50,7 @@ export const load: PageServerLoad = async (event) => {
     paused: hosted.paused,
     deadline: deadlineOfHost(hosted, locale),
     ...numbers,
+    repeated: await countRepeated(getDatabase(), hosted.id),
     invitation: `${origin}/e/${publicId}`,
     invitationLocale,
     message: shareText(hosted, invitationLocale, token),

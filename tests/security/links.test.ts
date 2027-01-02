@@ -404,6 +404,7 @@ describe('a link that gives no access', () => {
       ...['', '/host', '/host/preview', '/host/edit', '/host/delete', '/reply', '/more'],
       ...['/host/questions', '/host/questions/delete', '/reply/delete', '/reply/deleted'],
       ...['/host/image', '/host/guests', '/host/guests/new', '/host/guests/export'],
+      ...['/host/guests/assign', '/host/guests/certain'],
       ...['/host/print/card', '/host/print/sheet', '/host/cancel', '/host/guests/confirm'],
       '/reply/confirm'
     ];
@@ -545,6 +546,8 @@ describe('the right to one event or response', () => {
       ['/host/image/__data.json', undefined],
       ['/host/guests', undefined],
       ['/host/guests/__data.json', undefined],
+      ['/host/guests/certain', undefined],
+      ['/host/guests/certain/__data.json', undefined],
       ['/host/print/card', undefined],
       ['/host/print/card/__data.json', undefined],
       ['/host/print/sheet', undefined],

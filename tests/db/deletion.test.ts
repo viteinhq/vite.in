@@ -6,7 +6,7 @@ import { updateEvent, type NewEvent } from '#lib/server/db/events.ts';
 import { deleteExpiredEvents } from '#lib/server/db/expired-events.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
-import { event, household, invitee, question } from '#lib/server/db/schema.ts';
+import { event, household, invitee, question, response } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { request } from '../http.ts';
@@ -16,7 +16,10 @@ import { DUMP, POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 const DAY = 24 * 60 * 60 * 1000;
 const SECRET = /Secret (title|host|guest|note|companion|question|option|answer|invitee)/;
 
-/** Creates an event with a question, a guest, companions, an answer and somebody who is expected. `due` events should already be deleted. */
+/**
+ * Creates an event with a question, a guest, companions, an answer and somebody who is expected, to
+ * whose household the response belongs. `due` events should already be deleted.
+ */
 async function newEvent(db: NodePgDatabase, due: boolean, values: Partial<NewEvent> = {}) {
   const created = await createEventWithHostLink(
     db,
@@ -59,6 +62,7 @@ async function newEvent(db: NodePgDatabase, due: boolean, values: Partial<NewEve
   await db
     .insert(invitee)
     .values({ householdId: expected?.id ?? '', name: 'Secret invitee', position: 1 });
+  await db.update(response).set({ householdId: expected?.id }).where(eq(response.id, stored.id));
   if (due) {
     await db
       .update(event)

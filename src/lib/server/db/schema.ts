@@ -153,6 +153,10 @@ export const response = snakeCase.table(
     changedByHostAt: instant(),
     /** The form that the host has added the guest with. So sending it twice adds nobody twice. */
     entryKey: uuid(),
+    /** To whom on the list of the host it belongs, once the host has said so. Guests never see it. */
+    householdId: uuid(),
+    /** The host has said that it belongs to nobody on the list. */
+    notOnList: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt()
   },
@@ -161,6 +165,17 @@ export const response = snakeCase.table(
     // Only so that an answer can refer to both.
     unique().on(table.eventId, table.id),
     unique().on(table.eventId, table.entryKey),
+    // Both with the event, so that a response never belongs to a household of another one. Without
+    // the household, the response stays, and so does its event: the migration says
+    // `on delete set null (household_id)`, which Drizzle cannot express. See docs/specs/2.2.
+    foreignKey({
+      columns: [table.eventId, table.householdId],
+      foreignColumns: [household.eventId, household.id]
+    }).onDelete('set null'),
+    check(
+      'response_household_check',
+      sql`not (${table.notOnList} and ${table.householdId} is not null)`
+    ),
     check('response_status_check', oneOf(table.status, RESPONSE_STATUS)),
     check(
       'response_origin_check',
@@ -265,6 +280,8 @@ export const household = snakeCase.table(
   },
   (table) => [
     index().on(table.eventId),
+    // Only so that a response can refer to both.
+    unique().on(table.eventId, table.id),
     unique().on(table.eventId, table.entryKey, table.entryLine),
     check('household_position_check', sql`${table.position} >= 1`),
     check(

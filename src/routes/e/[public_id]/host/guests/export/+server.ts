@@ -51,8 +51,8 @@ export const GET: RequestHandler = async (event) => {
     const order = await inTurn(() => readOrder(getDatabase(), right));
     // The link may have been revoked while this was waiting.
     if (!order) error(404);
-    const { ids, questions } = order;
-    const options = { questions, locale: event.locals.locale, timeZone: hosted.timezone };
+    const { ids, questions, hasList } = order;
+    const options = { questions, hasList, locale: event.locals.locale, timeZone: hosted.timezone };
     const encoder = new TextEncoder();
     /** The responses with these numbers. Fails once the host may no longer read them. */
     const readNext = (ids: string[]) =>

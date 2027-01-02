@@ -201,6 +201,8 @@ describe('the answers of a guest', () => {
         `/host/guests/change?id=${guest.id}`,
         `/host/guests/remove?id=${guest.id}`,
         `/host/guests/confirm?id=${guest.id}`,
+        `/host/guests/assign?id=${guest.id}`,
+        '/host/guests/certain',
         '/host/cancel',
         '/host/print/card',
         '/host/questions'

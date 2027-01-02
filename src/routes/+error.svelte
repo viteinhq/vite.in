@@ -9,6 +9,8 @@
   const text = $derived.by(() => {
     if (error.status === 404) return m.not_found_text();
     if (error.status === 413) return m.too_large_text();
+    if (error.comparing === 'page') return m.comparing_page();
+    if (error.comparing === 'form') return m.comparing_form();
     return error.status === 503 ? m.busy_text() : m.error_text();
   });
 </script>

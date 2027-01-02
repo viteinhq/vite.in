@@ -3,6 +3,10 @@ import type { Design } from '#lib/ui/themes.ts';
 
 declare global {
   namespace App {
+    interface Error {
+      /** Too many requests compare names: after a page was opened, or after a form was sent. */
+      comparing?: 'page' | 'form';
+    }
     interface Locals {
       /** The language of the answer, see `resolveLocale`. */
       locale: Locale;
