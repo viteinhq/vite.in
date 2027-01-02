@@ -1,10 +1,10 @@
 <script lang="ts">
+  import CodeField from '#lib/CodeField.svelte';
   import EventForm from '#lib/EventForm.svelte';
   import { m } from '#lib/paraglide/messages.js';
   import Button from '#lib/ui/Button.svelte';
   import Page from '#lib/ui/Page.svelte';
   import type { PageProps } from './$types';
-  import CodeField from './CodeField.svelte';
 
   let { data, form }: PageProps = $props();
 </script>

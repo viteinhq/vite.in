@@ -73,6 +73,41 @@ export function finish(
   redirect(303, path + query);
 }
 
+/** What the form of a new copy has to say besides the usual. */
+export interface Copied {
+  /** In the event before, no response counted as a no. In the copy, it is open again. */
+  silence: boolean;
+  /** The picture could not be copied. */
+  picture: boolean;
+}
+
+/** Only for the form of this one event. The cookie says nothing about its content. */
+const copiedRules = ({ url }: RequestEvent, publicId: string) => ({
+  path: `/e/${publicId}/host/edit`,
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: url.protocol === 'https:'
+});
+
+/** Lets the form of a copy say once what the host has to look at. */
+export function tellCopied(event: RequestEvent, publicId: string, copied: Copied): void {
+  const value = ['copied', copied.silence && 'silence', copied.picture && 'picture'];
+  event.cookies.set(DONE_COOKIE, value.filter(Boolean).join('.'), {
+    ...copiedRules(event, publicId),
+    maxAge: MAX_AGE
+  });
+}
+
+/** Reads that again, only once. */
+export function takeCopied(event: RequestEvent, publicId: string): Copied | undefined {
+  const value = event.cookies.get(DONE_COOKIE);
+  if (value === undefined) return undefined;
+  event.cookies.delete(DONE_COOKIE, copiedRules(event, publicId));
+  const [first, ...others] = value.split('.');
+  if (first !== 'copied') return undefined;
+  return { silence: others.includes('silence'), picture: others.includes('picture') };
+}
+
 /** Reads the filter from the address. An unknown status shows everything. */
 export const statusFilter = ({ url }: RequestEvent) =>
   RESPONSE_STATUS.find((status) => status === url.searchParams.get('status'));

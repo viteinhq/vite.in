@@ -406,7 +406,7 @@ describe('a link that gives no access', () => {
       ...['/host/image', '/host/guests', '/host/guests/new', '/host/guests/export'],
       ...['/host/guests/assign', '/host/guests/certain'],
       ...['/host/print/card', '/host/print/sheet', '/host/cancel', '/host/guests/confirm'],
-      ...['/host/missing', '/reply/confirm']
+      ...['/host/missing', '/host/copy', '/reply/confirm']
     ];
     for (const cookie of ['', other.cookie, `${GUEST}=${newToken()}`]) {
       for (const page of [...pages, ...pages.map((page) => `${page}/__data.json`), '/']) {

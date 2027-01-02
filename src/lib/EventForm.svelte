@@ -19,6 +19,7 @@
   import { locales, type Locale } from './paraglide/runtime.js';
   import type { Picture } from './picture.ts';
   import { MAX_COMPANIONS, MAX_NAME } from './response.ts';
+  import { startProblems } from './start-problems.ts';
   import Button from './ui/Button.svelte';
   import Checkbox from './ui/Checkbox.svelte';
   import DateField from './ui/DateField.svelte';
@@ -80,12 +81,6 @@
   const startFields = { dateName: 'start_date', timeName: 'start_time' };
   const endFields = { dateName: 'end_date', timeName: 'end_time' };
 
-  const startProblems = {
-    missing: m.new_start_missing,
-    skipped: m.new_time_skipped,
-    past: m.new_start_past,
-    late: m.new_start_late
-  };
   const endProblems = {
     incomplete: m.new_end_incomplete,
     skipped: m.new_time_skipped,

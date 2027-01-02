@@ -9,6 +9,7 @@
   import Page from '#lib/ui/Page.svelte';
   import Facts from '../Facts.svelte';
   import type { PageProps, SubmitFunction } from './$types';
+  import AfterEvent from './AfterEvent.svelte';
   import Deadline from './Deadline.svelte';
   import Numbers from './Numbers.svelte';
   import OwnLink from './OwnLink.svelte';
@@ -71,6 +72,9 @@
         {m.reinstate_button()}
       </a>
     {/if}
+  {/if}
+  {#if data.isOver}
+    <AfterEvent keptUntil={data.facts.keptUntil ?? ''} hasList={data.hasList} />
   {/if}
   <Facts facts={data.facts} />
   {#if data.editable}
@@ -158,6 +162,11 @@
   </div>
   <OwnLink address={data.link} title={data.facts.title} />
   <p>{m.event_deletion({ date: data.facts.keptUntil ?? '' })}</p>
+  {#if data.canCopy && !data.isOver}
+    <a class="standalone" href={resolve('/e/[public_id]/host/copy', params)} data-sveltekit-reload>
+      {m.copy_title()}
+    </a>
+  {/if}
   {#if data.canCancel}
     <a class="standalone" href={resolve('/e/[public_id]/host/cancel', params)}>
       {m.cancel_button()}

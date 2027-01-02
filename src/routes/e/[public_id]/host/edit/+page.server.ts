@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { formatEventDate } from '#lib/event-time.ts';
 import type { EventValues } from '#lib/event.ts';
 import { pictureOf } from '#lib/picture.ts';
 import { rememberToken, requireHost } from '#lib/server/access.ts';
@@ -11,6 +12,7 @@ import { findOwnPicture } from '#lib/server/db/pictures.ts';
 import { eventDifferences } from '#lib/server/event-differences.ts';
 import { eventState, readEventState } from '#lib/server/event-state.ts';
 import { eventValues, movingDeadline, readEvent, timeZones } from '#lib/server/event-form.ts';
+import { takeCopied } from '#lib/server/host-page.ts';
 import { renewPreview } from '#lib/server/previews.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -31,7 +33,10 @@ export const load: PageServerLoad = async (event) => {
     values,
     timeZones: timeZones(values.timeZone),
     picture: pictureOf(publicId, await findOwnPicture(getDatabase(), hosted.id)),
-    retentionDays: readConfig().retentionDays
+    retentionDays: readConfig().retentionDays,
+    /** Right after the host has made it out of another event. */
+    copied: takeCopied(event, publicId),
+    draftUntil: formatEventDate(hosted.deleteAfter, hosted.timezone, event.locals.locale)
   };
 };
 

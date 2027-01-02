@@ -703,7 +703,7 @@
   "cookie_host": "Damit du als Gastgeber dein Event auf diesem Gerät wieder öffnen kannst.",
   "cookie_guest": "Damit du als Gast deine Antwort auf diesem Gerät wieder öffnen kannst.",
   "cookie_draft": "Damit du beim Zurückgehen wieder zu deinen letzten fünf Entwürfen kommst.",
-  "cookie_done": "Damit dir die Listen der Antworten und der erwarteten Gäste einmal bestätigen können, was du gerade geändert hast.",
+  "cookie_done": "Damit dir die Listen der Antworten und der erwarteten Gäste einmal bestätigen können, was du gerade geändert hast, und damit ein Entwurf aus einer Vorlage einmal sagt, was du prüfen solltest.",
   "cookie_locale": "Merkt sich die Sprache, die du für die Website gewählt hast.",
   "cookie_invitation_locale": "Merkt sich die Sprache, die du für eine Einladung gewählt hast.",
   "cookie_create": "Merkt sich, dass du den Zugangscode zum Erstellen eingegeben hast. Der Code selbst steht nicht darin.",
@@ -982,5 +982,47 @@
   "missing_refused": "Es ist nichts markiert.",
   "missing_group": "In die Gruppe",
   "missing_group_text": "Ein Text für alle. Namen aus deiner Liste oder aus den Antworten setzt vite.in nie ein.",
-  "missing_group_message": "Text für die Gruppe"
+  "missing_group_message": "Text für die Gruppe",
+  "copy_title": "Als Vorlage verwenden",
+  "copy_intro": "Daraus entsteht ein neuer Entwurf mit eigenem Gastgeberlink. Dieses Event bleibt, wie es ist, und wird auch nicht länger gespeichert.",
+  "copy_taken": "Das kommt mit",
+  "copy_taken_texts": "Titel, Blickfang, Beschreibung und dein Name",
+  "copy_taken_place": "Ort, Adresse, Zeitzone und Sprache",
+  "copy_taken_design": "Vorlage, Farbe und dein Bild, falls du eines hast",
+  "copy_taken_questions": "Fragen, erlaubte Begleitung und ob «Vielleicht» möglich ist",
+  "copy_left": "Das kommt nicht mit",
+  "copy_left_responses": "Antworten, Begleitung und Nachrichten",
+  "copy_left_links": "Links, Zuordnungen und Erinnerungen",
+  "copy_left_dates": "Datum, Ende, Antwortfrist und eine Absage",
+  "copy_left_guests": "Wer geantwortet hat, aber nicht unter «Erwartete Gäste» steht, kommt ebenfalls nicht mit. Diese Gäste haben ihren Namen nur für dieses eine Event angegeben.",
+  "copy_new": "Dein neues Event",
+  "copy_start": "Neuer Beginn",
+  "copy_start_hint": "Es gilt die Zeitzone {zone}. Ende und Antwortfrist trägst du danach im Formular ein.",
+  "copy_guests": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "{number} Namen übernehmen",
+        "plural=other": "{number} Namen übernehmen"
+      }
+    }
+  ],
+  "copy_guests_hint": "Mit kommen nur Name, die Angabe «Kind», Haushalt und Reihenfolge. Ob jemand zugesagt hat oder erinnert wurde, kommt nicht mit.",
+  "copy_guests_kept": "Für die übernommenen Namen gilt das Löschdatum des neuen Events. Feierst du in einem Jahr wieder, bleiben sie also gut ein Jahr länger gespeichert.",
+  "copy_button": "Neuen Entwurf erstellen",
+  "copied_done": "Dein neuer Entwurf ist da.",
+  "copied_check": "Prüfe Titel, Blickfang und Beschreibung: Oft steht dort ein Alter, ein Jahr oder ein Datum. vite.in ändert keinen Text selbst. Prüfe auch die Fragen und das Bild, du findest beides unter der Vorschau.",
+  "copied_silence": "Im alten Event galt als abgesagt, wer nicht antwortet. Jetzt steht das wieder auf «bleibt offen», weil es eine Antwortfrist braucht. Beides findest du unter «Mehr Einstellungen».",
+  "copied_deletion": "Der Entwurf wird am {date} gelöscht, wenn du ihn bis dahin weder änderst noch veröffentlichst. Ist dein Fest erst viel später, veröffentliche ihn vorher. Den Einladungslink musst du deswegen noch nicht verschicken.",
+  "copied_link": "Der Entwurf hat einen eigenen Gastgeberlink. Du findest ihn ebenfalls unter der Vorschau.",
+  "copied_picture": "Das Bild liess sich nicht übernehmen. Lade es nochmals hoch, du findest «Eigenes Bild» unter der Vorschau.",
+  "again_text": "Feierst du wieder? Bis {date} kannst du dieses Event als Vorlage verwenden. Danach ist es gelöscht.",
+  "again_list": "Oder lade die Liste der erwarteten Gäste herunter und füge sie später in ein neues Event ein. Das geht auch, wenn dieses längst gelöscht ist.",
+  "again_download": "Gästeliste herunterladen",
+  "privacy_expected_copied": "Gastgeber können die Namen ihrer Gästeliste in ein neues Event übernehmen. Dort gilt das Löschdatum des neuen Events."
 }

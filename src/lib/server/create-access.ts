@@ -37,7 +37,7 @@ export function createWait(): number {
 }
 
 /** Compares what a visitor has entered. Once it is right, their device remembers that for 30 days. */
-export function enterCreateCode({ cookies, url }: RequestEvent, form: FormData): Entered {
+function enterCreateCode({ cookies, url }: RequestEvent, form: FormData): Entered {
   const gate = current();
   if (gate === 'everybody') return 'right';
   const code = form.get('code');
@@ -53,4 +53,14 @@ export function enterCreateCode({ cookies, url }: RequestEvent, form: FormData):
     });
   }
   return entered;
+}
+
+/**
+ * Compares the code of a form. Undefined when it is right, and otherwise the problem and the status
+ * of the answer. Neither ever contains what somebody has entered.
+ */
+export function codeProblem(event: RequestEvent, form: FormData) {
+  const entered = enterCreateCode(event, form);
+  if (entered === 'right') return undefined;
+  return { status: entered === 'locked' ? 429 : 400, code: entered };
 }

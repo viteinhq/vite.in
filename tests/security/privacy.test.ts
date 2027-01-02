@@ -53,6 +53,14 @@ test.each([
   for (const part of parts) expect(text).toContain(part);
 });
 
+test.each([
+  ['en', 'names on their guest list into a new event', 'deleted together with the new event'],
+  ['de', 'Namen ihrer Gästeliste in ein neues Event', 'gilt das Löschdatum des neuen Events']
+])('says in %s that hosts can take over names into a new event', async (language, ...parts) => {
+  const text = visibleText(await page(language));
+  for (const part of parts) expect(text).toContain(part);
+});
+
 test('has the language that the visitor has chosen, like all pages but invitations', async () => {
   expect(await page('de-AT')).toContain('<html lang="de-CH">');
   expect(await page('fr')).toContain('<html lang="en-GB">');
