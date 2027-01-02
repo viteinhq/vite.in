@@ -2,14 +2,14 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { rememberToken } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { readConfig } from '#lib/server/config.ts';
-import { createWait, enterCreateCode, mayCreate } from '#lib/server/create-access.ts';
+import { codeProblem, createWait, mayCreate } from '#lib/server/create-access.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { readClock } from '#lib/server/db/clock.ts';
 import { changeDraft, createEventWithHostLink, findHostLink } from '#lib/server/db/host-links.ts';
 import { continueForm, formAddress, rememberForm } from '#lib/server/draft-form.ts';
 import { readEvent, timeZones } from '#lib/server/event-form.ts';
 import { isToken, newToken } from '#lib/server/token.ts';
-import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
   if (event.request.method !== 'POST') await continueForm(event);
@@ -26,16 +26,6 @@ export const load: PageServerLoad = async (event) => {
     operator
   };
 };
-
-/**
- * Compares the code of a form. Undefined when it is right, and otherwise the problem and the status
- * of the answer. Neither ever contains what somebody has entered.
- */
-function codeProblem(event: RequestEvent, form: FormData) {
-  const entered = enterCreateCode(event, form);
-  if (entered === 'right') return undefined;
-  return { status: entered === 'locked' ? 429 : 400, code: entered };
-}
 
 export const actions: Actions = {
   /** Stores a draft and leads to its preview. The same form again changes the draft. */

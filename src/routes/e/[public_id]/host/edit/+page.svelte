@@ -5,6 +5,7 @@
   import { m } from '#lib/paraglide/messages.js';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
+  import Copied from './Copied.svelte';
   import Differences from './Differences.svelte';
   import type { PageProps } from './$types';
 
@@ -26,6 +27,9 @@
 
 <Page wide>
   <h1>{m.edit_title()}</h1>
+  {#if data.copied && data.of === 'draft'}
+    <Copied {...data.copied} draftUntil={data.draftUntil} />
+  {/if}
   {#if form?.reason}
     <Differences
       text={form.reason === 'outdated' ? m.edit_outdated() : `${closed} ${m.edit_not_stored()}`}

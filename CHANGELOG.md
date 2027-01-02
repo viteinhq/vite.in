@@ -147,3 +147,7 @@
 - When somebody leaves a household or is removed, the page offers to revoke its links. Merging two households revokes the links of both.
 - `/privacy` mentions the new cookie, the personal links and who sees the names of a household. The example configurations for a proxy in `docs/betrieb.md` keep `/p/` out of the log. Operators with their own configuration should add it.
 - A migration adds the table `guest_link` and columns to `response`, `companion` and `event`. Existing events and responses stay as they are.
+- Hosts can use an event as a template, also when it is over or cancelled, until it is deleted. This makes a new draft with the texts, the design, the picture, the questions and the settings of the event, a new start and a host link of its own. Responses, links and the old dates never come along. An open invitation that is view only stays so in the new draft, whose form says that nobody can respond there yet. The old event stays as it is.
+- The names on the list of expected guests only come along if the host chooses so. The page says how many there are, and that they are kept until the new event is deleted. `/privacy` mentions it.
+- After copying, the form of the new draft says which texts to check, when the draft is deleted, and whether the picture is missing or silence is open again. Sending the same form twice leads to the same copy. If `CREATE_CODE` is set, copying needs the access code, too.
+- After an event, its page tells the host how to use it again before it is deleted: as a template, or with the downloaded list of expected guests.

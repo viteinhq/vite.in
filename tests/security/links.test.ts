@@ -410,7 +410,7 @@ describe('a link that gives no access', () => {
       ...['/host/image', '/host/guests', '/host/guests/new', '/host/guests/export'],
       ...['/host/guests/assign', '/host/guests/certain'],
       ...['/host/print/card', '/host/print/sheet', '/host/cancel', '/host/guests/confirm'],
-      ...['/host/missing', '/reply/confirm', '/personal', '/personal/reply'],
+      ...['/host/missing', '/host/copy', '/reply/confirm', '/personal', '/personal/reply'],
       ...['/personal/reply/confirm', '/personal/reply/delete', '/personal/reply/deleted'],
       ...['/host/personal', '/host/personal/household', '/host/personal/export']
     ];

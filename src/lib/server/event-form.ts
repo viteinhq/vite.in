@@ -49,6 +49,33 @@ interface Result {
   movingDeadline: string;
 }
 
+/** Until when an event can start. */
+function latestStart(now: Date): Date {
+  const latest = new Date(now);
+  latest.setUTCFullYear(latest.getUTCFullYear() + MAX_YEARS_AHEAD);
+  return latest;
+}
+
+/** What is wrong with a start. `now` comes from the clock of Postgres. */
+function problemOfStart(start: ReturnType<typeof toInstant>, now: Date): EventProblems['start'] {
+  if (!start) return 'missing';
+  if (start === 'skipped') return 'skipped';
+  if (start <= now) return 'past';
+  return start > latestStart(now) ? 'late' : undefined;
+}
+
+/** Reads only the start, for an event whose time zone is known. The same rules as below. */
+export function readStart(
+  { startDate, startTime }: Pick<EventValues, 'startDate' | 'startTime'>,
+  timeZone: string,
+  now: Date
+): Date | NonNullable<EventProblems['start']> {
+  const start = toInstant(startDate, startTime, timeZone);
+  const problem = problemOfStart(start, now);
+  // Only for the types: a start without a problem is a date.
+  return problem ?? (start instanceof Date ? start : 'missing');
+}
+
 /**
  * Reads the fields of a new or changed event. Never throws, whatever the form contains. `now`
  * comes from the clock of Postgres. `stored` is the event as it is now. Its deadline may have passed,
@@ -82,13 +109,9 @@ export function readEvent(form: FormData, now: Date, stored?: Pick<Event, 'rsvpD
   if (!knowsZone) problems.timeZone = true;
   // Without a time zone, only missing dates can be found.
   const zone = knowsZone ? timeZone : 'UTC';
-  const latest = new Date(now);
-  latest.setUTCFullYear(latest.getUTCFullYear() + MAX_YEARS_AHEAD);
   const start = toInstant(startDate, startTime, zone);
-  if (!start) problems.start = 'missing';
-  else if (knowsZone && start === 'skipped') problems.start = 'skipped';
-  else if (knowsZone && start <= now) problems.start = 'past';
-  else if (knowsZone && start > latest) problems.start = 'late';
+  const startProblem = problemOfStart(start, now);
+  if (startProblem && (knowsZone || startProblem === 'missing')) problems.start = startProblem;
 
   const end = endDate || endTime ? toInstant(endDate, endTime, zone) : null;
   if (end === undefined) problems.end = 'incomplete';

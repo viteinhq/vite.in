@@ -66,6 +66,7 @@
     <p>{m.privacy_guest_no()}</p>
     <p>{m.privacy_guest_by_host()}</p>
     <p>{m.privacy_expected()} {m.privacy_guest_assigned()} {m.privacy_guest_personal()}</p>
+    <p>{m.privacy_expected_copied()}</p>
     <h3>{m.privacy_host()}</h3>
     {@render list([
       m.privacy_host_event(),

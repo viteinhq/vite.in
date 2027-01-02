@@ -58,6 +58,8 @@ const RULES = {
   cancel: BEFORE_START,
   /** The host takes back the cancellation. Only until the start, which the caller checks. */
   reinstate: ['cancelled'],
+  /** The host makes a new draft out of the event. */
+  copy: PUBLISHED,
   /** The host prints the invitation. */
   print: ['open', 'closed', 'started']
 } as const satisfies Record<string, readonly Phase[]>;

@@ -6,6 +6,7 @@ import { hostToken, requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { countRepeated } from '#lib/server/db/assignments.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
+import { countExpected } from '#lib/server/db/expected.ts';
 import { countWithoutLink } from '#lib/server/db/guest-links.ts';
 import { listCrowded, readNumbers } from '#lib/server/db/guests.ts';
 import { canReinstate, pauseResponses } from '#lib/server/db/host-links.ts';
@@ -60,6 +61,10 @@ export const load: PageServerLoad = async (event) => {
     token,
     hasPreview: !!(await findPreview(getDatabase(), publicId)),
     canRetry: hosted.editable && canShow(hosted),
+    canCopy: may('copy', hosted.phase),
+    /** The start has passed, also of a cancelled event. */
+    isOver: !hosted.startsLater,
+    hasList: !hosted.startsLater && (await countExpected(getDatabase(), hosted.id)) > 0,
     /** Only for this host. The database does not know it. */
     link: `${origin}/h/${token}`
   };
