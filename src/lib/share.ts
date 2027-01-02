@@ -18,7 +18,7 @@ const SLASH = '[/\\\\]';
  * slashes, and with dots that stand for the same place.
  */
 const SECRET_LINK = new RegExp(
-  `${SLASH}${GAP}[hra](?:${GAP}(?:\\.${GAP})?${SLASH})+${GAP}` +
+  `${SLASH}${GAP}[hrpa](?:${GAP}(?:\\.${GAP})?${SLASH})+${GAP}` +
     `((?:[\\w-]${GAP}){42}[\\w-])[_-]*(?![\\w-])`,
   'g'
 );
@@ -77,18 +77,27 @@ interface Shared {
   timezone: string;
 }
 
+/** What the link in a message leads to: the invitation for everybody, also without a form, or one for a household. */
+type Destination = 'open' | 'view' | 'personal';
+const LAST_LINES = {
+  open: m.share_message_link,
+  view: m.share_message_view,
+  personal: m.link_to_reply
+};
+
 /** The text for a message, in the language of the event. The link comes after it. */
 export function shareText(
   { title, startsAt, timezone }: Shared,
   locale: Locale,
-  token: string
+  token: string,
+  destination: Destination = 'open'
 ): string {
   const date = formatEventDate(startsAt, timezone, locale);
   const time = formatEventTime(startsAt, timezone, locale);
   const lines = [
     m.share_message_title({ title }, { locale }),
     m.event_start({ date, time }, { locale }),
-    m.share_message_link({}, { locale })
+    LAST_LINES[destination]({}, { locale })
   ];
   const text = lines.join('\n');
   return leaksSecretLink(text, token) ? lines.slice(1).join('\n') : text;

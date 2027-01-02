@@ -310,7 +310,7 @@
   "question_required": "Guests who come have to answer",
   "question_required_short": "Required with yes",
   "question_optional_short": "optional",
-  "question_prepared": "“Allergies and dietary wishes” is prepared and always optional. Your guests read: “Optional. Only the host sees your answer.”",
+  "question_prepared": "“Allergies and dietary wishes” is prepared and always optional. Your guests read: “Optional. Only the host sees your answer.” With a personal link, it also names the household.",
   "questions_title": "Questions for your guests",
   "questions_intro": "Ask up to five questions if you need to know more. The fewer there are, the faster your guests respond.",
   "questions_none": "No questions yet.",
@@ -675,7 +675,7 @@
   "privacy_never": "What is not stored",
   "privacy_never_text": "{brand} stores neither your IP address nor details about your device, and does not analyse your visits. Of secret links, the database only knows a checksum. All parts of the pages come from this website, not from the servers of others.",
   "privacy_seen": "Who can see it",
-  "privacy_seen_response": "You and everybody with the host link of the event can see your response. Other guests cannot.",
+  "privacy_seen_response": "You and everybody with the host link of the event can see your response. Other guests cannot, unless they have the same personal link.",
   "privacy_seen_link": "Whoever has your response link can see, change and delete your response. Do not share it.",
   "privacy_seen_invitation": "Everybody with the invitation link can see the invitation. If it is posted in a chat, the chat also shows the title, date, name of the host and a picture.",
   "privacy_seen_draft": "Only people with the host link can see a draft.",
@@ -743,7 +743,7 @@
     }
   ],
   "expected_title": "Expected guests",
-  "expected_intro": "Note here whom you expect. You do not have to. Only people with the host link see this list, and your guests learn nothing about it.",
+  "expected_intro": "Note here whom you expect. You do not have to. Only people with the host link see the whole list. If you create a personal link for a household, it sees its own names.",
   "expected_names_only": "Only enter names, no phone numbers and nothing about anybody's health.",
   "expected_responses": "Those who have responded are not here, but under “Responses”.",
   "expected_empty": "Nobody is on the list yet.",
@@ -829,8 +829,8 @@
   "expected_export_link": "Download text file",
   "expected_export_file": "expected-guests.txt",
   "privacy_expected": "Hosts can keep a list with the names of people they expect, say who of them is a child, and note when they have last reminded you. So your name may be stored here although you have never responded.",
-  "privacy_host_expected": "If you keep a list of expected guests: their names, who of them is a child, who responds together, when you have created and changed the entries, and when you last noted a reminder.",
-  "privacy_seen_expected": "Everybody with the host link sees the list of expected guests. Guests never see it.",
+  "privacy_host_expected": "If you keep a list of expected guests: their names, who of them is a child, who responds together, when you have created and changed the entries, and when you last noted a reminder. Of personal links, vite.in only stores a checksum, which household they belong to, and when they were created or revoked.",
+  "privacy_seen_expected": "Everybody with the host link sees the list of expected guests. Whoever has a personal link sees the names of their household. Other guests never see it.",
   "assign_title": "Assign a household",
   "assign_intro": "Who on your list does this response belong to? Only you see this. Your guest does not notice it.",
   "assign_certain": "Suggestion: {names} (certain)",
@@ -902,7 +902,7 @@
   "export_household": "Household on your list",
   "expected_assign": "There you also assign responses to your list.",
   "expected_remove_assigned": "Responses that are assigned to this household stay, but no longer have one.",
-  "privacy_guest_assigned": "Hosts can note which entry on their list your response belongs to, or that it belongs to none. Only people with the host link see this.",
+  "privacy_guest_assigned": "Hosts can note which entry on their list your response belongs to, or that it belongs to none. Only people with the host link see this and, with a personal link, the household itself.",
   "reminder_title": "A little reminder: {title}",
   "reminder_open": "A short reply helps with the planning. Here is the invitation:",
   "reminder_open_until": "A short reply by {date} helps with the planning. Here is the invitation:",
@@ -982,5 +982,176 @@
   "missing_refused": "Nothing is marked.",
   "missing_group": "For the group",
   "missing_group_text": "One text for everybody. vite.in never puts in names from your list or from the responses.",
-  "missing_group_message": "Text for the group"
+  "missing_group_message": "Text for the group",
+  "personal_ended_title": "This personal link is no longer valid",
+  "personal_ended_text": "Nothing was saved. Please ask the host for a new link.",
+  "personal_only": "Please respond with your personal link.",
+  "personal_exists": "You have opened a personal link to this event on this device.",
+  "personal_show": "To your personal invitation",
+  "personal_greeting": "Hello {names}",
+  "personal_for": "Response for {name}",
+  "personal_people": "Who is coming?",
+  "personal_people_missing": "Tick at least one person.",
+  "personal_people_crowded": [
+    {
+      "declarations": ["input max", "local plural = max: plural", "local number = max: number"],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "That many people are not possible. Tick {number} person at most.",
+        "plural=other": "That many people are not possible. Tick {number} people at most."
+      }
+    }
+  ],
+  "personal_unnamed_adult": "Adult without a name",
+  "personal_unnamed_child": "Child without a name",
+  "response_shared": "Whoever has the personal link of the household can see this response, too, with the note, allergies and all other details.",
+  "question_diet_note_shared": "Optional. The host and whoever has the personal link of the household see your answer.",
+  "personal_responded": "There is already a response to this invitation.",
+  "personal_other": "The host already has a response for you. You cannot see here who it is from or what it says. You can still respond.",
+  "personal_answered": "Somebody else with this personal link has responded in the meantime. What you have entered is not saved yet. Send it again if it should replace the response.",
+  "personal_altered": "The host has changed the names in the meantime. What you have entered is not saved yet. Check who is coming, and send it again.",
+  "personal_stale": "The response has changed in the meantime, by the host or by somebody with this personal link. Below you see what counts now. What you have entered is not saved yet. Send it again if it should apply.",
+  "personal_paused": "The host is not taking new responses at the moment.",
+  "personal_full": "This event takes no more responses, because it has reached the maximum.",
+  "personal_response": "Your response",
+  "personal_first_link": "This response also has a response link. The person who responded first has it. You do not need it: with your personal link, you can see, change and delete the response at any time.",
+  "personal_delete_text": "The response is deleted at once and for good, for everybody with this personal link. The response link of the person who responded first no longer works after that either. The host is not notified.",
+  "personal_deleted_text": "The response is deleted. As long as the event takes responses, you can respond again with your personal link.",
+  "response_delete_shared": "The response also counts for everybody with the personal link of the household. They can respond again after that.",
+  "links_title": "Personal links",
+  "links_intro": "Invite single households personally. Their response then stands at the right place on your guest list at once.",
+  "links_draft": "You can create personal links once the invitation is published.",
+  "links_started": "The event has started. There are no new personal links any more.",
+  "links_cancelled": "The event is cancelled. There are no new personal links.",
+  "links_no_list": "Your guest list is empty. Only households on the list can have personal links.",
+  "links_single": "For a single household",
+  "links_single_text": "You create a single link on your guest list, at the household.",
+  "links_all": "Links for everybody",
+  "links_all_text": "Downloads a table (CSV) with the names and one new link each, for example for a mail merge.",
+  "links_all_names": "Every household sees its names exactly as they stand on your list. Check them first.",
+  "links_all_secret": "The file contains a secret link for every household. Whoever has it can respond for everybody.",
+  "links_all_once": "vite.in cannot show the links again. Keep the file safe. If it does not arrive, press the button on this page again: it is the same file with the same links. If you reload the page, further links are created.",
+  "links_all_retired": [
+    {
+      "declarations": [
+        "input count",
+        "input max",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "{number} household already has {max} valid links. The oldest one stops working there.",
+        "plural=other": "{number} households already have {max} valid links. The oldest one stops working there."
+      }
+    }
+  ],
+  "links_all_save": "Create and download links",
+  "links_all_file": "personal-links.csv",
+  "links_column_names": "Names",
+  "links_column_link": "Personal link",
+  "links_outdated": "Your guest list or the links have changed in the meantime. No links were created. Check the details and try again.",
+  "links_used": "You have already created links with this form, and something has changed in the meantime. No more were created. Create new ones if you still need them.",
+  "links_empty": "No links were created, because your guest list is empty.",
+  "links_closed": "This is no longer possible, because the event has started or is cancelled by now.",
+  "links_restrict": "Personal invitations only",
+  "links_open_now": "At the moment, people with the open invitation can respond, too.",
+  "links_restricted_now": "The open invitation can only be viewed. Only people with a personal link can respond anew. Existing responses can still be changed, and you can still enter responses.",
+  "links_restrict_text": "If you set the open invitation to “view only”, only people with a personal link can respond anew. Existing responses can still be changed.",
+  "links_without": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "{number} household has no valid personal link and cannot respond with “view only”.",
+        "plural=other": "{number} households have no valid personal link and cannot respond with “view only”."
+      }
+    }
+  ],
+  "links_without_none": "All households on your list have a valid personal link.",
+  "links_without_list": "Your guest list is empty. With “view only”, nobody can respond.",
+  "links_restrict_save": "Set to “view only”",
+  "links_reopen_save": "Allow responses with the open link",
+  "links_restrict_fixed": "This can no longer be changed.",
+  "links_restricted_done": "The open invitation is now set to “view only”.",
+  "links_reopened_done": "People can respond with the open link again.",
+  "links_revoke_all": "Revoke all personal links",
+  "links_revoke_all_text": "After that, none of the personal links so far opens an invitation any more. This takes effect at once and cannot be undone.",
+  "links_revoke_keeps": "Whoever has responded keeps access. A new personal link no longer shows that response, but begins one of its own. If you want to end that access, too, remove the response.",
+  "links_revoked": "The personal links are revoked.",
+  "links_none": "No personal link is valid at the moment.",
+  "link_title": "Personal link",
+  "link_names": "This is how the household sees its names:",
+  "link_who": "Whoever has the link can respond for the household and sees its names. If a name is not right, change it on your list first.",
+  "link_valid": [
+    {
+      "declarations": [
+        "input count",
+        "input time",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "{number} link is valid, created on {time}.",
+        "plural=other": "{number} links are valid, the last one is from {time}."
+      }
+    }
+  ],
+  "link_valid_none": "No link is valid at the moment.",
+  "link_again": "vite.in cannot show a link again. If you need it again, create another one. The earlier ones stay valid.",
+  "link_oldest": "{max} links are valid already. With the next one, the oldest stops working.",
+  "link_other": "There is already a response for this household that did not come over the personal link. The link does not show it, and there can be a second one.",
+  "link_create": "Create a personal link",
+  "link_create_more": "Create another link",
+  "link_created": "The link is created. It only appears now. Copy or share it right away.",
+  "link_outdated": "The names have changed in the meantime. No link was created. Check what the household will see, and try again.",
+  "link_used": "The link from this form is no longer valid. Create a new one if you still need it.",
+  "link_settled": "There is nothing left to remind this household of with a personal link. No link was created.",
+  "link_remind": "Remind with a personal link",
+  "link_remind_one": "Remind with a personal link: {names}",
+  "link_remind_text": "This creates another link, and you get the finished text with it.",
+  "link_remind_save": "Create a link for the reminder",
+  "link_revoke": "Revoke all links of this household",
+  "link_revoke_text": "After that, none of the personal links of this household so far opens the invitation any more. This takes effect at once and cannot be undone.",
+  "link_remove_response": "Remove response: {name}",
+  "link_to_reply": "All the details and your reply:",
+  "links_back": "To the personal links",
+  "expected_link_one": "Personal link: {names}",
+  "expected_link_valid": [
+    {
+      "declarations": [
+        "input count",
+        "input time",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "{number} personal link, created on {time}",
+        "plural=other": "{number} personal links, the last one from {time}"
+      }
+    }
+  ],
+  "expected_link_seen": "This household has a valid personal link. Whoever has it sees these names and every change to them, also people whom you add.",
+  "expected_link_stays": "The personal links of this household stay valid. Somebody who no longer belongs to it but has the link could still see and change the response of the others.",
+  "expected_link_revoke": "Revoke all links of this household at once",
+  "expected_link_revoke_hint": "Everybody needs a new link after that.",
+  "expected_link_ends": "The personal links of this household stop working then. Whoever has responded keeps access to that response.",
+  "expected_link_merge": "The personal links of both households are revoked. They need a new one after that.",
+  "assign_personal": "This response came over the personal link of the household. It belongs to it and cannot be assigned to another one as long as its links are valid.",
+  "assign_done_personal": "Over the personal link of: {names}",
+  "host_restricted": "The open invitation is set to “view only”.",
+  "share_text_view": "With this link, people can only view the invitation. To respond, they need a personal link.",
+  "share_message_view": "All the details of the invitation:",
+  "print_text_view": "The card leads to the open invitation. There, people can only view it, not respond.",
+  "print_scan_view": "See the invitation: scan the code or type in the address.",
+  "missing_personal_only": "The open invitation can only be viewed. So you remind people here with a personal link.",
+  "cookie_personal": "So that you can open your personal invitation on this device again.",
+  "privacy_guest_personal": "If you have responded over a personal link, the response also says which household and which people on the list it belongs to. Whether anybody has opened a personal link is not stored anywhere.",
+  "privacy_seen_personal": "Whoever has the personal link of a household sees its names as they stand on the list and the whole response that came over this link, also the note and allergies, and can change and delete it."
 }

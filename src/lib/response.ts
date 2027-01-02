@@ -29,6 +29,8 @@ export interface ResponseValues {
   childNames: string;
   answers: Answers;
   note: string;
+  /** Who of a household comes, see `PersonOption`. Only in its own form. */
+  people?: string[];
 }
 /** The fields that need a correction. */
 export interface ResponseProblems {
@@ -37,6 +39,8 @@ export interface ResponseProblems {
   /** `unavailable` for an answer that this guest can no longer choose. */
   status?: 'missing' | 'unavailable';
   companions?: true;
+  /** A household has chosen nobody, or more people than are possible. */
+  people?: 'missing' | 'crowded';
   adultNames?: 'many' | 'long';
   childNames?: 'many' | 'long';
   answers?: AnswerProblems;

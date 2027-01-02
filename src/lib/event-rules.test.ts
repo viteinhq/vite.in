@@ -18,6 +18,12 @@ test.each<[Action, open: boolean, closed: boolean, started: boolean, cancelled: 
   ['assign', true, true, true, true],
   // Package 2.3.
   ['remind', true, true, false, false],
+  // Package 2.4.
+  ['link', true, true, false, false],
+  ['unlink', true, true, true, true],
+  ['restrict', true, true, false, false],
+  ['openPersonally', true, true, true, true],
+  ['respondPersonally', true, false, false, false],
   // Package 1.8. The file itself stays until the event is deleted.
   ['calendar', true, true, false, true]
 ])('%s', (action, ...expected) => {
@@ -32,7 +38,12 @@ test.each<[Action, draft: boolean]>([
   ['enter', false],
   ['remove', false],
   ['assign', false],
-  ['remind', false]
+  ['remind', false],
+  ['link', false],
+  ['unlink', true],
+  ['restrict', true],
+  ['openPersonally', false],
+  ['respondPersonally', false]
 ])('%s in a draft', (action, expected) => {
   expect(may(action, 'draft')).toBe(expected);
 });

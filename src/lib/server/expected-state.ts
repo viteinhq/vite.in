@@ -7,3 +7,9 @@ import { digest } from './response-state.ts';
  */
 export const stateOfPeople = (people: StoredPerson[]): string =>
   digest(people.map(({ id, name, isChild }) => [id, name, isChild]));
+
+/** Reads it from the form of a guest. One that is missing belongs to no household. */
+export function readPeopleState(form: FormData): string {
+  const value = form.get('people_state');
+  return typeof value === 'string' ? value : '';
+}
