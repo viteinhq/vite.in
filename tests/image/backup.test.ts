@@ -285,13 +285,20 @@ exit 30`
   const home = away.HOME ?? '';
   writeFileSync(
     path.join(home, 'crontab'),
-    `#!/bin/sh\n[ "$1" = - ] && exec cat > "$HOME/jobs"\nexit 1\n`,
+    `#!/bin/sh
+if [ "$1" = -l ]; then exec cat "$HOME/jobs"; fi
+jobs=$(cat)
+echo "$jobs" > "$HOME/jobs"
+`,
     { mode: 0o755 }
   );
+  const jobs = () => readFileSync(path.join(home, 'jobs'), 'utf8');
   await shell(commands('vitein-backup-copy'), away);
-  expect(readFileSync(path.join(home, 'jobs'), 'utf8')).toBe(
-    '10 * * * * "$HOME/vitein-backup-copy"\n'
-  );
+  expect(jobs()).toBe('10 * * * * "$HOME/vitein-backup-copy"\n');
+  // Once more, for a new version of the script, and beside another job.
+  writeFileSync(path.join(home, 'jobs'), `0 1 * * * other\n${jobs()}`);
+  await shell(commands('vitein-backup-copy'), away);
+  expect(jobs()).toBe('0 1 * * * other\n10 * * * * "$HOME/vitein-backup-copy"\n');
   const copy = path.join(home, 'vitein-backup');
   expect(statSync(copy).mode & 0o777).toBe(0o700);
   for (const [name, minutes] of [
@@ -407,22 +414,30 @@ test('an update names the version that ran before, also after a return to an old
 test('cleaning up keeps the settings while the data is still there', async () => {
   const project = path.join(folder, 'trial');
   mkdirSync(project);
-  const settings = path.join(project, '.env');
-  writeFileSync(settings, '');
+  writeFileSync(path.join(project, '.env'), '');
+  for (const name of ['caddy', 'backups']) {
+    mkdirSync(path.join(folder, name), { recursive: true });
+  }
+  for (const name of ['bin/vitein-backup', 'cron/vitein']) {
+    writeFileSync(path.join(folder, name), '');
+  }
   const script = commands('docker volume rm');
   // Nothing outside of the folder of this test.
   expect(script).not.toMatch(/\s\/\S/);
-  // Removing the data fails, or Docker keeps a volume that something else uses, and only says so.
-  const used = 'if [ "$1 $2" = "volume ls" ]; then echo vitein_files; fi';
-  for (const behaviour of ['exit 1', used]) {
-    const stays = { ...pretend(['docker'], behaviour), TEST_PROJECT: project };
-    await shell(script, stays).catch(() => undefined);
-    expect(existsSync(settings)).toBe(true);
-    expect(existsSync(path.join(folder, 'backups'))).toBe(true);
-  }
+  const left = async (docker: string) => {
+    const tools = { ...pretend(['docker'], docker), TEST_PROJECT: project };
+    await shell(script, tools).catch(() => undefined);
+    return ['trial/.env', 'caddy', 'backups', 'bin/vitein-backup', 'cron/vitein'].filter((name) =>
+      existsSync(path.join(folder, name))
+    );
+  };
+  const everything = await left('exit 1');
+  expect(everything).toHaveLength(5);
+  // Docker keeps a volume that something else uses, and only says so. Only the folder gives the
+  // project its name, so this is the one in the guide.
+  const volumes = 'volume ls --quiet --filter label=com.docker.compose.project=vitein';
+  expect(await left(`if [ "$*" = "${volumes}" ]; then echo vitein_files; fi`)).toEqual(everything);
+  expect(await left('[ "$1 $2" != "volume ls" ]')).toEqual(everything);
 
-  await shell(script, { ...pretend(['docker']), TEST_PROJECT: project });
-  for (const name of ['trial', 'caddy', 'backups', 'bin/vitein-backup', 'cron/vitein']) {
-    expect({ name, there: existsSync(path.join(folder, name)) }).toEqual({ name, there: false });
-  }
+  expect(await left('exit 0')).toEqual([]);
 }, 30_000);

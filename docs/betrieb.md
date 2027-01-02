@@ -129,7 +129,8 @@ docker rm --force caddy
 docker volume rm caddy-data caddy-config
 cd /opt/vitein &&
 docker compose down --volumes --rmi local &&
-[ -z "$(docker volume ls --quiet --filter label=com.docker.compose.project=vitein)" ] &&
+left=$(docker volume ls --quiet --filter label=com.docker.compose.project=vitein) &&
+[ -z "$left" ] &&
 cd / &&
 rm -rf /opt/vitein /etc/caddy /var/backups/vitein /var/backups/vitein-restoring &&
 rm -f /usr/local/sbin/vitein-backup /etc/cron.d/vitein /root/vitein-previous /tmp/caddy-root.crt
@@ -152,7 +153,7 @@ Benutzt noch ein anderer Container ein Volume, hört der Block vor dem Löschen 
 
 Ein Backup besteht aus drei Dateien, die zusammengehören: `….dump` mit der Datenbank, `….tar` mit den Bildern und `….sha256` mit den Prüfsummen der beiden. Es entsteht jeden Tag und verschwindet nach 7 Tagen. Gelöschte Gästedaten sind so spätestens eine Woche später auch aus den Backups weg.
 
-**Einrichten:** Diesen Block einmal ausführen.
+**Einrichten:** Diesen Block auf dem Server ausführen.
 
 ```sh
 cat > /usr/local/sbin/vitein-backup <<'EOF'
@@ -193,7 +194,7 @@ vitein-backup
 - **Schutz:** Backups enthalten Namen, Antworten und Angaben zu Allergien im Klartext. Der andere Rechner braucht darum einen verschlüsselten Datenträger. Snapshots des Anbieters enthalten dieselben Daten. Auch sie dürfen höchstens 7 Tage bleiben.
 - `.env` ist nicht im Backup, siehe [Schritt 3](#3-code-holen-und-einstellen).
 
-**Kopie ausserhalb des Servers:** Fällt der Server aus, sind auch die Backups darauf weg. Darum holt sie ein anderer Rechner jede Stunde ab. Diesen Block dort einmal ausführen, mit der eigenen Domain. Es braucht `rsync`, `cron` und einen SSH-Schlüssel, der ohne Rückfrage funktioniert:
+**Kopie ausserhalb des Servers:** Fällt der Server aus, sind auch die Backups darauf weg. Darum holt sie ein anderer Rechner jede Stunde ab. Diesen Block dort ausführen, mit der eigenen Domain. Es braucht `rsync`, `cron` und einen SSH-Schlüssel, der ohne Rückfrage funktioniert:
 
 ```sh
 mkdir -p -m 700 "$HOME/vitein-backup"
@@ -205,7 +206,7 @@ rsync --archive --timeout=300 --rsh='ssh -o ConnectTimeout=30' --exclude='*.part
 clean
 EOF
 chmod 700 "$HOME/vitein-backup-copy"
-(crontab -l 2>/dev/null; echo '10 * * * * "$HOME/vitein-backup-copy"') | crontab -
+(crontab -l 2>/dev/null | grep -v vitein-backup-copy; echo '10 * * * * "$HOME/vitein-backup-copy"') | crontab -
 ```
 
 - `rsync` behält Zeit und Rechte der Dateien. Der Rechner löscht darum selbst, was fast 7 Tage alt ist, auch wenn der Server nicht mehr antwortet, und Reste einer abgebrochenen Übertragung nach ein bis zwei Stunden. In diesem Ordner darf nichts anderes liegen. So gilt dieselbe Frist, solange der Rechner läuft. War er aus, löscht er bei der nächsten vollen Stunde und zehn Minuten.
@@ -272,7 +273,7 @@ docker compose cp app:/data/. - | tar -tv --numeric-owner
 
 ## Update
 
-Vorher im `CHANGELOG.md` nachlesen, was sich ändert. Steht dort etwas zum Backup, nach dem Update den Block unter [Backup](#backup) nochmals ausführen, denn das Update ersetzt `vitein-backup` nicht. Während des Neustarts ist die App einige Sekunden nicht erreichbar.
+Vorher im `CHANGELOG.md` nachlesen, was sich ändert. Steht dort etwas zum Backup, nach dem Update unter [Backup](#backup) den Block «Einrichten» nochmals ausführen, und auf dem Rechner mit der Kopie jenen unter «Kopie ausserhalb des Servers». Das Update ersetzt diese Skripte nicht. Während des Neustarts ist die App einige Sekunden nicht erreichbar.
 
 ```sh
 cd /opt/vitein &&

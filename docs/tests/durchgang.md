@@ -1,13 +1,13 @@
 # Durchgang von Hand
 
-Protokoll zu [1.9](../specs/1.9-erstes-fest.md). Kim geht alle Abläufe auf echten Geräten durch, bevor das Paket auf `main` kommt.
+Protokoll zu [1.9](../specs/1.9-erstes-fest.md). Kim geht alle Abläufe auf echten Geräten durch, bevor das Paket freigegeben ist und echte Gäste kommen.
 
-**Stand:** Noch nicht durchgeführt. Alle Felder sind leer.
+**Stand:** Das Paket ist auf `main`. Der Durchgang ist noch nicht gemacht, alle Felder sind leer. Die Freigabe durch Kim steht noch aus.
 
 ## Vorbereitung
 - [ ] Die Instanz läuft nach [betrieb.md](../betrieb.md) über HTTPS, mit gesetztem `CREATE_CODE` und `OPERATOR_CONTACT`.
-- [ ] Sie zeigt den Stand des Zweigs. Vor dem Bauen auf dem Server `git switch claude/project-thread-xlremw` ausführen, `git rev-parse --short HEAD` nennt den Commit für die Tabelle unten. Nach dem Zusammenführen genügt das [Update](../betrieb.md#update), es wechselt selbst zu `main`.
-- [ ] Alle Angaben sind erfunden, auch Namen, Adressen und Bilder. Echte Gäste kommen erst darauf, wenn 1.9 auf `main` ist.
+- [ ] Sie zeigt den Stand von `main`. `git rev-parse --short HEAD` auf dem Server nennt den Commit für die Tabelle unten. Neuere Stände bringt das [Update](../betrieb.md#update).
+- [ ] Alle Angaben sind erfunden, auch Namen, Adressen und Bilder. Echte Gäste kommen erst, wenn dieser Durchgang gemacht ist und Kim das Paket freigegeben hat.
 - [ ] Pro Spalte gibt es ein eigenes Event mit Beginn in einigen Wochen, damit sich die Geräte nicht stören. Für die Abläufe der Gäste dient ein privates Fenster oder ein zweites Gerät.
 - [ ] Für S5 und S6 ist VoiceOver eingeschaltet, für S7 steht die Schriftgrösse auf 200 Prozent, für S8 ist die Verbindung gedrosselt, etwa mit «Langsames 4G» in den Entwicklerwerkzeugen von Chrome.
 
