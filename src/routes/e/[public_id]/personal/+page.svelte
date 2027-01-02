@@ -7,6 +7,7 @@
   import ChatPreview from '../ChatPreview.svelte';
   import Confirm from '../Confirm.svelte';
   import DateMoved from '../DateMoved.svelte';
+  import PeopleFields from '../PeopleFields.svelte';
   import ResponseForm from '../ResponseForm.svelte';
   import type { PageProps } from './$types';
 
@@ -24,6 +25,7 @@
   );
   const fields = $derived({
     ...{ values: form?.values, problems: form?.problems, household: data.household },
+    Offer: PeopleFields,
     ...{ choices: data.choices, maxCompanions: data.maxCompanions, questions: data.questions }
   });
 </script>

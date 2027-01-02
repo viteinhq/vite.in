@@ -23,7 +23,7 @@
   import TextArea from '#lib/ui/TextArea.svelte';
   import TextField from '#lib/ui/TextField.svelte';
   import CompanionFields from './CompanionFields.svelte';
-  import PeopleFields from './PeopleFields.svelte';
+  import type PeopleFields from './PeopleFields.svelte';
 
   interface Props {
     values?: ResponseValues;
@@ -47,6 +47,8 @@
      * form offers them, and nobody else can come along.
      */
     household?: { people: PersonOption[]; alone: boolean };
+    /** Offers these names. The caller brings it, so that the open invitation does not load it. */
+    Offer?: typeof PeopleFields;
     /** Everybody with the personal link of a household sees the response, too. */
     shared?: boolean;
     /** Where the form goes to, if not to its own page. */
@@ -64,6 +66,7 @@
     submitLabel,
     changes = false,
     household,
+    Offer,
     shared = household !== undefined,
     action,
     children
@@ -234,8 +237,8 @@
         error={problems.age && m.response_age_problem()}
         required
       />
-    {:else if !household.alone}
-      <PeopleFields
+    {:else if Offer && !household.alone}
+      <Offer
         people={household.people}
         chosen={values?.people}
         max={maxCompanions + 1}

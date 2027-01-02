@@ -70,7 +70,7 @@
     {level}
     calendar={calendar ? entry : undefined}
     links={facts.address ? links : undefined}
-    news={news || greeting ? latest : undefined}
+    news={greeting ? welcome : news ? latest : undefined}
   >
     {#if open && facts.reply.length > 0}
       <p>{facts.reply.join(' ')}</p>
@@ -93,8 +93,12 @@
   </Invitation>
 </div>
 
+{#snippet welcome()}
+  <p class="greeting">{greeting}</p>
+  {@render latest()}
+{/snippet}
+
 {#snippet latest()}
-  {#if greeting}<p class="greeting">{greeting}</p>{/if}
   {#if news}<News {news} {locale} />{/if}
 {/snippet}
 

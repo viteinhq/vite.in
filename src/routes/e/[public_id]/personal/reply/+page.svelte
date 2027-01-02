@@ -8,6 +8,7 @@
   import Confirm from '../../Confirm.svelte';
   import DateMoved from '../../DateMoved.svelte';
   import Facts from '../../Facts.svelte';
+  import PeopleFields from '../../PeopleFields.svelte';
   import ResponseForm from '../../ResponseForm.svelte';
   import ResponseRow from '../../ResponseRow.svelte';
   import type { PageProps } from './$types';
@@ -73,6 +74,7 @@
       problems={form?.problems}
       rejected={form !== null && form.notice === undefined}
       household={data.household}
+      Offer={PeopleFields}
       choices={data.choices}
       maxCompanions={data.maxCompanions}
       questions={data.questions}
