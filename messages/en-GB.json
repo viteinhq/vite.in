@@ -703,7 +703,7 @@
   "cookie_host": "So that you can open your event on this device again as its host.",
   "cookie_guest": "So that you can open your response on this device again as a guest.",
   "cookie_draft": "So that going back leads you to your last five drafts again.",
-  "cookie_done": "So that the lists of responses and of expected guests can confirm once what you have just changed.",
+  "cookie_done": "So that the lists of responses and of expected guests can confirm once what you have just changed, and so that a draft made from a template can say once what to check.",
   "cookie_locale": "Remembers the language that you have chosen for the website.",
   "cookie_invitation_locale": "Remembers the language that you have chosen for an invitation.",
   "cookie_create": "Remembers that you have entered the access code for creating invitations. It does not contain the code itself.",
@@ -982,5 +982,47 @@
   "missing_refused": "Nothing is marked.",
   "missing_group": "For the group",
   "missing_group_text": "One text for everybody. vite.in never puts in names from your list or from the responses.",
-  "missing_group_message": "Text for the group"
+  "missing_group_message": "Text for the group",
+  "copy_title": "Use as a template",
+  "copy_intro": "This makes a new draft with a host link of its own. This event stays as it is, and is not kept any longer.",
+  "copy_taken": "What comes along",
+  "copy_taken_texts": "Title, highlight, description and your name",
+  "copy_taken_place": "Place, address, time zone and language",
+  "copy_taken_design": "Template, colour and your picture, if you have one",
+  "copy_taken_questions": "Questions, how many people guests may bring, and whether “Maybe” is possible",
+  "copy_left": "What does not come along",
+  "copy_left_responses": "Responses, companions and messages",
+  "copy_left_links": "Links, assignments and reminders",
+  "copy_left_dates": "Date, end, deadline and a cancellation",
+  "copy_left_guests": "Guests who have responded but are not among the “Expected guests” do not come along either. They gave their name for this one event only.",
+  "copy_new": "Your new event",
+  "copy_start": "New start",
+  "copy_start_hint": "The time zone is {zone}. You enter the end and the deadline in the form afterwards.",
+  "copy_guests": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "Take over {number} name",
+        "plural=other": "Take over {number} names"
+      }
+    }
+  ],
+  "copy_guests_hint": "Only the name, the note “child”, the household and the order come along. Who has accepted or was reminded does not.",
+  "copy_guests_kept": "The names that you take over are kept until the new event is deleted. If you celebrate again in a year, they are stored for a good year longer.",
+  "copy_button": "Create a new draft",
+  "copied_done": "Your new draft is ready.",
+  "copied_check": "Check the title, the highlight and the description: they often contain an age, a year or a date. vite.in changes no text on its own. Check the questions and the picture, too. You find both below the preview.",
+  "copied_silence": "In the old event, guests who did not respond counted as not coming. This is back to “stay open”, because it needs a deadline. You find both under “More settings”.",
+  "copied_deletion": "The draft will be deleted on {date} unless you change or publish it before then. If your event is much later, publish it before that day. You do not have to send the invitation link yet.",
+  "copied_link": "The draft has a host link of its own. You find it below the preview, too.",
+  "copied_picture": "The picture could not be copied. Upload it again. You find “Your own picture” below the preview.",
+  "again_text": "Celebrating again? You can use this event as a template until {date}. After that, it is deleted.",
+  "again_list": "Or download the list of expected guests and paste it into a new event later. That also works when this one is long deleted.",
+  "again_download": "Download the guest list",
+  "privacy_expected_copied": "Hosts can take over the names on their guest list into a new event. There, the names are deleted together with the new event."
 }

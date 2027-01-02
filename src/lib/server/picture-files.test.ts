@@ -11,6 +11,7 @@ import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { useFolder } from '../../../tests/folder.ts';
 import {
+  copyFiles,
   deleteStoredFile,
   fileNamesOf,
   folderProblem,
@@ -97,4 +98,38 @@ test('reports a problem once, until it changes or is over', () => {
   expect(log.mock.calls.map(([text]) => /\(code (\w+)\)$/.exec(String(text))?.[1])).toEqual([
     ...['EACCES', 'ENOSPC', 'ENOSPC']
   ]);
+});
+
+test('copies files as they are, and leaves the old ones alone', async () => {
+  const [from, to] = [newName(), newName()];
+  const large = new Uint8Array(300_000).map((_, index) => index % 251);
+  await writeFiles(folder, [{ fileName: from, content: large }]);
+  expect(await copyFiles(folder, [{ from, to }])).toBeUndefined();
+  for (const name of [from, to]) expect(await readStoredFile(folder, name)).toEqual(large);
+  expect(statSync(path.join(folder, to)).mode & 0o777).toBe(0o600);
+});
+
+test('copies nothing that is missing, a link or not its own, and never over a file', async () => {
+  const [from, existing, link] = [newName(), newName(), newName()];
+  const target = path.join(folder, 'target');
+  writeFileSync(target, 'secret');
+  symlinkSync(target, path.join(folder, link));
+  await writeFiles(
+    folder,
+    [from, existing].map((fileName) => ({ fileName, content }))
+  );
+  const before = readdirSync(folder).sort();
+  for (const [files, problem] of [
+    [{ from: newName(), to: newName() }, 'gone'],
+    [{ from: link, to: newName() }, 'gone'],
+    [{ from: '../secret', to: newName() }, 'unknown'],
+    [{ from, to: '../secret' }, 'unknown'],
+    [{ from, to: existing }, 'EEXIST'],
+    [{ from, to: link }, 'EEXIST']
+  ] as const) {
+    expect(await copyFiles(folder, [files])).toBe(problem);
+  }
+  expect(readdirSync(folder).sort()).toEqual(before);
+  expect(readFileSync(target, 'utf8')).toBe('secret');
+  expect(await copyFiles(path.join(folder, 'missing'), [{ from, to: newName() }])).toBe('gone');
 });

@@ -87,6 +87,44 @@ export async function writeFiles(
   }
 }
 
+/** A link in the folder leads nowhere. Undefined when there is no such file. */
+async function openStored(file: string) {
+  try {
+    return await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (error) {
+    if (['ENOENT', 'ELOOP'].includes(codeOf(error))) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * Copies files as they are. Like those of `writeFiles`, the new ones must not exist yet and are
+ * complete on the disk when this returns. `gone` when there is nothing to copy, and otherwise the
+ * code of the problem, if there is one.
+ */
+export async function copyFiles(
+  folder: string,
+  files: { from: string; to: string }[]
+): Promise<string | undefined> {
+  const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW } = constants;
+  try {
+    for (const { from, to } of files) {
+      const [source, target] = [pathOf(folder, from), pathOf(folder, to)];
+      if (!source || !target) return 'unknown';
+      await using stored = await openStored(source);
+      if (!stored) return 'gone';
+      await using copy = await open(target, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600);
+      // In pieces, so that it needs no memory for the whole file.
+      await copy.writeFile(stored.createReadStream({ autoClose: false }));
+      await copy.sync();
+    }
+    await syncFolder(folder);
+    return undefined;
+  } catch (error) {
+    return codeOf(error);
+  }
+}
+
 /** Undefined when there is no such file. */
 export async function readStoredFile(
   folder: string,
@@ -94,14 +132,8 @@ export async function readStoredFile(
 ): Promise<Uint8Array<ArrayBuffer> | undefined> {
   const file = pathOf(folder, fileName);
   if (!file) return undefined;
-  try {
-    // A link in the folder leads nowhere.
-    await using handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
-    return new Uint8Array(await handle.readFile());
-  } catch (error) {
-    if (['ENOENT', 'ELOOP'].includes(codeOf(error))) return undefined;
-    throw error;
-  }
+  await using handle = await openStored(file);
+  return handle && new Uint8Array(await handle.readFile());
 }
 
 /** Returns the code of the problem. One that is already gone is none. */

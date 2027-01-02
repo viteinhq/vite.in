@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   MAX_EXPECTED,
@@ -57,6 +57,16 @@ export async function listExpected(
     else households.set(row.id, { ...row, people: [person] });
   }
   return [...households.values()];
+}
+
+/** How many people the host expects. */
+export async function countExpected(db: NodePgDatabase, eventId: string): Promise<number> {
+  const [found] = await db
+    .select({ people: count() })
+    .from(invitee)
+    .innerJoin(household, eq(household.id, invitee.householdId))
+    .where(eq(household.eventId, eventId));
+  return found?.people ?? 0;
 }
 
 /** Whether the host has assigned a response to this household. */
