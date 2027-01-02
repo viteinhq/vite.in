@@ -14,6 +14,10 @@ const BEFORE_START = ['open', 'closed'] as const;
 const RULES = {
   /** A guest responds for the first time. */
   respond: ['open'],
+  /** Somebody responds with a personal link for their household. */
+  respondPersonally: ['open'],
+  /** A personal link shows the invitation. */
+  openPersonally: PUBLISHED,
   /** A guest changes the own response. While it is `closed`, see also `response-rules.ts`. */
   change: BEFORE_START,
   /** A guest agrees to the new date. */
@@ -34,6 +38,12 @@ const RULES = {
   expect: ['draft', 'open', 'closed', 'started'],
   /** The host takes people off this list. */
   strike: PHASES,
+  /** The host creates personal links. */
+  link: BEFORE_START,
+  /** The host revokes personal links. */
+  unlink: PHASES,
+  /** The host decides whether the open link takes responses, or only shows the invitation. */
+  restrict: ['draft', ...BEFORE_START],
   /** The host removes the picture. */
   removePicture: PHASES,
   /**
@@ -48,6 +58,8 @@ const RULES = {
   cancel: BEFORE_START,
   /** The host takes back the cancellation. Only until the start, which the caller checks. */
   reinstate: ['cancelled'],
+  /** The host makes a new draft out of the event. */
+  copy: PUBLISHED,
   /** The host prints the invitation. */
   print: ['open', 'closed', 'started']
 } as const satisfies Record<string, readonly Phase[]>;

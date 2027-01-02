@@ -31,7 +31,7 @@ export interface Right {
 }
 
 /** The rights of a host. Every function that takes a token checks it again. */
-const validLink = (token: string) =>
+export const validLink = (token: string) =>
   and(eq(hostLink.tokenHash, hashToken(token)), isNull(hostLink.revokedAt), notExpired);
 
 const startsLater = sql<boolean>`${event.startsAt} > now()`;

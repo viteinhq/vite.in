@@ -131,6 +131,7 @@ const pages = () => [
   ),
   `${invitation}/host/expected/remove`,
   `${invitation}/host/missing`,
+  `${invitation}/host/copy`,
   `${invitation}/reply/confirm`,
   `${invitation}/reply/delete`
 ];

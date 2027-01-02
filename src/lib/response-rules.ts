@@ -29,6 +29,14 @@ export const statusChoices = (rules: ResponseRules, stored?: Stored): ResponseSt
     return status !== 'maybe' || rules.allowMaybe;
   });
 
+/**
+ * How many people may come along with somebody who responds. A household of several people comes as
+ * the host has listed it, and brings nobody else. `household` is the number of its people, for a
+ * response over its personal link.
+ */
+export const companionsAllowed = (maxCompanions: number, household?: number): number =>
+  household !== undefined && household > 1 ? household - 1 : maxCompanions;
+
 /** How many people a guest can bring. Never fewer than are stored. */
 export function companionLimit(rules: ResponseRules, stored?: Stored): number {
   const already = stored ? stored.companionAdults + stored.companionChildren : 0;

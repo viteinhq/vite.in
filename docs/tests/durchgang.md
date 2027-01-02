@@ -60,7 +60,8 @@ Ein leeres Feld heisst: noch nicht geprüft.
 | H19 | Termin ändern | Datum verschieben, Text zum Verschicken ansehen |  |  |  |  |  |  |  |  |
 | H20 | Event absagen | Mit Nachricht, die Einladung zeigt sie |  |  |  |  |  |  |  |  |
 | H21 | Absage zurücknehmen | Die Einladung gilt wieder |  |  |  |  |  |  |  |  |
-| H22 | Event löschen | Mit Rückfrage. Als Letztes, nach den Abläufen der Gäste |  |  |  |  |  |  |  |  |
+| H22 | Als Vorlage verwenden | Mit neuem Beginn. Das Formular öffnet sich mit den Hinweisen, und das alte Event ist unverändert |  |  |  |  |  |  |  |  |
+| H23 | Event löschen | Mit Rückfrage. Als Letztes, nach den Abläufen der Gäste |  |  |  |  |  |  |  |  |
 
 ### Gast
 

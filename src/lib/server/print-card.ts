@@ -29,6 +29,8 @@ export interface PrintCard {
   /** The full address of the invitation, and the same as a code. */
   invitation: string;
   code: QrCode;
+  /** People can respond there, and not only view it. */
+  canReply: boolean;
   /** How large the text is, see `SIZES`. */
   size: number;
 }
@@ -138,6 +140,7 @@ export async function printCard(event: RequestEvent<{ public_id: string }>) {
     ...{
       invitation,
       code: qrCode(invitation),
+      canReply: hosted.openReplies,
       size: sizeFor(
         title,
         blocks.filter((block) => block != null)

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { answersTo, useParty, type Party } from '../party.ts';
 import { expectedOf } from '../expected.ts';
+import { personalOf } from '../personal.ts';
 import { request } from '../http.ts';
 import { visibleText } from '../text.ts';
 
@@ -53,6 +54,14 @@ test.each([
   for (const part of parts) expect(text).toContain(part);
 });
 
+test.each([
+  ['en', 'names on their guest list into a new event', 'deleted together with the new event'],
+  ['de', 'Namen ihrer Gästeliste in ein neues Event', 'gilt das Löschdatum des neuen Events']
+])('says in %s that hosts can take over names into a new event', async (language, ...parts) => {
+  const text = visibleText(await page(language));
+  for (const part of parts) expect(text).toContain(part);
+});
+
 test('has the language that the visitor has chosen, like all pages but invitations', async () => {
   expect(await page('de-AT')).toContain('<html lang="de-CH">');
   expect(await page('fr')).toContain('<html lang="en-GB">');
@@ -94,6 +103,8 @@ describe('the cookies', () => {
     watch((await party.respond(event.address)).answer);
     watch(await party.enter(event));
     watch(await expectedOf(party).paste(event, 'Ada'));
+    const { token: personal } = await personalOf(party).create(event, 'Ada');
+    watch(await party.get(`/p/${personal}`));
     watch(await party.post('/locale', { locale: 'de-CH', page: '/' }));
     watch(await party.post('/locale', { locale: 'de-CH', page: event.address }));
   });
@@ -102,7 +113,7 @@ describe('the cookies', () => {
     const names = [...(await page()).matchAll(/<dt[^>]*><code[^>]*>([\w-]+)<\/code>/g)].map(
       ([, name]) => name
     );
-    expect(seen.size).toBe(7);
+    expect(seen.size).toBe(8);
     expect(names.sort()).toEqual([...seen.keys()].sort());
   });
 
@@ -115,7 +126,7 @@ describe('the cookies', () => {
     };
     const days = (name: string) => Math.round((seen.get(name) ?? 0) / DAY);
     // The test for its longest time is `links.test.ts`.
-    for (const name of ['host_token', 'response_token']) {
+    for (const name of ['host_token', 'response_token', 'personal_token']) {
       expect(about(name)).toContain('Until the event is deleted, at most 400 days');
     }
     expect(days('create_access')).toBe(30);

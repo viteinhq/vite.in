@@ -7,7 +7,8 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
-import { newToken } from '#lib/server/token.ts';
+import * as schema from '#lib/server/db/schema.ts';
+import { hashToken, newToken } from '#lib/server/token.ts';
 import { freePort } from '../app.ts';
 import { newResponseInput, respondTo } from '../response.ts';
 import { request } from '../http.ts';
@@ -110,6 +111,7 @@ afterAll(async () => {
 
 test('the proxy of the guide keeps secret links out of its log', async () => {
   const [host, guest, unknown] = [newToken(), newToken(), newToken()];
+  const household = newToken();
   const database = drizzle({ client: pool });
   const event = await createEventWithHostLink(
     database,
@@ -127,7 +129,17 @@ test('the proxy of the guide keeps secret links out of its log', async () => {
   );
   const page = `/e/${event?.publicId}`;
   await respondTo(database, event?.publicId ?? '', guest, newResponseInput());
-  const links = [`/h/${host}`, `/r/${guest}`];
+  const [family] = await database
+    .insert(schema.household)
+    .values({ eventId: event?.id ?? '', position: 1 })
+    .returning();
+  await database
+    .insert(schema.invitee)
+    .values({ householdId: family?.id ?? '', name: 'Ada', position: 1 });
+  await database.insert(schema.guestLink).values({
+    ...{ eventId: event?.id ?? '', householdId: family?.id, tokenHash: hashToken(household) }
+  });
+  const links = [`/h/${host}`, `/r/${guest}`, `/p/${household}`];
 
   // The first visit may come without https. The proxy answers it on its own.
   for (const link of links) {
@@ -137,6 +149,7 @@ test('the proxy of the guide keeps secret links out of its log', async () => {
   }
   expect((await visit(`/h/${host}`)).location).toBe(`${page}/host`);
   expect((await visit(`/r/${guest}`)).location).toBe(`${page}/reply`);
+  expect((await visit(`/p/${household}`)).location).toBe(`${page}/personal`);
 
   // The language switch on the page about an unknown link.
   const { status, body } = await visit(`/h/${unknown}`);
@@ -158,6 +171,10 @@ test('the proxy of the guide keeps secret links out of its log', async () => {
     ...[
       `/%68/${host}`,
       `/%72/${guest}`,
+      `/%70/${household}`,
+      `/P/${household}`,
+      `/%50/${household}`,
+      `/p%2F${household}`,
       `/H/${host}`,
       `/%48/${host}`,
       `/h%2F${host}`,
@@ -173,7 +190,8 @@ test('the proxy of the guide keeps secret links out of its log', async () => {
       `/?next=%5C%68%5C${host}`
     ],
     // Encoded more than once.
-    ...[`/%2568/${host}`, `/h%252F${host}`, `/?next=%25252Fr%25252F${guest}`]
+    ...[`/%2568/${host}`, `/h%252F${host}`, `/?next=%25252Fr%25252F${guest}`],
+    ...[`/%2570/${household}`, `/?next=%2Fp%2F${household}`, `/p/${household}/__data.json`]
   ];
   for (const address of spellings) await visit(address);
   // The app keeps browsers from sending this, other programs may do so.
@@ -189,13 +207,16 @@ test('the proxy of the guide keeps secret links out of its log', async () => {
   );
 
   const lines = (await docker(['logs', proxy])).split('\n');
-  const revealing = lines.filter((line) => [host, guest, unknown].some((it) => line.includes(it)));
+  const revealing = lines.filter((line) =>
+    [host, guest, household, unknown].some((it) => line.includes(it))
+  );
   expect(revealing.length).toBe(0);
   // Proves that every kind of entry exists.
   const has = (...parts: string[]) =>
     lines.some((line) => parts.every((part) => line.includes(part)));
   expect(has('http.log.access', '"uri":"/h/-"', '"status":303')).toBe(true);
   expect(has('http.log.access', '"uri":"/r/-"', '"status":303')).toBe(true);
+  expect(has('http.log.access', '"uri":"/p/-"', '"status":303')).toBe(true);
   expect(has('http.log.error', '"uri":"/h/-"')).toBe(true);
   expect(has('http.log.access', '"uri":"/?next=/h/-"')).toBe(true);
   expect(has('http.log.access', '"uri":"/e/referer"', '"status":404')).toBe(true);

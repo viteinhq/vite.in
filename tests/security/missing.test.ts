@@ -166,7 +166,7 @@ describe('the texts for guests', () => {
         expect(text).toContain('Garden party');
         expect(text).not.toMatch(/Hidden|Muster|Beispiel|Uncle|Companion/);
         for (const { token } of [party, ...guests]) expect(text.includes(token)).toBe(false);
-        expect(text).not.toMatch(/\/[hr]\//);
+        expect(text).not.toMatch(/\/[hpr]\//);
       }
       for (const text of await it.texts(party)) {
         // The link of the invitation stands at the end, and there is no other one.

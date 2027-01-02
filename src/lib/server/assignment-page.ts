@@ -22,13 +22,15 @@ export function readHousehold(form: FormData): { id: string; state: string } | u
 
 /** What a row of the list says. Undefined while the host has no list. */
 export function viewOf(
-  response: { id: string; householdId: string | null; notOnList: boolean },
+  response: { id: string; householdId: string | null; notOnList: boolean; isPersonal?: boolean },
   { households, suggestions }: ListOfHost
 ): AssignmentView | undefined {
   if (households.size === 0) return undefined;
   if (response.notOnList) return { kind: 'nobody' };
   const assigned = households.get(response.householdId ?? '');
-  if (assigned) return { kind: 'assigned', people: assigned.people };
+  if (assigned) {
+    return { kind: response.isPersonal ? 'personal' : 'assigned', people: assigned.people };
+  }
   const suggestion = suggestions.get(response.id);
   if (!suggestion) return { kind: 'none' };
   const household = households.get(suggestion.households[0] ?? '');

@@ -74,13 +74,14 @@
       maxCompanions={data.maxCompanions}
       questions={data.questions}
       submitLabel={m.response_change()}
+      shared={data.shared}
       changes
     >
       <input type="hidden" name="id" value={data.id} />
       <input type="hidden" name="state" value={state} />
       <input type="hidden" name="date_state" value={form?.dateOf ?? data.dateState} />
     </ResponseForm>
-    {#if !data.full && !data.paused}
+    {#if !data.full && !data.paused && data.openReplies}
       <a class="standalone" href={resolve('/e/[public_id]', params)}>
         {m.response_another()}
       </a>

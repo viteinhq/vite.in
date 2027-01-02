@@ -30,6 +30,11 @@ test('the text has the language of the event', () => {
   );
 });
 
+test('the text before a link says what it leads to', () => {
+  expect(shareText(event, 'de-CH', TOKEN, 'view')).toMatch(/\nAlles Weitere zur Einladung:$/);
+  expect(shareText(event, 'de-CH', TOKEN, 'personal')).toMatch(/\nAlle Details und eure Antwort:$/);
+});
+
 test('the link to WhatsApp contains the text and the invitation, whatever is in it', () => {
   for (const text of ['A & B #1 + 50% = ?', '\u{1F389} День\n"<b>"', 'a\ud83c', '']) {
     const href = whatsAppLink(text, INVITATION);
@@ -53,6 +58,8 @@ test.each([
   ],
   ['of another event', 'https://party.example/h/' + 'z'.repeat(43)],
   ['of a guest', 'https://party.example/r/' + 'z'.repeat(43)],
+  ['of a household', 'https://party.example/p/' + 'z'.repeat(43)],
+  ['of a household, over two lines', `https://a.example/p/${'z'.repeat(20)}\n${'z'.repeat(23)}`],
   ['of a guest, with text in the next line', `https://a.example/r/${'z'.repeat(43)}\nHello`],
   ['of a guest, with something behind it', `https://a.example/r/${'z'.repeat(43)}?a=b`],
   ['of a guest, over two lines', `https://a.example/r/${'z'.repeat(20)}\n${'z'.repeat(23)}`],

@@ -1,0 +1,877 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ed32e342-4794-4dc1-9da0-27fb19dce8d4",
+  "prevIds": [
+    "0615e52e-5f5b-40e2-801e-2c6c0119921a"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "guest_link"
+      ],
+      "writes": [
+        "s|tbl|public.guest_link",
+        "n|tbl|public.guest_link",
+        "e|tbl|public.guest_link",
+        "n|rel|public.guest_link",
+        "n|type|public.guest_link",
+        "n|rel|public.guest_link_pkey",
+        "n|rel|public.guest_link_token_hash_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "companion",
+        "invitee_id"
+      ],
+      "writes": [
+        "s|col|public.companion.invitee_id",
+        "n|col|public.companion.invitee_id",
+        "e|col|public.companion.invitee_id"
+      ],
+      "reads": [
+        "n|tbl|public.companion",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "open_replies"
+      ],
+      "writes": [
+        "s|col|public.event.open_replies",
+        "n|col|public.event.open_replies",
+        "e|col|public.event.open_replies"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "response",
+        "via_household_id"
+      ],
+      "writes": [
+        "s|col|public.response.via_household_id",
+        "n|col|public.response.via_household_id",
+        "e|col|public.response.via_household_id"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "response",
+        "invitee_id"
+      ],
+      "writes": [
+        "s|col|public.response.invitee_id",
+        "n|col|public.response.invitee_id",
+        "e|col|public.response.invitee_id"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "response"
+      ],
+      "writes": [
+        "s|uq|public.response.response_via_household_id_key",
+        "n|uq|public.response.response_via_household_id_key",
+        "e|uq|public.response.response_via_household_id_key",
+        "n|con|public.response.response_via_household_id_key",
+        "n|rel|public.response_via_household_id_key"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|col|public.response.via_household_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "companion",
+        "companion_invitee_id_index"
+      ],
+      "writes": [
+        "s|idx|public.companion_invitee_id_index",
+        "n|idx|public.companion_invitee_id_index",
+        "e|idx|public.companion_invitee_id_index",
+        "n|rel|public.companion_invitee_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.companion",
+        "n|sch|public",
+        "n|col|public.companion.invitee_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "guest_link",
+        "guest_link_event_id_index"
+      ],
+      "writes": [
+        "s|idx|public.guest_link_event_id_index",
+        "n|idx|public.guest_link_event_id_index",
+        "e|idx|public.guest_link_event_id_index",
+        "n|rel|public.guest_link_event_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.guest_link",
+        "n|sch|public",
+        "n|col|public.guest_link.event_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "guest_link",
+        "guest_link_household_id_index"
+      ],
+      "writes": [
+        "s|idx|public.guest_link_household_id_index",
+        "n|idx|public.guest_link_household_id_index",
+        "e|idx|public.guest_link_household_id_index",
+        "n|rel|public.guest_link_household_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.guest_link",
+        "n|sch|public",
+        "n|col|public.guest_link.household_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "guest_link",
+        "guest_link_response_id_index"
+      ],
+      "writes": [
+        "s|idx|public.guest_link_response_id_index",
+        "n|idx|public.guest_link_response_id_index",
+        "e|idx|public.guest_link_response_id_index",
+        "n|rel|public.guest_link_response_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.guest_link",
+        "n|sch|public",
+        "n|col|public.guest_link.response_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "response",
+        "response_invitee_id_index"
+      ],
+      "writes": [
+        "s|idx|public.response_invitee_id_index",
+        "n|idx|public.response_invitee_id_index",
+        "e|idx|public.response_invitee_id_index",
+        "n|rel|public.response_invitee_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|col|public.response.invitee_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "companion"
+      ],
+      "writes": [
+        "s|fk|public.companion.companion_invitee_id_invitee_id_fkey",
+        "n|fk|public.companion.companion_invitee_id_invitee_id_fkey",
+        "e|fk|public.companion.companion_invitee_id_invitee_id_fkey",
+        "n|con|public.companion.companion_invitee_id_invitee_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.companion",
+        "n|sch|public",
+        "n|tbl|public.invitee",
+        "n|sch|public",
+        "n|col|public.companion.invitee_id",
+        "n|col|public.invitee.id",
+        "e|uniqueness|public.invitee.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "guest_link"
+      ],
+      "writes": [
+        "s|fk|public.guest_link.guest_link_event_id_event_id_fkey",
+        "n|fk|public.guest_link.guest_link_event_id_event_id_fkey",
+        "e|fk|public.guest_link.guest_link_event_id_event_id_fkey",
+        "n|con|public.guest_link.guest_link_event_id_event_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.guest_link",
+        "n|sch|public",
+        "n|tbl|public.event",
+        "n|sch|public",
+        "n|col|public.guest_link.event_id",
+        "n|col|public.event.id",
+        "e|uniqueness|public.event.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "guest_link"
+      ],
+      "writes": [
+        "s|fk|public.guest_link.guest_link_event_id_household_id_household_event_id_id_fkey",
+        "n|fk|public.guest_link.guest_link_event_id_household_id_household_event_id_id_fkey",
+        "e|fk|public.guest_link.guest_link_event_id_household_id_household_event_id_id_fkey",
+        "n|con|public.guest_link.guest_link_event_id_household_id_household_event_id_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.guest_link",
+        "n|sch|public",
+        "n|tbl|public.household",
+        "n|sch|public",
+        "n|col|public.guest_link.event_id",
+        "n|col|public.guest_link.household_id",
+        "n|col|public.household.event_id",
+        "n|col|public.household.id",
+        "e|uniqueness|public.household.event_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "guest_link"
+      ],
+      "writes": [
+        "s|fk|public.guest_link.guest_link_event_id_response_id_response_event_id_id_fkey",
+        "n|fk|public.guest_link.guest_link_event_id_response_id_response_event_id_id_fkey",
+        "e|fk|public.guest_link.guest_link_event_id_response_id_response_event_id_id_fkey",
+        "n|con|public.guest_link.guest_link_event_id_response_id_response_event_id_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.guest_link",
+        "n|sch|public",
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|col|public.guest_link.event_id",
+        "n|col|public.guest_link.response_id",
+        "n|col|public.response.event_id",
+        "n|col|public.response.id",
+        "e|uniqueness|public.response.event_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "response"
+      ],
+      "writes": [
+        "s|fk|public.response.response_invitee_id_invitee_id_fkey",
+        "n|fk|public.response.response_invitee_id_invitee_id_fkey",
+        "e|fk|public.response.response_invitee_id_invitee_id_fkey",
+        "n|con|public.response.response_invitee_id_invitee_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|tbl|public.invitee",
+        "n|sch|public",
+        "n|col|public.response.invitee_id",
+        "n|col|public.invitee.id",
+        "e|uniqueness|public.invitee.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "response"
+      ],
+      "writes": [
+        "s|fk|public.response.response_event_id_via_household_id_household_event_id_id_fkey",
+        "n|fk|public.response.response_event_id_via_household_id_household_event_id_id_fkey",
+        "e|fk|public.response.response_event_id_via_household_id_household_event_id_id_fkey",
+        "n|con|public.response.response_event_id_via_household_id_household_event_id_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|tbl|public.household",
+        "n|sch|public",
+        "n|col|public.response.event_id",
+        "n|col|public.response.via_household_id",
+        "n|col|public.household.event_id",
+        "n|col|public.household.id",
+        "e|uniqueness|public.household.event_id.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "response"
+      ],
+      "writes": [
+        "s|ck|public.response.response_via_household_check",
+        "n|ck|public.response.response_via_household_check",
+        "e|ck|public.response.response_via_household_check",
+        "n|con|public.response.response_via_household_check"
+      ],
+      "reads": [
+        "n|tbl|public.response",
+        "n|sch|public",
+        "n|col|public.response.via_household_id",
+        "n|col|public.response.not_on_list",
+        "n|col|public.response.household_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "guest_link",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "companion",
+        "name": "invitee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event",
+        "name": "open_replies",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "event_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "household_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "response_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "token_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "revoked_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "via_household_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "invitee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "companion",
+        "name": "companion_invitee_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "invitee_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "guest_link_event_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "event_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "guest_link_household_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "household_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "guest_link_response_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "response_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "response_invitee_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "invitee_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "companion",
+        "name": "companion_invitee_id_invitee_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "invitee_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "invitee",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "guest_link_event_id_event_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "event_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "event",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "guest_link_event_id_household_id_household_event_id_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "event_id",
+          "household_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "household",
+        "columnsTo": [
+          "event_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "guest_link_event_id_response_id_response_event_id_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "event_id",
+          "response_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "response",
+        "columnsTo": [
+          "event_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "response_invitee_id_invitee_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "invitee_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "invitee",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "response_event_id_via_household_id_household_event_id_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "event_id",
+          "via_household_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "household",
+        "columnsTo": [
+          "event_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "guest_link_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "guest_link_token_hash_key",
+        "nameExplicit": false,
+        "columns": [
+          "token_hash"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "response_via_household_id_key",
+        "nameExplicit": false,
+        "columns": [
+          "via_household_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_link",
+        "name": "guest_link_target_check",
+        "value": "(\"household_id\" is null) <> (\"response_id\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "response",
+        "name": "response_via_household_check",
+        "value": "\"via_household_id\" is null or (not \"not_on_list\" and coalesce(\"household_id\", \"via_household_id\") = \"via_household_id\")",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

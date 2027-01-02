@@ -9,9 +9,11 @@
   /** What stands around the paper on the screen. Only the paper itself is printed. */
   interface Props {
     hint: string;
+    /** People can only view the invitation that the code leads to. */
+    viewOnly: boolean;
     children: Snippet;
   }
-  let { hint, children }: Props = $props();
+  let { hint, viewOnly, children }: Props = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
 
   // The button needs scripts. The menu of the browser does the same.
@@ -29,6 +31,7 @@
   <Page>
     <h1>{m.print_title()}</h1>
     <p>{hint}</p>
+    {#if viewOnly}<p>{m.print_text_view()}</p>{/if}
     {#if ready}
       <div><Button type="button" onclick={() => print()}>{m.print_now()}</Button></div>
     {:else}

@@ -12,8 +12,20 @@
     hint?: string;
     checked?: boolean;
     disabled?: boolean;
+    autofocus?: boolean;
+    /** The group that it belongs to needs a correction, and says so. */
+    invalid?: boolean;
   }
-  let { label, name, value, hint, checked = false, disabled }: Props = $props();
+  let {
+    label,
+    name,
+    value,
+    hint,
+    checked = false,
+    disabled,
+    autofocus,
+    invalid = false
+  }: Props = $props();
   const id = $props.id();
   // Svelte keeps what somebody has chosen before the scripts arrive.
   let isChecked = $derived(checked);
@@ -21,12 +33,15 @@
 
 <div class="checkbox" data-field>
   {#if value === undefined}<input type="hidden" {name} value="no" {disabled} />{/if}
+  <!-- svelte-ignore a11y_autofocus -->
   <input
     {id}
     {name}
     type="checkbox"
     value={value ?? 'yes'}
     {disabled}
+    {autofocus}
+    aria-invalid={invalid || undefined}
     aria-describedby={hint && `${id}-hint`}
     bind:checked={isChecked}
   />
@@ -70,6 +85,10 @@
     font-size: var(--text-lg);
     font-weight: var(--weight-heading);
     line-height: var(--leading-none);
+  }
+
+  [aria-invalid='true'] {
+    border: var(--rule) solid var(--color-danger);
   }
 
   label {

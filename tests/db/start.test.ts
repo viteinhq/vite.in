@@ -19,6 +19,7 @@ const TABLES = [
     'companion',
     'event',
     'file_deletion',
+    'guest_link',
     'host_link',
     'household',
     'invitee'
@@ -29,13 +30,15 @@ const TABLES = [
 /** What an event from before has in the columns for changes. */
 const UNCHANGED = {
   ...{ previous_details: null, details_changed_at: null, rescheduled_at: null },
-  ...{ reinstated_at: null, cancel_message: null, calendar_sequence: 0 }
+  ...{ reinstated_at: null, cancel_message: null, calendar_sequence: 0 },
+  open_replies: true
 };
 /** The same for a response. The moment of the update, so that no change before it counts. */
 const CONFIRMED = {
   confirmed_at: expect.any(Date) as Date,
   // Nobody has assigned it yet.
-  ...{ household_id: null, not_on_list: false }
+  ...{ household_id: null, not_on_list: false },
+  ...{ via_household_id: null, invitee_id: null }
 };
 
 describe.each(POSTGRES_VERSIONS)(
@@ -233,7 +236,8 @@ describe.each(POSTGRES_VERSIONS)(
       expect(await read()).toEqual({
         ...before,
         events: before.events.map((row) => ({ ...row, ...UNCHANGED })),
-        responses: before.responses.map((row) => ({ ...row, ...CONFIRMED }))
+        responses: before.responses.map((row) => ({ ...row, ...CONFIRMED })),
+        companions: before.companions.map((row) => ({ ...row, invitee_id: null }))
       });
       const empty = await postgres.createDatabase();
       await migrateDatabase(empty);
@@ -346,12 +350,45 @@ describe.each(POSTGRES_VERSIONS)(
       await postgres.run(url, newEvent('one'));
       const [before] = await rows(url, 'select * from event');
       await migrateDatabase(url);
-      expect(await rows(url, 'select * from event')).toEqual([{ ...before, calendar_sequence: 0 }]);
+      expect(await rows(url, 'select * from event')).toEqual([
+        { ...before, calendar_sequence: 0, open_replies: true }
+      ]);
       await postgres.run(url, newEvent('two'));
       await postgres.run(url, "update event set status = 'cancelled', cancel_message = 'Sorry'");
       expect(await rows(url, 'select calendar_sequence from event')).toEqual([
         ...[{ calendar_sequence: 0 }, { calendar_sequence: 0 }]
       ]);
+    });
+
+    test('the version from before the personal links still works next to this one', async () => {
+      const url = await postgres.createDatabase();
+      await migrateFirst(
+        url,
+        MIGRATIONS.findIndex((name) => name.endsWith('_personal_links'))
+      );
+      const newEvent = (id: string) =>
+        `insert into event (public_id, title, theme, locale, starts_at, timezone, host_name, status, delete_after) values ('${id}', 'Party', 'plakat', 'de', now() + interval '9 days', 'Europe/Zurich', 'Kim', 'published', now() + interval '39 days')`;
+      const newResponse = (hash: string) =>
+        `insert into response (event_id, guest_name, status, edit_token_hash, household_id) select event.id, 'Ada', 'yes', '${hash}', household.id from event join household on event_id = event.id`;
+      await postgres.run(url, newEvent('one'));
+      await postgres.run(url, 'insert into household (event_id, position) select id, 1 from event');
+      await postgres.run(url, newResponse('a'));
+      await migrateDatabase(url);
+      // What the host has assigned did not come over a personal link, before and after the update.
+      await postgres.run(url, newResponse('b'));
+      expect(
+        await rows(url, 'select via_household_id, household_id is null as loose from response')
+      ).toEqual([
+        { via_household_id: null, loose: false },
+        { via_household_id: null, loose: false }
+      ]);
+      await postgres.run(url, 'delete from household');
+      expect(await rows(url, 'select household_id from response')).toEqual([
+        ...[{ household_id: null }, { household_id: null }]
+      ]);
+      expect(await rows(url, 'select open_replies from event')).toEqual([{ open_replies: true }]);
+      await postgres.run(url, 'delete from event');
+      expect(await rows(url, 'select * from response')).toEqual([]);
     });
 
     test('two apps that start at the same time migrate exactly once', async () => {

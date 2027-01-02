@@ -8,6 +8,7 @@ import { hostToken, rememberToken, requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
+import { countWithoutLink } from '#lib/server/db/guest-links.ts';
 import { publishEvent } from '#lib/server/db/host-links.ts';
 import { findOwnPicture } from '#lib/server/db/pictures.ts';
 import { renewPreview } from '#lib/server/previews.ts';
@@ -32,6 +33,8 @@ export const load: PageServerLoad = async (event) => {
     invitationDesign: designOf(hosted.theme, hosted.themeVariant),
     picture: pictureOf(publicId, await findOwnPicture(getDatabase(), hosted.id)),
     draftUntil: formatEventDate(hosted.deleteAfter, hosted.timezone, locale),
+    /** Only people with a personal link will be able to respond. */
+    restricted: hosted.openReplies ? undefined : await countWithoutLink(getDatabase(), hosted.id),
     /** Only for this host. The database does not know it. */
     link: `${event.url.origin}/h/${token}`
   };

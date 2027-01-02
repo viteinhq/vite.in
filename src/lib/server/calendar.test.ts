@@ -171,7 +171,7 @@ describe.each(FIELDS)('whatever stands in %s', (field) => {
         .join(' ')
         .replace(/[^\w-]/g, '');
       expect(all.includes(token)).toBe(false);
-      expect(Object.values(found).join(' ')).not.toMatch(/\/[hr]\/|%2F/);
+      expect(Object.values(found).join(' ')).not.toMatch(/\/[hpr]\/|%2F/);
       // Everything else is still there.
       expect(found).toMatchObject({ start: read().start, url: read().url });
     }

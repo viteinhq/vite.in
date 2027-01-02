@@ -710,6 +710,26 @@ describe.each(POSTGRES_VERSIONS)('the rules for responses on Postgres %i', (vers
       expect((await app.get(`${party.address}/reply/deleted`)).status).toBe(200);
     });
 
+    test('reads that it is deleted only when it is', async () => {
+      const party = await app.invite();
+      const [one, two] = [await app.respond(party.address), await app.respond(party.address)];
+      await remove(two);
+      // The same device has opened the other response since, which somebody has deleted.
+      const answer = await remove({ ...one, cookie: two.cookie });
+      expect(answer.status).toBe(404);
+      expect(await app.read(one)).toBeDefined();
+      // The form that has deleted a response can arrive again.
+      expect((await remove(two)).headers.location).toBe(`${party.address}/reply/deleted`);
+      expect((await remove(one)).status).toBe(303);
+      expect((await remove({ ...one, cookie: two.cookie })).status).toBe(303);
+      // The page that said so leads to a response that the device has sent since.
+      const page = `${party.address}/reply/deleted`;
+      expect((await app.get(page, two.cookie)).status).toBe(200);
+      const next = await app.respond(party.address);
+      const late = await app.get(page, next.cookie);
+      expect([late.status, late.headers.location]).toEqual([303, `${party.address}/reply`]);
+    });
+
     test('needs an event that guests can open, at an address that can exist', async () => {
       for (const changes of [
         { status: 'draft' },

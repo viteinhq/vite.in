@@ -37,8 +37,11 @@
     <Notice variant="error" focused>{m.assign_stale()}</Notice>
   {:else if form?.reason === 'altered'}
     <Notice variant="error" focused>{m.assign_altered()}</Notice>
+  {:else if data.isPersonal}
+    <!-- Only after a form, the host does not expect it. -->
+    <Notice focused={form !== null}>{m.assign_personal()}</Notice>
   {/if}
-  <p>{m.assign_intro()}</p>
+  {#if !data.isPersonal}<p>{m.assign_intro()}</p>{/if}
   <div>
     <ul role="list">
       <ResponseRow response={data.guest} />
@@ -69,7 +72,7 @@
     </section>
   {/if}
 
-  {#if data.households.length > 0}
+  {#if data.households.length > 0 && !data.isPersonal}
     <section>
       <h2>{m.assign_all()}</h2>
       <form method="POST" action="?/assign{query}" autocomplete="off">
@@ -93,7 +96,7 @@
     </section>
   {/if}
 
-  {#if !data.isNobody && data.households.length > 0}
+  {#if !data.isNobody && data.households.length > 0 && !data.isPersonal}
     <section>
       <h2>{m.assign_nobody_title()}</h2>
       <p>{m.assign_nobody_text()}</p>
@@ -103,7 +106,7 @@
       </form>
     </section>
   {/if}
-  {#if data.decision}
+  {#if data.decision && !data.isPersonal}
     <section>
       <h2>{m.assign_undo_title()}</h2>
       <p>{data.isNobody ? m.assign_undo_nobody() : m.assign_undo_text()}</p>

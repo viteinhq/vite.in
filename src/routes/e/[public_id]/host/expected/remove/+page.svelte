@@ -4,6 +4,7 @@
   import { householdLabel, personLabel } from '#lib/expected-text.ts';
   import { m } from '#lib/paraglide/messages.js';
   import Button from '#lib/ui/Button.svelte';
+  import Checkbox from '#lib/ui/Checkbox.svelte';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
   import type { PageProps } from './$types';
@@ -30,14 +31,28 @@
     {/if}
   </div>
   {#if form?.outdated}
-    <Notice variant="error" focused>{m.expected_remove_stale()}</Notice>
+    <Notice variant="error" focused>
+      {m.expected_remove_stale()}
+      {#if data.links && form.revokes === data.household}{m.expected_link_not_yet()}{/if}
+    </Notice>
   {/if}
   <p>
     {m.expected_remove_text()}
     {#if data.hasResponses}{m.expected_remove_assigned()}{/if}
+    {#if data.links === 'end'}{m.expected_link_ends()}{/if}
   </p>
   <form method="POST" autocomplete="off">
     <input type="hidden" name="state" value={data.state} />
+    <input type="hidden" name="household" value={data.household} />
+    {#if data.links === 'stay'}
+      <p>{m.expected_link_stays()}</p>
+      <Checkbox
+        label={m.expected_link_revoke()}
+        hint={m.expected_link_revoke_hint()}
+        name="revoke"
+        checked={form?.revokes === data.household}
+      />
+    {/if}
     <Button variant="danger">
       {person ? m.expected_remove_person() : m.expected_remove()}
     </Button>
@@ -60,3 +75,11 @@
   <a class="standalone" href={path}>{m.delete_cancel()}</a>
   <!-- eslint-enable svelte/no-navigation-without-resolve -->
 </Page>
+
+<style>
+  form {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-4);
+  }
+</style>

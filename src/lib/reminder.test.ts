@@ -113,6 +113,32 @@ describe('the text to remind somebody', () => {
     expect(of({ late: true })).not.toContain('5. Juni');
   });
 
+  test('for everybody names the personal link where only that one takes responses', () => {
+    for (const [locale, ask] of [
+      ['de-CH', 'Bitte antworte über deinen persönlichen Link.'],
+      ['en-GB', 'Please respond with your personal link.']
+    ] as const) {
+      for (const [, occasion, values] of SITUATIONS) {
+        const given = [{ ...event, ...values }, locale, TOKEN] as const;
+        const plain = groupReminder([occasion], ...given);
+        const personal = groupReminder(
+          [occasion],
+          { ...given[0], openReplies: false },
+          locale,
+          TOKEN
+        );
+        // Whoever has responded already has a link for that.
+        if (occasion !== 'open') expect(personal).toBe(plain);
+        else {
+          expect(plain).not.toContain(ask);
+          const added = personal.split('\n').filter((line) => !plain.split('\n').includes(line));
+          expect(added).toHaveLength(1);
+          expect(added[0]).toMatch(new RegExp(`. ${ask}$`));
+        }
+      }
+    }
+  });
+
   test('for everybody says in one text what is still missing', () => {
     const text = groupReminder(
       ...([['open', 'maybe', 'unconfirmed'], { ...event, ...UNTIL, ...MOVED }] as const),

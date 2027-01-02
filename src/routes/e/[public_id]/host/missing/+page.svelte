@@ -150,7 +150,6 @@
       <Group
         {...group}
         {...{ invitation, invitationLocale, token, silenceIsNo, isReinstated, mark, isSending }}
-        isClosed={data.canRemind && group.text === undefined}
         bind:changed={changed[group.group]}
       />
     {/if}

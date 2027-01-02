@@ -7,7 +7,7 @@
   let { data }: PageProps = $props();
 </script>
 
-<PrintPage hint={m.print_hint_card()}>
+<PrintPage hint={m.print_hint_card()} viewOnly={!data.card.canReply}>
   <div class="page"><Card card={data.card} level={2} /></div>
 </PrintPage>
 
