@@ -5,7 +5,8 @@ import type { Person } from './expected.ts';
  * none of them. All others but `assigned` are only suggestions, or say that there is none.
  */
 export type AssignmentView =
-  | { kind: 'assigned'; people: Person[] }
+  /** `personal` when it came over the personal link of this household. Nobody can change that. */
+  | { kind: 'assigned' | 'personal'; people: Person[] }
   /** `value` stands for the household in a form. */
   | { kind: 'certain' | 'likely'; people: Person[]; value: string }
   | { kind: 'nobody' | 'several' | 'none' };

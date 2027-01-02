@@ -68,6 +68,7 @@ export const invitationFields = {
   address: event.address,
   maxCompanions: event.maxCompanions,
   allowMaybe: event.allowMaybe,
+  openReplies: event.openReplies,
   rsvpDate: event.rsvpDate,
   silenceMeans: event.silenceMeans,
   previousDetails: event.previousDetails,

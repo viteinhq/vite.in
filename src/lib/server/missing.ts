@@ -17,6 +17,8 @@ export interface Answer {
   unconfirmed: boolean;
   addedByHost: boolean;
   householdId: string | null;
+  /** The personal link of the household leads to it. */
+  via?: boolean;
 }
 
 /** `probable` while the host has not said whether a suggested response belongs to the household. */
