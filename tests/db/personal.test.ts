@@ -315,6 +315,43 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       expect(await it.responses(party)).toHaveLength(3);
     });
 
+    test('a response that only the host has assigned stays closed to the personal link', async () => {
+      const party = await expected.inviteWith(FAMILY);
+      const link = await it.create(party, 'Anna');
+      const assigned = await app.respond(party.address, { name: 'Carla', note: 'Note of Carla' });
+      expect(await statusOf(assignments.assign(party, assigned, 'Anna'))).toBe(303);
+      const before = await it.responses(party);
+      expect(before).toMatchObject([{ id: assigned.id, viaHouseholdId: null }]);
+
+      // Not visible: the page only says that there is one.
+      for (const path of ['', '/__data.json', '/reply', '/reply/delete', '/reply/__data.json']) {
+        const { body } = await it.open(link, path);
+        expect(body).not.toMatch(/Carla/);
+        expect(body).not.toContain(assigned.id);
+      }
+      expect(visibleText((await it.open(link)).body)).toContain(
+        'The host already has a response for you.'
+      );
+      for (const path of ['/reply', '/reply/delete']) {
+        const { status, headers } = await it.open(link, path);
+        expect([status, headers.location]).toEqual([303, `${party.address}/personal`]);
+      }
+      // Not changeable and not deletable, whatever the form says.
+      for (const answer of [
+        await it.change(party, link, assigned.id, ['Anna'], { note: 'New' }),
+        await it.confirm(party, link, assigned.id),
+        await it.withdraw(party, link, assigned.id)
+      ]) {
+        expect(answer.status).toBe(404);
+        expect(answer.body).not.toContain('Carla');
+      }
+      expect(await it.responses(party)).toEqual(before);
+      // The household can respond, and its response stands beside the other one.
+      expect((await it.respond(party, link, ['Ben'])).status).toBe(303);
+      expect((await app.read(assigned))?.note).toBe('Note of Carla');
+      expect(await it.responses(party)).toHaveLength(2);
+    });
+
     test.each(WHO)('creating and revoking links, and only viewing, with %s', async (who) => {
       const { party, cookies } = await setUp();
       const cookie = cookies[who];
@@ -343,12 +380,14 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
 
   describe('the one response of a household', () => {
     test('two people who respond at once store one, and the second one learns it', async () => {
-      const party = await expected.inviteWith(FAMILY);
+      const party = await app.invite({}, [{ type: 'diet' }]);
+      await expected.paste(party, FAMILY);
+      const diet = answersTo(party.questions, 'No nuts, thanks');
       const [one, two] = [await it.create(party, 'Anna'), await it.create(party, 'Anna')];
       for (let round = 0; round < 5; round++) {
         const answers = await Promise.all([
-          it.respond(party, one, ['Anna'], { note: 'From Anna' }),
-          it.respond(party, two, ['Ben'], { note: 'From Ben' })
+          it.respond(party, one, ['Anna'], { note: 'From Anna', ...diet }),
+          it.respond(party, two, ['Ben'], { note: 'From Ben', ...diet })
         ]);
         expect(answers.map(({ status }) => status).sort()).toEqual([303, 409]);
         const [stored, ...others] = await it.responses(party);
@@ -357,6 +396,9 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
         expect(stored?.id).toBe(won?.id);
         const text = visibleText(lost?.answer.body ?? '');
         expect(text).toContain('Somebody else with this personal link has responded');
+        // It sees what is stored now, with its people and its note.
+        expect(text).toContain(`From ${stored?.name}`);
+        expect(lost?.answer.body).toContain('No nuts, thanks');
         // What was entered is still there, and the form is about the response that exists.
         const own = stored?.name === 'Anna' ? 'From Ben' : 'From Anna';
         expect(lost?.answer.body).toContain(`>${own}</textarea>`);
@@ -425,6 +467,28 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       expect(again.status).toBe(303);
       expect((await it.withdraw(party, one, first.id)).status).toBe(404);
       expect(await app.read(again)).toBeDefined();
+    });
+
+    test('a form for the deletion says so only when its response is gone', async () => {
+      const party = await expected.inviteWith(`${FAMILY}\nZoe`);
+      const link = await it.create(party, 'Anna');
+      const first = await it.respond(party, link, ['Anna'], { note: 'First' });
+      // The same device has opened the link of another household since.
+      const zoe = await it.create(party, 'Zoe');
+      expect((await it.withdraw(party, zoe, first.id)).status).toBe(404);
+      // The same household has a new link, which no longer leads to this response.
+      await it.revoke(party, 'Anna');
+      const next = await it.create(party, 'Anna');
+      expect((await it.withdraw(party, next, first.id)).status).toBe(404);
+      expect((await app.read(first))?.note).toBe('First');
+      // Whoever has the link of the response can still delete it. After that, it is true for all.
+      const own = { id: first.id };
+      expect(await statusOf(app.post(`${party.address}/reply/delete`, own, first.cookie))).toBe(
+        303
+      );
+      for (const other of [zoe, next]) {
+        expect((await it.withdraw(party, other, first.id)).status).toBe(303);
+      }
     });
 
     test('its name is the first adult who comes, and nobody else when all decline', async () => {
@@ -616,27 +680,48 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       }
     });
 
-    test('a form that waits for the revocation stores nothing', async () => {
-      const party = await expected.inviteWith(FAMILY);
-      const link = await it.create(party, 'Anna');
-      const host = await app.connect();
-      try {
-        await host.query('begin');
-        await host.query('select 1 from event where id = $1 for update', [party.id]);
-        const sent = it.respond(party, link, ['Anna']);
-        await expect
-          .poll(async () => (await app.query('select 1 from pg_locks where not granted')).length)
-          .toBeGreaterThan(0);
-        await host.query('update guest_link set revoked_at = now() where event_id = $1', [
-          party.id
-        ]);
-        await host.query('commit');
-        expect((await sent).status).toBe(403);
-      } finally {
-        host.release();
+    test.each(['respond', 'change', 'confirm', 'delete'] as const)(
+      'a form that waits for the revocation stores nothing: %s',
+      async (action) => {
+        const party = await expected.inviteWith(FAMILY);
+        const link = await it.create(party, 'Anna');
+        const first =
+          action === 'respond' ? undefined : await it.respond(party, link, ['Anna', 'Ben']);
+        const id = first?.id ?? '';
+        const read = () =>
+          app.query(
+            `select response.*, (select count(*)::int from companion where response_id = response.id)
+             from response where event_id = $1`,
+            [party.id]
+          );
+        const before = await read();
+        expect(before).toHaveLength(first ? 1 : 0);
+        const host = await app.connect();
+        try {
+          await host.query('begin');
+          await host.query('select 1 from event where id = $1 for update', [party.id]);
+          const sent = {
+            respond: async () => (await it.respond(party, link, ['Anna'])).answer,
+            change: () => it.change(party, link, id, ['Ben'], { note: 'Late' }),
+            confirm: () => it.confirm(party, link, id),
+            delete: () => it.withdraw(party, link, id)
+          }[action]();
+          await expect
+            .poll(async () => (await app.query('select 1 from pg_locks where not granted')).length)
+            .toBeGreaterThan(0);
+          await host.query('update guest_link set revoked_at = now() where event_id = $1', [
+            party.id
+          ]);
+          await host.query('commit');
+          const { status, body } = await sent;
+          expect(status).toBe(403);
+          expect(visibleText(body)).toContain(ENDED);
+        } finally {
+          host.release();
+        }
+        expect(await read()).toEqual(before);
       }
-      expect(await it.responses(party)).toEqual([]);
-    });
+    );
   });
 
   describe('links for all households', () => {
@@ -952,8 +1037,16 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       await it.restrict(party);
       const body = await read();
       expect(body).not.toMatch(/\/p\/[\w-]/);
-      // Somebody without a response could not answer with the open link.
-      expect(visibleText(body)).not.toContain('No reply yet?');
+      // Somebody without a response cannot answer with the open link, so the text says with which.
+      const text = visibleText(body);
+      expect(text).toContain('Please respond with your personal link.');
+      expect(text).toContain('Not sure yet?');
+      // It names nobody, and is the same for everybody.
+      const message = /<p[^>]*class="message[^>]*>([^<]*)</.exec(body)?.[1] ?? '';
+      expect(message).toContain('No reply yet? It helps with the planning. Please respond with');
+      for (const name of [...names, 'Muster', 'Otto', party.token]) {
+        expect(message).not.toContain(name);
+      }
       expect(visibleText(body)).toContain('So you remind people here with a personal link.');
       const id = await it.idOf(party, 'Open Muster');
       expect(body).toContain(`household?id=${id}&amp;for=reminder`);
