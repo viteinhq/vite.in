@@ -171,6 +171,24 @@ test('without a valid link, the page leads on in the same way, whatever exists',
   expect(await it.responses(party)).toEqual([]);
 });
 
+test('an address that no event can have is unknown, and no error for the log', async () => {
+  const { link } = await prepare();
+  for (const id of ['%E2%82%AC', 'a%0Ab', 'a%0D%0Ab', '%00', 'a%20b', '%F0%9F%8E%89']) {
+    for (const page of ['', '/reply', '/reply/confirm', '/reply/delete', '/reply/deleted']) {
+      for (const cookie of ['', link.cookie]) {
+        for (const end of ['', '/__data.json']) {
+          const { status, headers } = await app.get(`/e/${id}/personal${page}${end}`, cookie);
+          expect(status).toBe(end ? 200 : 404);
+          expect(headers.location).toBeUndefined();
+        }
+      }
+      const answer = await app.post(`/e/${id}/personal${page}`, { id: 'x' }, link.cookie);
+      expect([403, 404, 405]).toContain(answer.status);
+    }
+  }
+  expect(app.output()).not.toMatch(/error/i);
+});
+
 test('the links of one device stand beside each other, and the last personal one counts', async () => {
   const party = await expected.inviteWith('Nele Muster\nZoe');
   const [nele, zoe] = [await it.create(party, 'Nele Muster'), await it.create(party, 'Zoe')];

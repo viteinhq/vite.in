@@ -77,6 +77,7 @@ test('a household responds together, and everybody of it changes the same respon
   await expect(anna.getByText('Diese Antwort sieht auch, wer den persönlichen Link')).toBeVisible();
   await expectAccessible(anna);
   const ben = await open();
+  const late = await open();
   // Nobody ticked: the form says so at the right place.
   const yes = (who: Page) => who.getByRole('radio', { name: 'Ja' });
   await yes(anna).check({ force: true });
@@ -89,6 +90,16 @@ test('a household responds together, and everybody of it changes the same respon
   await anna.waitForURL(/\/reply$/);
   await expect(anna.getByRole('heading', { name: 'Dein Antwortlink' })).toBeVisible();
   await expect(anna.getByText('Diese Antwort sieht auch')).toBeVisible();
+
+  // The same for somebody whose form has a problem. Nothing of both gets lost.
+  await yes(late).check({ force: true });
+  await late.locator('textarea[name=note]').fill('Mit Brot');
+  await button(late, 'Antwort senden').click();
+  await expect(notice(late, 'Jemand anders mit diesem persönlichen Link hat')).toBeFocused();
+  await expect(late.locator('main li').filter({ hasText: 'Anna Muster' })).toContainText('Ja');
+  await expect(late.getByText('Kreuze mindestens eine Person an.')).toBeVisible();
+  await expect(late.locator('textarea[name=note]')).toHaveValue('Mit Brot');
+  await expectAccessible(late);
 
   // Somebody else has had the empty form open all the time.
   await yes(ben).check({ force: true });

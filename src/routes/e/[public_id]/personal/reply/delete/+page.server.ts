@@ -16,7 +16,10 @@ export const load: PageServerLoad = async (event) => {
 };
 
 export const actions: Actions = {
-  /** Deletes the response at once, in every state of the event. A second form does no harm. */
+  /**
+   * Deletes the response at once, in every state of the event. The same form once more deletes nothing
+   * else. It leads to the same page, or to status 404 when the household has responded again since.
+   */
   default: async (event) => {
     const publicId = event.params.public_id;
     const { token } = await requirePersonal(event, publicId);

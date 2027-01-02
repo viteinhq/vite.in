@@ -84,7 +84,7 @@
       <input type="hidden" name="id" value={data.id} />
       <input type="hidden" name="state" value={state} />
       <input type="hidden" name="date_state" value={form?.dateOf ?? data.dateState} />
-      <input type="hidden" name="people_state" value={data.peopleState} />
+      <input type="hidden" name="people_state" value={form?.peopleState ?? data.peopleState} />
     </ResponseForm>
   {:else}
     <!-- Only after a form, the guest does not expect it. -->

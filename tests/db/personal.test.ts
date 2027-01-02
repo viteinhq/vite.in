@@ -408,6 +408,110 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       }
     });
 
+    describe('a form that was open while somebody else has responded', () => {
+      const ANSWERED = 'Somebody else with this personal link has responded';
+      const open = async () => {
+        const party = await app.invite({}, [{ required: true }]);
+        await expected.paste(party, FAMILY);
+        const link = await it.create(party, 'Anna');
+        const train = answersTo(party.questions, 'By train');
+        const before = await expected.person(party, 'Anna');
+        const { date_state = '' } = await app.statesOf(party.address);
+        const seen = { people_state: before.state, date_state };
+        const first = await it.respond(party, link, ['Anna'], { note: 'First', ...train });
+        expect(first.status).toBe(303);
+        return { party, link, train, first, seen, before };
+      };
+
+      test.each([
+        ['nobody is ticked', [], {}, 'Tick at least one person'],
+        ['the note is too long', ['Ben'], { note: 'x'.repeat(501) }, '500 characters at most'],
+        ['a required answer is missing', ['Ben'], { answer: '' }, 'Answer this question']
+      ] as const)(
+        'shows the response, the input and its problem: %s',
+        async (_, who, sent, text) => {
+          const { party, link, train, first } = await open();
+          const { answer: missing, ...fields } = { answer: undefined, ...sent };
+          const answers = missing === '' ? {} : train;
+          const late = await it.respond(
+            party,
+            link,
+            [...who],
+            { note: 'Second', ...answers, ...fields },
+            { of: 'Anna' }
+          );
+          expect(late.status).toBe(409);
+          const { body } = late.answer;
+          const shown = visibleText(body);
+          expect(shown).toContain(ANSWERED);
+          expect(shown).toContain('First');
+          expect(shown).toContain(text);
+          const note = 'note' in sent ? sent.note : 'Second';
+          expect(body).toContain(`>${note}</textarea>`);
+          expect(body).toContain(`name="id" value="${first.id}"`);
+          expect(await it.responses(party)).toMatchObject([{ id: first.id, note: 'First' }]);
+        }
+      );
+
+      test('says also when the date and the names are others now', async () => {
+        const MOVED = 'The date may have changed since';
+        const ALTERED = 'The host has changed the names';
+        const { party, link, train, seen, before } = await open();
+        const send = async () => {
+          const late = await it.respond(party, link, ['Ben'], { ...train, ...seen });
+          expect(late.status).toBe(409);
+          const text = visibleText(late.answer.body);
+          expect(text).toContain(ANSWERED);
+          return { text, body: late.answer.body };
+        };
+        const same = (await send()).text;
+        expect([same.includes(MOVED), same.includes(ALTERED)]).toEqual([false, false]);
+
+        await app.set(party, { startsAt: inDays(25), rescheduledAt: new Date() });
+        const moved = (await send()).text;
+        expect([moved.includes(MOVED), moved.includes(ALTERED)]).toEqual([true, false]);
+
+        const add = { state: before.state, name_new: 'Otto', age_new: 'adult' };
+        expect((await expected.edit(party, before.household.id, 'add', add)).status).toBe(303);
+        const { text, body } = await send();
+        expect([text.includes(MOVED), text.includes(ALTERED)]).toEqual([true, true]);
+        // Only one of the explanations has the focus.
+        expect(body.match(/autofocus/g)?.length ?? 0).toBeLessThanOrEqual(1);
+        // The form is about what the page shows now, so sending it again counts.
+        const [id = '', state = ''] = ['id', 'state'].map(
+          (name) => new RegExp(`name="${name}" value="([^"]*)"`).exec(body)?.[1]
+        );
+        expect((await it.change(party, link, id, ['Ben'], { ...train, state })).status).toBe(303);
+      });
+    });
+
+    test('a form with a problem is still about the names that it has shown', async () => {
+      const party = await expected.inviteWith(FAMILY);
+      const link = await it.create(party, 'Anna');
+      const before = await expected.person(party, 'Anna');
+      const add = { state: before.state, name_new: 'Otto', age_new: 'adult' };
+      expect((await expected.edit(party, before.household.id, 'add', add)).status).toBe(303);
+      const wrong = await it.respond(
+        party,
+        link,
+        [],
+        { people_state: before.state },
+        { of: 'Anna' }
+      );
+      expect(wrong.status).toBe(400);
+      expect(wrong.answer.body).toContain(`name="people_state" value="${before.state}"`);
+    });
+
+    test('a visit gets the response only on the page that shows it', async () => {
+      const party = await expected.inviteWith(FAMILY);
+      const link = await it.create(party, 'Anna');
+      await it.respond(party, link, ['Anna'], { note: 'First' });
+      for (const path of ['', '/__data.json']) {
+        expect((await it.open(link, path)).body).not.toContain('First');
+      }
+      expect((await it.open(link, '/reply')).body).toContain('First');
+    });
+
     test('the same form twice stores it once, and keeps its link', async () => {
       const party = await expected.inviteWith(FAMILY);
       const link = await it.create(party, 'Anna');
@@ -467,6 +571,9 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       expect(again.status).toBe(303);
       expect((await it.withdraw(party, one, first.id)).status).toBe(404);
       expect(await app.read(again)).toBeDefined();
+      // The page that said so leads to what there is now.
+      const late = await it.open(two, '/reply/deleted');
+      expect([late.status, late.headers.location]).toEqual([303, `${party.address}/personal`]);
     });
 
     test('a form for the deletion says so only when its response is gone', async () => {
@@ -768,6 +875,24 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       expect(await it.validLinks(party)).toBe(2);
     });
 
+    test('a form from before a revocation creates nothing', async () => {
+      const party = await expected.inviteWith('Anna\nBen');
+      const link = await it.create(party, 'Anna');
+      for (const revoke of [() => it.revoke(party, 'Anna'), () => it.revokeAll(party)]) {
+        await it.create(party, 'Ben');
+        const form = await open(party);
+        await revoke();
+        const before = await it.validLinks(party);
+        const answer = await app.post(`${it.base(party)}/export`, form, party.cookie);
+        expect([answer.status, answer.headers.location]).toEqual([303, it.base(party)]);
+        expect(await it.validLinks(party)).toBe(before);
+      }
+      expect(await it.isValid(link)).toBe(false);
+      const again = await app.post(`${it.base(party)}/export`, await open(party), party.cookie);
+      expect(again.status).toBe(200);
+      expect(await it.validLinks(party)).toBe(2);
+    });
+
     test('the page says how many households lose their oldest link', async () => {
       const party = await expected.inviteWith('Anna\nBen\nZoe');
       expect((await open(party)).text).not.toContain('The oldest one stops working');
@@ -879,16 +1004,91 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       ['yes', false]
     ])('removing one person, and revoking the links: %s', async (revoke, isValid) => {
       const { party, anna, first } = await respondBoth();
-      const { id, state } = await expected.person(party, 'Ben');
+      const { id, state, household } = await expected.person(party, 'Ben');
       const page = await app.get(`${expected.base(party)}/remove?person=${id}`, party.cookie);
       expect(visibleText(page.body)).toContain('could still see and change the response');
       expect(page.body).not.toMatch(/type="checkbox"[^>]* checked/);
-      const fields = { state, revoke };
+      const fields = { state, revoke, household: household.id };
       const path = `${expected.base(party)}/remove?person=${id}`;
       expect((await app.post(path, fields, party.cookie)).status).toBe(303);
       expect(await it.isValid(anna)).toBe(isValid);
       expect(await assignments.nameOf(party, first)).toBe('Anna');
       expect((await app.get(`${party.address}/reply`, first.cookie)).status).toBe(200);
+    });
+
+    describe('the links of a household that somebody has left already', () => {
+      const ENDED_NOTE = 'The personal links of this household are revoked.';
+      /** Both forms, as they were opened while Ben still belonged to the household. */
+      const open = async () => {
+        const all = await respondBoth();
+        const { party } = all;
+        const { id, state, household } = await expected.person(party, 'Ben');
+        const send = {
+          split: (fields: Record<string, string>) =>
+            expected.edit(party, household.id, 'split', { state, person: id, ...fields }),
+          remove: (fields: Record<string, string>) =>
+            app.post(
+              `${expected.base(party)}/remove?person=${id}`,
+              { state, household: household.id, ...fields },
+              party.cookie
+            )
+        };
+        return { ...all, household, send };
+      };
+      /** What the host reads on the list after a form. */
+      const readAfter = async (party: Party, answer: Awaited<ReturnType<typeof app.post>>) => {
+        expect(answer.status).toBe(303);
+        const done = (answer.headers['set-cookie'] ?? [])
+          .map((line) => line.split(';')[0])
+          .join('; ');
+        const list = await app.get(expected.base(party), `${party.cookie}; ${done}`);
+        return visibleText(list.body);
+      };
+
+      test.each(['split', 'remove'] as const)('end when the form asks for it: %s', async (way) => {
+        const { party, anna, zoe, first, send } = await open();
+        await readAfter(party, await send[way]({ revoke: 'no' }));
+        expect(await it.isValid(anna)).toBe(true);
+        expect(await readAfter(party, await send[way]({ revoke: 'yes' }))).toContain(ENDED_NOTE);
+        expect(await it.isValid(anna)).toBe(false);
+        expect(await it.isValid(zoe)).toBe(true);
+        expect((await app.get(`${party.address}/reply`, first.cookie)).status).toBe(200);
+        // Once more does no harm.
+        expect(await readAfter(party, await send[way]({ revoke: 'yes' }))).toContain(ENDED_NOTE);
+      });
+
+      test.each(['split', 'remove'] as const)(
+        'end also when both forms arrive at the same moment: %s',
+        async (way) => {
+          for (let round = 0; round < 3; round++) {
+            const { anna, send } = await open();
+            const answers = await Promise.all([
+              ...[send[way]({ revoke: 'no' }), send[way]({ revoke: 'yes' })]
+            ]);
+            expect(answers.map(({ status }) => status)).toEqual([303, 303]);
+            expect(await it.isValid(anna)).toBe(false);
+          }
+        }
+      );
+
+      test('belong to this event, or nothing says that they ended', async () => {
+        const { party, anna, send } = await open();
+        const other = await open();
+        const foreign = other.household.id;
+        await readAfter(party, await send.remove({ revoke: 'no' }));
+        const answer = await send.remove({ revoke: 'yes', household: foreign });
+        expect(await readAfter(party, answer)).not.toContain(ENDED_NOTE);
+        // A form that does not say which household it means.
+        expect((await send.remove({ revoke: 'yes', household: '' })).status).toBe(400);
+        expect(await it.isValid(anna)).toBe(true);
+        expect(await it.isValid(other.anna)).toBe(true);
+        // The household is gone with its links.
+        const { household, state } = await expected.person(party, 'Anna');
+        await expected.remove(party, `id=${household.id}`, state);
+        const late = await readAfter(party, await send.remove({ revoke: 'yes' }));
+        expect(late).toContain('This entry no longer exists.');
+        expect(late).not.toContain(ENDED_NOTE);
+      });
     });
 
     test('a household that is removed takes its links along, and its response stays', async () => {
@@ -1053,6 +1253,15 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       // The host can still note the reminder.
       expect(body).toContain(`name="household" type="checkbox" value="${id}"`);
     });
+  });
+
+  test('without a list, the text for the group asks nobody for a personal response', async () => {
+    const party = await app.invite();
+    const read = async () =>
+      visibleText((await app.get(`${party.address}/host/missing`, party.cookie)).body);
+    expect(await read()).toContain('No reply yet?');
+    await it.restrict(party);
+    expect(await read()).not.toMatch(/No reply yet\?|personal link\./);
   });
 
   test('a draft can be prepared for personal invitations only', async () => {

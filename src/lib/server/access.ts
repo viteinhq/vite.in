@@ -1,6 +1,7 @@
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
 import { readCookie, writeCookie } from './access-cookie.ts';
 import { getDatabase } from './db/client.ts';
+import { isPublicId } from './db/events.ts';
 import { findHostedEvent, findHostLink } from './db/host-links.ts';
 import { findPersonalLink } from './db/personal-links.ts';
 import { findPersonal } from './db/personal-responses.ts';
@@ -114,6 +115,8 @@ export async function requirePersonal(event: RequestEvent, publicId: string) {
 /** Ends a request whose personal link gives no right, or no longer does. */
 export function refusePersonal({ request }: RequestEvent, publicId: string): never {
   if (request.method === 'POST') error(403, { message: 'Forbidden', personal: 'ended' });
+  // No event has such an address, and not all of them could stand in the answer.
+  if (!isPublicId(publicId)) error(404);
   redirect(303, `/e/${publicId}`);
 }
 

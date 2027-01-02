@@ -24,6 +24,14 @@
           ? m.personal_paused
           : m.personal_full
   );
+  /**
+   * Somebody of the household has responded since this form was opened. The form becomes one about
+   * that response, whatever else there is to say about it.
+   */
+  const answered = $derived(form && data.own?.response && { ...data.own, ...data.own.response });
+  /** The form below is about the date and the names of now. So what has changed stands above it. */
+  const isMoved = $derived(form !== null && form.dateOf !== data.dateState);
+  const isAltered = $derived(form !== null && form.peopleState !== data.peopleState);
   const fields = $derived({
     ...{ values: form?.values, problems: form?.problems, household: data.household },
     Offer: PeopleFields,
@@ -51,18 +59,22 @@
       : undefined}
     open={isOpen && !data.own}
   >
-    {#if data.unconfirmed && form?.notice !== 'answered'}
+    {#if data.unconfirmed && !answered}
       <Confirm {...data.unconfirmed} dateState={data.dateState} personal />
     {/if}
     {#if data.own}
-      {#if form?.notice === 'answered' && data.open}
-        <Notice variant="error" focused>{m.personal_answered()}</Notice>
+      {#if answered}
+        {#if data.open}
+          <Notice variant="error" focused>{m.personal_answered()}</Notice>
+          {#if isMoved}<DateMoved when={data.facts.when} focused={false} />{/if}
+          {#if isAltered}<Notice variant="error">{m.personal_altered()}</Notice>{/if}
+        {/if}
         <!-- What the form below would replace. -->
         <h2>{m.personal_response()}</h2>
         <ul role="list">
-          <ResponseRow response={data.own.response} questions={data.questions} />
+          <ResponseRow response={answered} questions={data.questions} />
         </ul>
-        {#if data.own.changedByHost}<p>{m.response_changed_by_host()}</p>{/if}
+        {#if answered.changedByHost}<p>{m.response_changed_by_host()}</p>{/if}
       {/if}
       <p class="own">
         {m.personal_responded()}
@@ -76,7 +88,7 @@
     {:else if data.hasOther}
       <p>{m.personal_other()}</p>
     {/if}
-    {#if data.own && form?.notice === 'answered' && data.open}
+    {#if answered && data.open}
       {#if data.paused}<Notice>{m.response_paused_own()}</Notice>{/if}
       <ResponseForm
         {...fields}
@@ -84,8 +96,8 @@
         submitLabel={m.response_change()}
         changes
       >
-        <input type="hidden" name="id" value={data.own.id} />
-        <input type="hidden" name="state" value={data.own.state} />
+        <input type="hidden" name="id" value={answered.id} />
+        <input type="hidden" name="state" value={answered.state} />
         <input type="hidden" name="date_state" value={data.dateState} />
         <input type="hidden" name="people_state" value={data.peopleState} />
       </ResponseForm>
@@ -104,7 +116,7 @@
       >
         <input type="hidden" name="token" value={form?.token ?? data.token} />
         <input type="hidden" name="date_state" value={form?.dateOf ?? data.dateState} />
-        <input type="hidden" name="people_state" value={data.peopleState} />
+        <input type="hidden" name="people_state" value={form?.peopleState ?? data.peopleState} />
       </ResponseForm>
     {:else if !data.own || (form && !data.open)}
       <!-- Only after a form, the guest does not expect it. -->

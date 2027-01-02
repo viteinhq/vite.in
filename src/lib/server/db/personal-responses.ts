@@ -128,9 +128,10 @@ export async function respondPersonally(
 
 /**
  * Deletes the response of a household, with everything that belongs to it and the link of whoever
- * responded first. Afterwards, the household can respond anew. `gone` when the response with this ID
- * does not exist any more, so that a second form does no harm, `ended` when the personal link is
- * revoked, and undefined when the response is not the one of this household.
+ * responded first. Afterwards, the household can respond anew. `gone` when neither the
+ * household nor the event has the response with this ID any more, `ended` when the personal link is
+ * revoked. Undefined when the response belongs to somebody else, and when the household has responded
+ * again since. That response stays.
  */
 export async function deletePersonally(
   db: NodePgDatabase,

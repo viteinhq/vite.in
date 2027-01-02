@@ -67,7 +67,10 @@ export const actions: Actions = {
     const { sent, values, problems } = await read();
     // Keeps the state, so that the corrected form is still about what the guest has seen.
     const notice = undefined as undefined | 'altered' | 'moved' | 'outdated';
-    const sentState = { state: readState(form), dateOf: readDateState(form) };
+    const sentState = {
+      ...{ state: readState(form), dateOf: readDateState(form) },
+      peopleState: readPeopleState(form)
+    };
     const kept = { notice, ...sentState, values, problems };
     if (!sent) return fail(400, kept);
 
@@ -76,7 +79,7 @@ export const actions: Actions = {
       publicId,
       { personal: found.token },
       id,
-      { ...sent, peopleState: readPeopleState(form) },
+      { ...sent, peopleState: kept.peopleState },
       kept.dateOf,
       kept.state
     );
@@ -90,7 +93,8 @@ export const actions: Actions = {
     // The page shows what is stored now, and the form is about that from here on.
     if (result === 'outdated')
       return fail(409, { ...kept, notice: 'outdated' as const, state: undefined });
-    if (result === 'altered') return fail(409, { ...kept, notice: 'altered' as const });
+    if (result === 'altered')
+      return fail(409, { ...kept, notice: 'altered' as const, peopleState: undefined });
     if (result === 'nobody' || result === 'crowded' || result === 'unavailable') {
       return fail(400, { ...kept, problems: withProblem(problems, result, group) });
     }

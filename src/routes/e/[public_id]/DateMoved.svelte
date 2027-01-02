@@ -8,11 +8,13 @@
     when: string[];
     /** The form belongs to the host. */
     host?: boolean;
+    /** Something before it has the focus already. */
+    focused?: boolean;
   }
-  let { when, host = false }: Props = $props();
+  let { when, host = false, focused = true }: Props = $props();
 </script>
 
-<Notice variant="error" focused>
+<Notice variant="error" {focused}>
   <p>{host ? m.guest_moved() : m.response_moved()}</p>
   <p class="when">{when.join('\n')}</p>
   <p>{host ? m.guest_moved_again() : m.response_moved_again()}</p>

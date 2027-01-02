@@ -39,7 +39,10 @@ export const load: PageServerLoad = async (event) => {
     /** What the form is about when somebody of the household has already responded. */
     own: own && {
       ...{ id: own.response.id, state: stateOf(own.response) },
-      ...{ response: own.response, changedByHost: own.changedByHost }
+      /** Only the page after a form shows it. */
+      ...(event.request.method === 'POST' && {
+        ...{ response: own.response, changedByHost: own.changedByHost }
+      })
     },
     /** What the household has not confirmed since the date has changed. */
     unconfirmed: asks
@@ -69,14 +72,17 @@ export const actions: Actions = {
     const dateOf = readDateState(form);
     // Keeps the token, so that the corrected form still belongs to the same response.
     const notice = undefined as undefined | 'answered' | 'altered' | 'moved' | 'used';
-    const kept = { notice, token, dateOf, values, problems };
-    if (!sent) return fail(400, kept);
+    const peopleState = readPeopleState(form);
+    const kept = { notice, token, dateOf, peopleState, values, problems };
+    // Also a form with a problem is about the response of the household from here on.
+    if (!sent)
+      return found.own ? fail(409, { ...kept, notice: 'answered' as const }) : fail(400, kept);
 
     const response = await respondPersonally(
       getDatabase(),
       publicId,
       { personal: found.token, answer: token },
-      { ...sent, peopleState: readPeopleState(form) },
+      { ...sent, peopleState },
       dateOf
     );
     if (!response) error(404);
@@ -85,7 +91,8 @@ export const actions: Actions = {
     if (response === 'answered') {
       return fail(409, { ...kept, notice: 'answered' as const });
     }
-    if (response === 'altered') return fail(409, { ...kept, notice: 'altered' as const });
+    if (response === 'altered')
+      return fail(409, { ...kept, notice: 'altered' as const, peopleState: undefined });
     if (response === 'moved') {
       return fail(409, { ...kept, notice: 'moved' as const, dateOf: undefined });
     }
