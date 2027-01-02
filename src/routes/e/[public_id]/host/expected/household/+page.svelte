@@ -7,6 +7,7 @@
   import { m } from '#lib/paraglide/messages.js';
   import Button from '#lib/ui/Button.svelte';
   import Checkbox from '#lib/ui/Checkbox.svelte';
+  import Choice from '#lib/ui/Choice.svelte';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
   import Select from '#lib/ui/Select.svelte';
@@ -132,29 +133,42 @@
       <section>
         <h2>{m.expected_split()}</h2>
         <p>{m.expected_split_text()}</p>
-        <!-- One form, so that the choice about the links counts for each button. -->
-        <form method="POST" action="?/split&id={data.id}" autocomplete="off">
-          <!-- The Enter key uses the first button. This one does nothing, so nobody is chosen by it. -->
-          <button disabled hidden>{m.expected_split()}</button>
-          <input type="hidden" name="state" value={data.state} />
-          {#if data.hasLinks}
+        {#if data.hasLinks}
+          <!-- One form with a choice, because what happens to the links counts for everybody. -->
+          <form method="POST" action="?/split&id={data.id}" autocomplete="off">
+            <input type="hidden" name="state" value={data.state} />
+            <Choice
+              legend={m.expected_split_who()}
+              name="person"
+              options={data.people.map((person) => ({
+                value: person.id,
+                label: personLabel(person)
+              }))}
+              required
+            />
             <p>{m.expected_link_stays()}</p>
             <Checkbox
               label={m.expected_link_revoke()}
               hint={m.expected_link_revoke_hint()}
               name="revoke"
             />
-          {/if}
+            <div><Button variant="secondary">{m.expected_split()}</Button></div>
+          </form>
+        {:else}
           <ul role="list">
             {#each data.people as person (person.id)}
               <li>
-                <Button variant="secondary" name="person" value={person.id}>
-                  {m.expected_split_one({ name: personLabel(person) })}
-                </Button>
+                <form method="POST" action="?/split&id={data.id}" autocomplete="off">
+                  <input type="hidden" name="state" value={data.state} />
+                  <input type="hidden" name="person" value={person.id} />
+                  <Button variant="secondary">
+                    {m.expected_split_one({ name: personLabel(person) })}
+                  </Button>
+                </form>
               </li>
             {/each}
           </ul>
-        </form>
+        {/if}
       </section>
     {/if}
 

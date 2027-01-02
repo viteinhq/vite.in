@@ -335,7 +335,8 @@ describe('a link that gives no access', () => {
 
     for (const [prefix, tokens] of [
       ['h', [token, ended, guest.token, 'short', 'x'.repeat(500)]],
-      ['r', [guest.token, token, 'short']]
+      ['r', [guest.token, token, 'short']],
+      ['p', [guest.token, token, ended, 'short', 'x'.repeat(500)]]
     ] as const) {
       const visit = async (value: string) => {
         const answer = await get(`/${prefix}/${value}`);
@@ -359,11 +360,13 @@ describe('a link that gives no access', () => {
       ...[
         `/h/${token}`,
         `/r/${token}`,
+        `/p/${token}`,
+        `/p/${token}/`,
         `/h/${token}/`,
         `/h/${token}/more`,
         `/h/${token}?a=${token}`
       ],
-      ...[`//h/${token}`, `/H/${token}`, `/h%2F${token}`, `/%68/${token}`]
+      ...[`//h/${token}`, `/H/${token}`, `/h%2F${token}`, `/%68/${token}`, `/%70/${token}`]
     ]) {
       const { status, headers, body } = await get(address);
       expect(status).toBe(404);
@@ -377,7 +380,8 @@ describe('a link that gives no access', () => {
     'takes no form, and the answer does not repeat it: %s',
     async (accept) => {
       const { token } = await newEvent();
-      for (const address of [`/h/${token}`, `/r/${token}`, `/h/${token}/`, `/%68/${token}`]) {
+      const prefixes = ['h', 'r', 'p', '%68', '%70'];
+      for (const address of [`/h/${token}/`, ...prefixes.map((it) => `/${it}/${token}`)]) {
         const { status, headers, body } = await submit(
           port,
           address,
@@ -406,7 +410,9 @@ describe('a link that gives no access', () => {
       ...['/host/image', '/host/guests', '/host/guests/new', '/host/guests/export'],
       ...['/host/guests/assign', '/host/guests/certain'],
       ...['/host/print/card', '/host/print/sheet', '/host/cancel', '/host/guests/confirm'],
-      ...['/host/missing', '/reply/confirm']
+      ...['/host/missing', '/reply/confirm', '/personal', '/personal/reply'],
+      ...['/personal/reply/confirm', '/personal/reply/delete', '/personal/reply/deleted'],
+      ...['/host/personal', '/host/personal/household', '/host/personal/export']
     ];
     for (const cookie of ['', other.cookie, `${GUEST}=${newToken()}`]) {
       for (const page of [...pages, ...pages.map((page) => `${page}/__data.json`), '/']) {
@@ -431,6 +437,16 @@ describe('a link that gives no access', () => {
             seen(await visit(unknown), unknown)
           );
           if (method === 'GET' && !page.endsWith('.json') && page !== '/') {
+            // The pages of a household lead on, without looking whether there is such an event.
+            if (page.startsWith('/personal')) {
+              expect(draft.status).toBe(303);
+              continue;
+            }
+            // This file only comes as the answer to a form, for every event.
+            if (page === '/host/personal/export') {
+              expect(draft.status).toBe(405);
+              continue;
+            }
             expect(draft.status).toBe(404);
             // A file has no page of its own for errors.
             const lang = page.endsWith('/export') ? 'en' : 'en-GB';
@@ -454,7 +470,7 @@ describe('a link that gives no access', () => {
     expect((await get(address, cookie)).headers['set-cookie']).toBeUndefined();
   });
 
-  test.each(['/e/%00', '/e/%00/reply', '/e/%00/host', '/h/%00', '/r/%00', '/e/a%2Fb'])(
+  test.each(['/e/%00', '/e/%00/reply', '/e/%00/host', '/h/%00', '/r/%00', '/p/%00', '/e/a%2Fb'])(
     '%s is just unknown',
     async (address) => {
       const token = newToken();
@@ -572,7 +588,7 @@ describe('the right to one event or response', () => {
     const files = readdirSync(client, { recursive: true, encoding: 'utf8' });
     const scripts = files.filter((file) => file.endsWith('.js'));
     expect(scripts.length).toBeGreaterThan(0);
-    const names = /token_?hash|host_token|response_token/i;
+    const names = /token_?hash|host_token|response_token|personal_token/i;
     expect(
       scripts.filter((file) => names.test(readFileSync(path.join(client, file), 'utf8')))
     ).toEqual([]);

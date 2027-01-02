@@ -703,7 +703,7 @@
   "cookie_host": "Damit du als Gastgeber dein Event auf diesem Gerät wieder öffnen kannst.",
   "cookie_guest": "Damit du als Gast deine Antwort auf diesem Gerät wieder öffnen kannst.",
   "cookie_draft": "Damit du beim Zurückgehen wieder zu deinen letzten fünf Entwürfen kommst.",
-  "cookie_done": "Damit dir die Listen der Antworten und der erwarteten Gäste einmal bestätigen können, was du gerade geändert hast.",
+  "cookie_done": "Damit dir die Seiten der Antworten, der erwarteten Gäste und der persönlichen Links einmal bestätigen können, was du gerade geändert hast.",
   "cookie_locale": "Merkt sich die Sprache, die du für die Website gewählt hast.",
   "cookie_invitation_locale": "Merkt sich die Sprache, die du für eine Einladung gewählt hast.",
   "cookie_create": "Merkt sich, dass du den Zugangscode zum Erstellen eingegeben hast. Der Code selbst steht nicht darin.",
@@ -715,7 +715,7 @@
   "privacy_unknown_text": "Einiges geschieht ausserhalb von {brand}. Fragen dazu beantwortet der Betreiber.",
   "privacy_unknown_logs": "Der Server vor der App und der Anbieter, bei dem diese Website läuft, können eigene Protokolle führen, etwa mit IP-Adressen.",
   "privacy_unknown_backups": "Backups des Betreibers können Gelöschtes noch enthalten, bis sie selbst gelöscht werden.",
-  "privacy_unknown_files": "Heruntergeladene Listen mit Antworten oder erwarteten Gästen und Einträge in Kalendern löscht {brand} nicht.",
+  "privacy_unknown_files": "Heruntergeladene Listen mit Antworten oder erwarteten Gästen, Dateien mit persönlichen Links und Einträge in Kalendern löscht {brand} nicht.",
   "privacy_unknown_services": "Kartendienste und WhatsApp erfahren erst etwas, wenn du auf ihren Link klickst. Danach gelten ihre Regeln.",
   "privacy_unknown_project": "Dasselbe gilt für GitHub beim Link «{note}» am Ende einer Einladung.",
   "household_count": [
@@ -1153,5 +1153,6 @@
   "missing_personal_only": "Die offene Einladung kann man nur ansehen. Darum erinnerst du hier mit einem persönlichen Link.",
   "cookie_personal": "Damit du deine persönliche Einladung auf diesem Gerät wieder öffnen kannst.",
   "privacy_guest_personal": "Hast du über einen persönlichen Link geantwortet, steht bei der Antwort auch, zu welchem Haushalt und zu welchen Personen auf der Liste sie gehört. Ob jemand einen persönlichen Link geöffnet hat, wird nirgends gespeichert.",
-  "privacy_seen_personal": "Wer den persönlichen Link eines Haushalts hat, sieht dessen Namen laut Liste und die ganze Antwort, die über diesen Link entstanden ist, auch Nachricht und Allergien, und kann sie ändern und löschen."
+  "privacy_seen_personal": "Wer den persönlichen Link eines Haushalts hat, sieht dessen Namen laut Liste und die ganze Antwort, die über diesen Link entstanden ist, auch Nachricht und Allergien, und kann sie ändern und löschen.",
+  "expected_split_who": "Wer bekommt einen eigenen Haushalt?"
 }
