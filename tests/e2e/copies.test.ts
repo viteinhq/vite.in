@@ -79,7 +79,7 @@ test('a host celebrates again next year, with the same guests', async ({ page })
   await expect(page.getByText('Anna Müller, Beat Müller')).toBeVisible();
   // The event before is still there.
   await page.goto(`${party.invitation}/host`);
-  await expect(page.getByText('12. Juni 2099')).toBeVisible();
+  await expect(page.getByText('Freitag, 12. Juni 2099', { exact: true })).toBeVisible();
 });
 
 test('after the event, a host downloads the list or makes a new draft', async ({ page }) => {
@@ -150,9 +150,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
           violations.map(({ id }) => id),
           name
         ).toEqual([]);
-        expect(await findOverflow(page), name).toEqual([]);
-        expect(await findOverflow(page, '200%'), name).toEqual([]);
-        await findOverflow(page);
+        for (const size of ['200%', '100%']) {
+          // A long title scrolls inside of its field, as in every browser.
+          const wide = (await findOverflow(page, size)).filter((it) => !it.startsWith('<input'));
+          expect(wide, `${name} at ${size}`).toEqual([]);
+        }
       });
     });
   }
