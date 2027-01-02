@@ -136,7 +136,7 @@ test.each([
     }
     expect(/<title>([^<]*)/.exec(answer.body)?.[1]).toBe('Party');
     const head = answer.body.slice(0, answer.body.indexOf('</head>'));
-    expect(head).not.toMatch(/Nele|Otto/);
+    expect(head).not.toMatch(/(Nele|Otto) Muster/);
     // The preview of a personal invitation names no other address, such as the open one.
     expect(shown['og:url']).toBe(keeps ? undefined : `${ORIGIN}${party.address}`);
   }

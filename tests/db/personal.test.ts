@@ -136,17 +136,24 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
 
   describe('who may do what with the response of a household', () => {
     const NOTE = 'Note of the household';
+    // No token, ID or nonce contains a space, so a full name is only found where the page names it.
+    const LIST = 'Anna + Ben Muster + Nele Muster (child)\nZoe Muster + Yan Muster';
     /** Two households have responded over their links, and the host has assigned a third response. */
     const setUp = async () => {
       const party = await app.invite({}, [{ type: 'diet' }]);
-      await expected.paste(party, `${FAMILY}\nZoe + Yan`);
+      await expected.paste(party, LIST);
       const link = await it.create(party, 'Anna');
       const diet = answersTo(party.questions, 'No nuts, thanks');
-      const first = await it.respond(party, link, ['Anna', 'Ben'], { note: NOTE, ...diet });
+      const first = await it.respond(party, link, ['Anna', 'Ben Muster'], { note: NOTE, ...diet });
       expect(first.status).toBe(303);
-      const otherLink = await it.create(party, 'Zoe');
-      const other = await it.respond(party, otherLink, ['Zoe'], { note: 'Note of Zoe' });
-      const assigned = await app.respond(party.address, { name: 'Carla', note: 'Note of Carla' });
+      const otherLink = await it.create(party, 'Zoe Muster');
+      const other = await it.respond(party, otherLink, ['Zoe Muster'], {
+        note: 'Note of Zoe Muster'
+      });
+      const assigned = await app.respond(party.address, {
+        name: 'Carla Muster',
+        note: 'Note of Carla Muster'
+      });
       expect(await statusOf(assignments.assign(party, assigned, 'Anna'))).toBe(303);
       const cookies = {
         'the personal link': link.cookie,
@@ -211,13 +218,13 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       ['the host', true],
       ['the open link', false]
     ] as const)('%s sees the names of the household on the list: %s', async (who, sees) => {
-      expect((await readAll(await setUp(), who)).includes('Nele')).toBe(sees);
+      expect((await readAll(await setUp(), who)).includes('Nele Muster')).toBe(sees);
     });
 
     test.each(WHO)('the whole response, seen with %s', async (who) => {
       const setting = await setUp();
       const texts = await readAll(setting, who);
-      for (const part of ['Ben', NOTE, 'No nuts, thanks']) {
+      for (const part of ['Ben Muster', NOTE, 'No nuts, thanks']) {
         expect(texts.includes(part)).toBe(who !== 'the open link');
       }
     });
@@ -283,12 +290,12 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       const setting = await setUp();
       const { party, link, first } = setting;
       const own = visibleText((await it.open(link)).body);
-      expect(own).toContain('Hello Anna, Ben and Nele');
+      expect(own).toContain('Hello Anna, Ben Muster and Nele Muster');
       const answer = await readAll(setting, 'the response link', ['/reply', '']);
-      expect(answer).not.toMatch(/Nele|Hello/);
+      expect(answer).not.toMatch(/Nele Muster|Hello Anna/);
       expect(answer.includes(await it.idOf(party, 'Anna'))).toBe(false);
       const list = visibleText((await app.get(`${party.address}/host/guests`, party.cookie)).body);
-      expect(list).toContain('Over the personal link of: Anna, Ben, Nele (child)');
+      expect(list).toContain('Over the personal link of: Anna, Ben Muster, Nele Muster (child)');
       expect((await readAll(setting, 'the open link')).includes(first.id)).toBe(false);
     });
 
@@ -296,13 +303,13 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       const setting = await setUp();
       const { party, other, otherLink, assigned, cookies } = setting;
       const texts = await readAll(setting, who);
-      expect(/Zoe|Yan|Carla/.test(texts)).toBe(who === 'the host');
+      expect(/(Zoe|Yan|Carla) Muster/.test(texts)).toBe(who === 'the host');
       if (who === 'the host') return;
       // The right ID of another response in the form gives no access to it.
       const cookie = cookies[who];
       for (const { id } of [other, assigned]) {
         const form = { ...otherLink, cookie };
-        await it.change(party, form, id, ['Zoe'], { note: 'New' });
+        await it.change(party, form, id, ['Zoe Muster'], { note: 'New' });
         await it.change(party, form, id, ['Anna'], { note: 'New' });
         await it.confirm(party, form, id);
         await it.withdraw(party, form, id);
@@ -310,15 +317,18 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
           await app.post(party.address + page, { id, name: 'Eve', status: 'no' }, cookie);
         }
       }
-      expect((await app.read(other))?.note).toBe('Note of Zoe');
-      expect((await app.read(assigned))?.note).toBe('Note of Carla');
+      expect((await app.read(other))?.note).toBe('Note of Zoe Muster');
+      expect((await app.read(assigned))?.note).toBe('Note of Carla Muster');
       expect(await it.responses(party)).toHaveLength(3);
     });
 
     test('a response that only the host has assigned stays closed to the personal link', async () => {
       const party = await expected.inviteWith(FAMILY);
       const link = await it.create(party, 'Anna');
-      const assigned = await app.respond(party.address, { name: 'Carla', note: 'Note of Carla' });
+      const assigned = await app.respond(party.address, {
+        name: 'Carla Muster',
+        note: 'Note of Carla Muster'
+      });
       expect(await statusOf(assignments.assign(party, assigned, 'Anna'))).toBe(303);
       const before = await it.responses(party);
       expect(before).toMatchObject([{ id: assigned.id, viaHouseholdId: null }]);
@@ -326,7 +336,7 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       // Not visible: the page only says that there is one.
       for (const path of ['', '/__data.json', '/reply', '/reply/delete', '/reply/__data.json']) {
         const { body } = await it.open(link, path);
-        expect(body).not.toMatch(/Carla/);
+        expect(body).not.toMatch(/Carla Muster/);
         expect(body).not.toContain(assigned.id);
       }
       expect(visibleText((await it.open(link)).body)).toContain(
@@ -343,12 +353,12 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
         await it.withdraw(party, link, assigned.id)
       ]) {
         expect(answer.status).toBe(404);
-        expect(answer.body).not.toContain('Carla');
+        expect(answer.body).not.toContain('Carla Muster');
       }
       expect(await it.responses(party)).toEqual(before);
       // The household can respond, and its response stands beside the other one.
       expect((await it.respond(party, link, ['Ben'])).status).toBe(303);
-      expect((await app.read(assigned))?.note).toBe('Note of Carla');
+      expect((await app.read(assigned))?.note).toBe('Note of Carla Muster');
       expect(await it.responses(party)).toHaveLength(2);
     });
 
@@ -770,20 +780,20 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
         // It still belongs to its household, and whoever has responded keeps the own link.
         expect(await assignments.nameOf(party, first)).toBe('Anna + Ben + Nele');
         expect((await app.get(`${party.address}/reply`, first.cookie)).status).toBe(200);
-        expect(await statusOf(app.change(first, { name: 'Anna', note: 'Mine' }))).toBe(303);
-        expect((await app.read(first))?.note).toBe('Mine');
+        expect(await statusOf(app.change(first, { name: 'Anna', note: 'My own note' }))).toBe(303);
+        expect((await app.read(first))?.note).toBe('My own note');
 
         // A new link begins another response, and neither of both shows the other one.
         const next = await it.create(party, 'Anna');
         const page = (await it.open(next)).body;
         expect(visibleText(page)).toContain('The host already has a response for you.');
-        expect(page).not.toContain('Mine');
+        expect(page).not.toContain('My own note');
         const second = await it.respond(party, next, ['Ben'], { note: 'Second' });
         expect(second.status).toBe(303);
         expect((await app.get(`${party.address}/reply`, first.cookie)).body).not.toContain(
           'Second'
         );
-        expect((await it.open(next, '/reply')).body).not.toContain('Mine');
+        expect((await it.open(next, '/reply')).body).not.toContain('My own note');
       }
     });
 
