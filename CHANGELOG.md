@@ -138,3 +138,12 @@
 - For each of these situations there is a friendly text in the language of the event, for one household through WhatsApp or for the whole group. vite.in puts no name from the list or the responses into a text, and never the host link. The host sends the texts, the app connects to nobody. With JavaScript, texts can be changed, copied and shared with the menu of the device.
 - Hosts can mark households as reminded, several at once, and filter by that. There are no reminders for drafts, after the start and for cancelled events. While responses are closed, there are only those that guests can still act on.
 - A migration adds the column `reminded_at` to `household`. Only the host sees it, and it is deleted together with the event. `/privacy` mentions it.
+- Hosts can give a household on their list a personal link (`/p/…`). It appears once, together with a text to copy or to send through WhatsApp. The app stores only its hash, so a further link is created when the host needs one again. Up to ten links of a household are valid at the same time. The page shows the names as the household will see them before a link is created.
+- A personal link greets the household by name. Everybody on the list can be ticked, also when guests may not bring anybody else. The response belongs to the household without being assigned by the host. Everybody with the link of a household sees and changes the same response, and the form says so before the fields for notes and answers.
+- "Links for everybody" downloads a CSV file with the names and a new link for every household. Sending the same form again gives the same file.
+- Hosts can revoke the links of one household or of all at once. Whoever has responded keeps the link to that response.
+- Hosts can set the open invitation to view only. Then only people with a personal link send new responses. The pages for hosts say how many households have no valid link.
+- Reminders can contain a personal link, for households without a response and for those that have responded over their personal link.
+- When somebody leaves a household or is removed, the page offers to revoke its links. Merging two households revokes the links of both.
+- `/privacy` mentions the new cookie, the personal links and who sees the names of a household. The example configurations for a proxy in `docs/betrieb.md` keep `/p/` out of the log. Operators with their own configuration should add it.
+- A migration adds the table `guest_link` and columns to `response`, `companion` and `event`. Existing events and responses stay as they are.
