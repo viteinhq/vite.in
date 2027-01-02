@@ -13,6 +13,7 @@ import {
   findOwnResponse,
   findStored,
   isSame,
+  isStored,
   lockEvent,
   readMembers,
   refuseNew,
@@ -100,7 +101,11 @@ export async function respondPersonally(
     if (typeof composed === 'string' || !settled) return undefined;
     const maxCompanions = companionsAllowed(found.maxCompanions, people.length);
     const refused = await refuseNew(
-      ...([tx, { ...found, maxCompanions }, { settled, stored, dateOf }] as const)
+      ...([
+        tx,
+        { ...found, maxCompanions },
+        { way: 'respondPersonally', settled, stored, dateOf }
+      ] as const)
     );
     if (refused) return refused;
     const { input } = settled;
@@ -123,9 +128,9 @@ export async function respondPersonally(
 
 /**
  * Deletes the response of a household, with everything that belongs to it and the link of whoever
- * responded first. Afterwards, the household can respond anew. `gone` when it has none any more, so
- * that a second form does no harm, `ended` when the personal link is revoked, and undefined when it
- * has another one now.
+ * responded first. Afterwards, the household can respond anew. `gone` when the response with this ID
+ * does not exist any more, so that a second form does no harm, `ended` when the personal link is
+ * revoked, and undefined when the response is not the one of this household.
  */
 export async function deletePersonally(
   db: NodePgDatabase,
@@ -144,7 +149,7 @@ export async function deletePersonally(
       .from(response)
       .where(ofHousehold)
       .for('update');
-    if (!own) return 'gone';
+    if (!own) return (await isStored(tx, publicId, id)) ? undefined : 'gone';
     if (own.id !== id || !may('withdraw', found.phase)) return undefined;
     await tx.delete(response).where(and(ofHousehold, eq(response.id, id)));
     return 'deleted';

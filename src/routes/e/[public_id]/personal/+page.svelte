@@ -9,6 +9,7 @@
   import DateMoved from '../DateMoved.svelte';
   import PeopleFields from '../PeopleFields.svelte';
   import ResponseForm from '../ResponseForm.svelte';
+  import ResponseRow from '../ResponseRow.svelte';
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
@@ -56,6 +57,12 @@
     {#if data.own}
       {#if form?.notice === 'answered' && data.open}
         <Notice variant="error" focused>{m.personal_answered()}</Notice>
+        <!-- What the form below would replace. -->
+        <h2>{m.personal_response()}</h2>
+        <ul role="list">
+          <ResponseRow response={data.own.response} questions={data.questions} />
+        </ul>
+        {#if data.own.changedByHost}<p>{m.response_changed_by_host()}</p>{/if}
       {/if}
       <p class="own">
         {m.personal_responded()}

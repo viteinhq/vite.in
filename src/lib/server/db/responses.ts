@@ -217,15 +217,25 @@ type Locked = NonNullable<Awaited<ReturnType<typeof lockEvent>>>;
 
 /**
  * Why the event takes no new response with this form, as it is under the lock. `stored` is the one
- * that the form has created before.
+ * that the form has created before, and `way` how somebody responds.
  */
 export async function refuseNew(
   tx: NodePgDatabase,
   found: Locked,
-  { settled, stored, dateOf }: { settled: Settled; stored: unknown; dateOf: string }
+  {
+    way,
+    settled,
+    stored,
+    dateOf
+  }: {
+    way: 'respond' | 'respondPersonally';
+    settled: Settled;
+    stored: unknown;
+    dateOf: string;
+  }
 ): Promise<Refusal | 'closed' | 'paused' | 'full' | 'moved' | 'different' | undefined> {
   if (!may('change', found.phase)) return 'closed';
-  if (!may('respond', found.phase)) return 'paused';
+  if (!may(way, found.phase)) return 'paused';
   // A query of its own: one that waits for the lock still counts what was there before.
   const [size] = await tx.select({ full: isFull }).from(event).where(eq(event.id, found.id));
   if (size?.full) return 'full';
@@ -266,7 +276,7 @@ export async function createResponse(
     const stored = await findStored(tx, eventId, token);
     if (stored && isSame(stored, input)) return { ...stored, deleteAfter };
     if (may('respond', found.phase) && !found.openReplies) return 'personal';
-    const refused = await refuseNew(tx, found, { settled, stored, dateOf });
+    const refused = await refuseNew(tx, found, { way: 'respond', settled, stored, dateOf });
     if (refused) return refused;
     const [created] = await tx
       .insert(response)
@@ -428,11 +438,21 @@ export async function confirmResponse(
   });
 }
 
+/** Whether this event still has the response, whoever it belongs to. */
+export const isStored = async (db: NodePgDatabase, publicId: string, id: string) =>
+  (
+    await db
+      .select({ id: response.id })
+      .from(response)
+      .innerJoin(event, eq(event.id, response.eventId))
+      .where(and(eq(response.id, id), eq(event.publicId, publicId)))
+  ).length > 0;
+
 /**
  * Deletes the response that belongs to the token, with everything that belongs to it. This is
  * possible as long as the event exists for guests, whatever its state. The ID has the same purpose
- * as in `changeResponse`. `gone` when no response has this token any more, undefined when it belongs
- * to another response or event.
+ * as in `changeResponse`. `gone` when neither the token nor the ID leads to a response any more.
+ * Undefined when the token does not belong to the one that the form is about.
  */
 export async function deleteResponse(
   db: NodePgDatabase,
@@ -451,7 +471,7 @@ export async function deleteResponse(
     .from(response)
     .innerJoin(event, eq(event.id, response.eventId))
     .where(ownResponse(token));
-  if (!found) return 'gone';
+  if (!found) return (await isStored(db, publicId, id)) ? undefined : 'gone';
   if (found.id !== id || found.publicId !== publicId || !found.visible) return undefined;
   if (!may('withdraw', found.phase)) return undefined;
   await db.delete(response).where(and(ownResponse(token), eq(response.id, id)));

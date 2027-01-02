@@ -97,6 +97,9 @@ test('a household responds together, and everybody of it changes the same respon
   await button(ben, 'Antwort senden').click();
   await expect(notice(ben, 'Jemand anders mit diesem persönlichen Link hat')).toBeFocused();
   await settle(ben);
+  // What is stored now stands above the form.
+  await expect(ben.getByRole('heading', { name: 'Eure Antwort' })).toBeVisible();
+  await expect(ben.locator('main li').filter({ hasText: 'Anna Muster' })).toContainText('Ja');
   await expect(ben.locator('textarea[name=note]')).toHaveValue('Mit Salat');
   await ben.getByRole('checkbox', { name: 'Anna Muster' }).check();
   await button(ben, 'Antwort ändern').click();

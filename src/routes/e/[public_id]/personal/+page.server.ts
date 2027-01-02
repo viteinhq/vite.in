@@ -37,7 +37,10 @@ export const load: PageServerLoad = async (event) => {
     /** The host has assigned a response to this household. It says nothing else about it. */
     hasOther,
     /** What the form is about when somebody of the household has already responded. */
-    own: own && { id: own.response.id, state: stateOf(own.response) },
+    own: own && {
+      ...{ id: own.response.id, state: stateOf(own.response) },
+      ...{ response: own.response, changedByHost: own.changedByHost }
+    },
     /** What the household has not confirmed since the date has changed. */
     unconfirmed: asks
       ? {
