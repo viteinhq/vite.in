@@ -53,7 +53,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (event.url.origin !== ownOrigin) return new Response('Bad Request', { status: 400 });
 
   // A secret link takes no form. SvelteKit would repeat the address in some answers.
-  if (event.request.method === 'POST' && /^\/[hr]\//.test(event.route.id ?? '')) {
+  if (event.request.method === 'POST' && /^\/[hpr]\//.test(event.route.id ?? '')) {
     return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
   }
 

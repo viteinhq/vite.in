@@ -5,13 +5,14 @@
   import { m } from '#lib/paraglide/messages.js';
   import Notice from '#lib/ui/Notice.svelte';
   import type { PageProps } from './$types';
+  import ChatPreview from './ChatPreview.svelte';
   import Confirm from './Confirm.svelte';
   import DateMoved from './DateMoved.svelte';
   import ResponseForm from './ResponseForm.svelte';
 
   let { data, form }: PageProps = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
-  const isOpen = $derived(data.open && !data.paused && !data.full);
+  const isOpen = $derived(data.open && !data.paused && !data.full && data.openReplies);
   const whyNot = $derived(
     data.cancelled
       ? m.response_cancelled
@@ -19,20 +20,17 @@
         ? m.response_closed
         : data.paused
           ? m.response_paused
-          : m.response_full
+          : data.openReplies
+            ? m.response_full
+            : m.personal_only
   );
 </script>
 
 <svelte:head>
   <title>{data.facts.title}</title>
-  <!-- Chats read this, and everybody in the chat sees it. -->
-  <meta property="og:title" content={data.preview.title} />
-  <meta property="og:description" content={data.preview.description} />
-  <meta property="og:url" content={data.preview.url} />
-  <meta property="og:image" content={data.preview.image} />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
 </svelte:head>
+
+<ChatPreview preview={data.preview} />
 
 <main>
   <EventInvitation
@@ -46,6 +44,14 @@
       : undefined}
     open={isOpen}
   >
+    {#if data.personal}
+      <p class="own">
+        {m.personal_exists()}
+        <a class="standalone" href={resolve('/e/[public_id]/personal', params)}>
+          {m.personal_show()}
+        </a>
+      </p>
+    {/if}
     {#if data.unconfirmed}
       <Confirm {...data.unconfirmed} dateState={data.dateState} />
     {/if}
