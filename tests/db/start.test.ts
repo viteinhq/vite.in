@@ -8,7 +8,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterEach, describe, expect, test } from 'vitest';
 import { Client } from 'pg';
 import { MIGRATION_LOCK, migrateDatabase } from '#lib/server/db/migrate.ts';
-import { freePort, startApp } from '../app.ts';
+import { COMPLETE, freePort, startApp } from '../app.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const MIGRATIONS = (await readdir('drizzle')).sort();
@@ -33,6 +33,7 @@ describe.each(POSTGRES_VERSIONS)(
     const start = async (url: string) => {
       const port = await freePort();
       const app = startApp({
+        ...COMPLETE,
         ORIGIN: `http://localhost:${port}`,
         PORT: String(port),
         DATABASE_URL: url

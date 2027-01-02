@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { page } from '$app/state';
+  import { BRAND_NAME, PROJECT_URL } from './brand.ts';
   import type { EventFacts } from './event-facts.ts';
   import type { EventNews } from './event-news.ts';
   import MapLinks from './MapLinks.svelte';
@@ -78,6 +80,13 @@
     {#if facts.keptUntil}
       <p class="deletion">{m.response_deletion({ date: facts.keptUntil }, { locale })}</p>
     {/if}
+    {#if page.data.poweredBy}
+      <!-- The project does not learn which page the visitor comes from. -->
+      <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+      <a class="standalone project" href={PROJECT_URL} target="_blank" rel="noreferrer">
+        {m.powered_by({ brand: BRAND_NAME }, { locale })}
+      </a>
+    {/if}
   </Invitation>
 </div>
 
@@ -108,5 +117,11 @@
   .deletion {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+  }
+
+  .project {
+    justify-self: start;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-body);
   }
 </style>

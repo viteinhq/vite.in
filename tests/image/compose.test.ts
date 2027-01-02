@@ -1,6 +1,7 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { afterAll, expect, test } from 'vitest';
+import { PROJECT_URL } from '#lib/brand.ts';
 import { hashToken, newToken } from '#lib/server/token.ts';
 import { freePort } from '../app.ts';
 import { request, submit } from '../http.ts';
@@ -13,13 +14,22 @@ const settings = {
   POSTGRES_PASSWORD: randomBytes(16).toString('hex')
 };
 
+/** What an operator may add. The code only exists in this test. */
+const optional = {
+  CREATE_CODE: randomBytes(16).toString('hex'),
+  OPERATOR_CONTACT: 'Kim Muster <kim@example.com>',
+  POWERED_BY: 'off'
+};
+const SETTINGS = [
+  ...['ORIGIN', 'PORT', 'POSTGRES_PASSWORD', 'RETENTION_DAYS', 'BODY_SIZE_LIMIT'],
+  ...Object.keys(optional)
+];
+
 /** Uses exactly these settings, never the .env file of the developer. */
 function compose(args: string[], env: Record<string, string> = settings) {
   const clean: NodeJS.ProcessEnv = { ...process.env };
   for (const name of Object.keys(clean)) {
-    if (/^(ORIGIN|PORT|POSTGRES_PASSWORD|RETENTION_DAYS|BODY_SIZE_LIMIT|COMPOSE_.*)$/.test(name)) {
-      delete clean[name];
-    }
+    if (SETTINGS.includes(name) || name.startsWith('COMPOSE_')) delete clean[name];
   }
   const file = path.join(root, 'compose.yaml');
   return docker(
@@ -45,14 +55,37 @@ test('compose.yaml publishes only the port of the app, and only on this computer
   expect(services.app?.ports).toMatchObject([{ host_ip: '127.0.0.1' }]);
 });
 
+test('compose.yaml passes on what an operator may add, and nothing when it is missing', async () => {
+  const environment = async (env: Record<string, string>) => {
+    const { services } = JSON.parse(await compose(['config', '--format', 'json'], env)) as {
+      services: Record<string, { environment: Record<string, string> }>;
+    };
+    return services.app?.environment;
+  };
+  expect(await environment({ ...settings, ...optional })).toMatchObject(optional);
+  expect(await environment(settings)).toMatchObject({
+    ...{ CREATE_CODE: '', OPERATOR_CONTACT: '', POWERED_BY: '' }
+  });
+});
+
 test('compose.yaml starts the app and Postgres until both are healthy', async () => {
   const port = await freePort();
-  await compose(['up', '--build', '--detach', '--wait', '--wait-timeout', '120'], {
-    ...settings,
-    PORT: String(port)
-  });
+  const up = (more: Record<string, string>, ...args: string[]) =>
+    compose(['up', ...args, '--detach', '--wait', '--wait-timeout', '120'], {
+      ...{ ...settings, PORT: String(port) },
+      ...more
+    });
+  await up(optional, '--build');
   expect((await request(port, { path: '/healthz' })).status).toBe(200);
   expect((await request(port)).status).toBe(200);
+  const newEvent = `/new?form=${randomUUID()}`;
+  const [asks, privacy] = [
+    await request(port, { path: newEvent }),
+    await request(port, { path: '/privacy' })
+  ];
+  expect(asks.body).toContain('name="code"');
+  expect(asks.body).toContain('kim@example.com');
+  expect(privacy.body).toContain('Kim Muster');
 
   // A violated rule of the database. Its log names the rule, but nothing about the guest.
   const psql = (command: string) =>
@@ -68,6 +101,7 @@ test('compose.yaml starts the app and Postgres until both are healthy', async ()
   const token = newToken();
   // The form names the date that it was opened for.
   const { body } = await request(port, { path: '/e/party' });
+  expect(body).not.toContain(PROJECT_URL);
   const state = /name="date_state" value="([^"]+)"/.exec(body)?.[1] ?? '';
   expect(state).not.toBe('');
   const { status } = await submit(
@@ -83,4 +117,29 @@ test('compose.yaml starts the app and Postgres until both are healthy', async ()
   const log = await compose(['logs']);
   expect(log).not.toMatch(/Secret (guest|note)|Failing row/);
   expect(log.includes(hashToken(token)) || log.includes(token)).toBe(false);
+  expect(log.includes(optional.CREATE_CODE)).toBe(false);
+
+  // A wrong value ends the start with an explanation that does not repeat it.
+  for (const [name, reason] of [
+    ['CREATE_CODE', 'must have 12 to 200 characters'],
+    ['OPERATOR_CONTACT', 'must be a name'],
+    ['POWERED_BY', 'must be on or off']
+  ] as const) {
+    const failed = await compose(['run', '--rm', '--no-TTY', '--no-deps', 'app'], {
+      ...{ ...settings, PORT: String(port) },
+      [name]: 'hunter2'
+    }).catch((error: Error & { stderr?: string }) => error.stderr ?? '');
+    expect(failed).toContain(`${name} ${reason}`);
+    expect(failed).not.toContain('hunter2');
+  }
+
+  // The same instance without all of them.
+  await up({});
+  const [form, invitation] = [
+    await request(port, { path: newEvent }),
+    await request(port, { path: '/e/party' })
+  ];
+  expect(form.body).toContain('name="title"');
+  expect(form.body).not.toContain('name="code"');
+  expect(invitation.body).toContain(PROJECT_URL);
 }, 600_000);

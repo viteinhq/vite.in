@@ -448,7 +448,7 @@ describe('the language of an invitation', () => {
           document.body.append(link);
           Object.assign(window, { samePage: true });
         });
-        await page.getByRole('link').click();
+        await page.getByRole('link', { name: 'next' }).click();
         await page.waitForURL('**/e/german/probe');
         await shows(page, german);
         await expect.poll(() => page.getByRole('form').getAttribute('aria-label')).toBe('Sprache');

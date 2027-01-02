@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { PROJECT_URL } from '#lib/brand.ts';
 import { event } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
@@ -388,7 +389,7 @@ describe('editing', () => {
   });
 });
 
-test('a description and an address appear as plain text, and only the maps are links', async () => {
+test('a description and an address appear as plain text, and no other address is a link', async () => {
   const code = '<script>alert(1)</script>';
   const text = `${code}\n\nMore: https://phishing.example/a?b=c&d`;
   const draft = await create({ description: text, address: `Street 1\n${code}` });
@@ -404,7 +405,11 @@ test('a description and an address appear as plain text, and only the maps are l
     const outside = [...body.matchAll(/<a [^>]*href="(https?:[^"]*)"[^>]*>/g)]
       .map(([tag, href = '']) => ({ tag, url: new URL(href.replaceAll('&amp;', '&')) }))
       .filter(({ url }) => url.origin !== ORIGIN);
-    expect(outside.map(({ url }) => url.host)).toEqual(['www.google.com', 'www.openstreetmap.org']);
+    // Two maps, and at the end the project itself.
+    expect(outside.map(({ url }) => url.host)).toEqual([
+      ...['www.google.com', 'www.openstreetmap.org', 'github.com']
+    ]);
+    expect(outside.pop()?.url.href).toBe(PROJECT_URL);
     for (const { tag, url } of outside) {
       expect(tag).toContain('rel="noreferrer"');
       expect(url.searchParams.get('query')).toBe(`Street 1, ${code}`);

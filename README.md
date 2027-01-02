@@ -2,11 +2,13 @@
 
 Invitations without accounts. Self-hostable, no tracking, guest data deletes itself.
 
-**Status:** under development, not ready for use.
+**Status:** in development. We are testing private parties on an instance of our own. There is no supported version yet, so expect changes, and keep backups if you try it yourself.
 
 ## Run it
 
-Requires Docker. Set `ORIGIN` and `POSTGRES_PASSWORD` as described in [docs/betrieb.md](docs/betrieb.md), then:
+[docs/betrieb.md](docs/betrieb.md) describes everything from an empty server to the first update: HTTPS, the access code for creating events, backups and how to restore them. It is in German for now.
+
+In short, it requires Docker. Set `ORIGIN` and `POSTGRES_PASSWORD` in a file named `.env`, and `CREATE_CODE`, so that only people with this code create events. Then:
 
 ```sh
 docker compose up --detach --wait

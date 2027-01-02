@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { createServer, type AddressInfo, type Server } from 'node:net';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { endOf, freePort, startApp } from '../app.ts';
+import { COMPLETE, endOf, freePort, startApp } from '../app.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const DATA = /Example|Failing row|Failed query/;
@@ -17,13 +17,14 @@ const probe = (kind: string) => {
 
 // Accepts connections but never answers. So the app stays in the middle of its start.
 let database: Server;
-let settings: { ORIGIN: string; PORT: string; DATABASE_URL: string };
+let settings: typeof COMPLETE & { ORIGIN: string; PORT: string; DATABASE_URL: string };
 
 beforeEach(async () => {
   database = createServer((socket) => socket.on('error', () => {}));
   await once(database.listen(0, '127.0.0.1'), 'listening');
   const port = await freePort();
   settings = {
+    ...COMPLETE,
     ORIGIN: `http://localhost:${port}`,
     PORT: String(port),
     DATABASE_URL: `postgres://app@127.0.0.1:${(database.address() as AddressInfo).port}/vitein`

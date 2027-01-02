@@ -6,9 +6,9 @@ import { findEventLocale } from './db/events.ts';
 import { describeDatabaseError } from './db/migrate.ts';
 
 /** What the visitor chose for all pages except invitations. */
-const COOKIE = 'locale';
+export const LOCALE_COOKIE = 'locale';
 /** What a guest chose for one invitation. Its path keeps it away from all others. */
-const INVITATION_COOKIE = 'invitation_locale';
+export const INVITATION_LOCALE_COOKIE = 'invitation_locale';
 
 /** Browsers do not keep cookies any longer. */
 const MAX_AGE = 400 * 24 * 60 * 60;
@@ -42,11 +42,11 @@ async function eventLocale(publicId: string): Promise<Locale | undefined> {
 export async function resolveLocale({ cookies, request, url }: RequestEvent): Promise<Locale> {
   const publicId = invitationId(url.pathname);
   if (publicId) {
-    const chosen = cookies.get(INVITATION_COOKIE);
+    const chosen = cookies.get(INVITATION_LOCALE_COOKIE);
     const locale = isLocale(chosen) ? chosen : await eventLocale(publicId);
     if (locale) return locale;
   }
-  const chosen = cookies.get(COOKIE);
+  const chosen = cookies.get(LOCALE_COOKIE);
   if (isLocale(chosen)) return chosen;
   return preferredLocale(request.headers.get('accept-language')) ?? baseLocale;
 }
@@ -54,7 +54,7 @@ export async function resolveLocale({ cookies, request, url }: RequestEvent): Pr
 /** Remembers the choice for one invitation or, on any other page, for all other pages. */
 export function rememberLocale({ cookies, url }: RequestEvent, locale: Locale, pathname: string) {
   const publicId = invitationId(pathname);
-  cookies.set(publicId ? INVITATION_COOKIE : COOKIE, locale, {
+  cookies.set(publicId ? INVITATION_LOCALE_COOKIE : LOCALE_COOKIE, locale, {
     path: publicId ? `/e/${publicId}` : '/',
     maxAge: MAX_AGE,
     httpOnly: true,

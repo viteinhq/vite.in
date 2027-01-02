@@ -11,7 +11,10 @@ test('reads the settings', () => {
     databaseUrl: DATABASE_URL,
     retentionDays: 90,
     dataDir: '/data',
-    bodySizeLimit: 512 * 1024
+    bodySizeLimit: 512 * 1024,
+    createCode: undefined,
+    operator: undefined,
+    poweredBy: true
   });
 });
 
@@ -166,3 +169,123 @@ test.each(['data', './data', '../data', ' /data', '~/data', '/data\0'])(
     );
   }
 );
+
+/** What the start says about a value that it does not accept. */
+function problemWith(name: string, value: string): string {
+  try {
+    readConfig({ ...required, [name]: value });
+  } catch (error) {
+    return error instanceof Error ? error.message : 'something else';
+  }
+  return 'accepted';
+}
+
+test.each([undefined, ''])('everybody may create events when CREATE_CODE is %j', (value) => {
+  expect(readConfig({ ...required, CREATE_CODE: value }).createCode).toBeUndefined();
+});
+
+test.each([
+  ['x'.repeat(12), 'x'.repeat(12)],
+  ['🎉'.repeat(200), '🎉'.repeat(200)],
+  ['  two words here\t', 'two words here'],
+  // The same letter in two spellings.
+  ['Glu\u0308hwu\u0308rmchen', 'Gl\u00fchw\u00fcrmchen'],
+  ['\u{16126}'.normalize('NFD').repeat(200), '\u{16126}'.repeat(200)]
+])('takes CREATE_CODE without what stands around it (%#)', (value, code) => {
+  expect(readConfig({ ...required, CREATE_CODE: value }).createCode).toBe(code);
+});
+
+test.each([
+  ' ',
+  ' \t ',
+  'hunter2',
+  `   ${'x'.repeat(11)}   `,
+  'x'.repeat(201),
+  'x'.repeat(100_000),
+  '🎉'.repeat(11),
+  'hunter2-hunter2\nhunter2'
+])('rejects a CREATE_CODE without showing it (%#)', (value) => {
+  // The example is a command, because somebody could use a finished code.
+  expect(problemWith('CREATE_CODE', value)).toBe(
+    'CREATE_CODE must have 12 to 200 characters in one line. Create one with this command: openssl rand -hex 16'
+  );
+});
+
+test.each([undefined, ''])('knows no operator when OPERATOR_CONTACT is %j', (value) => {
+  expect(readConfig({ ...required, OPERATOR_CONTACT: value }).operator).toBeUndefined();
+});
+
+test.each([
+  [
+    'Kim Muster <kim@example.com>',
+    { name: 'Kim Muster', address: 'kim@example.com', href: 'mailto:kim@example.com' }
+  ],
+  [
+    '  Verein «Fest & Co.»   <fest+info@mail.example.com> ',
+    {
+      name: 'Verein «Fest & Co.»',
+      address: 'fest+info@mail.example.com',
+      href: 'mailto:fest%2Binfo@mail.example.com'
+    }
+  ],
+  [
+    'Kim <https://example.com/contact?a=b>',
+    {
+      name: 'Kim',
+      address: 'https://example.com/contact?a=b',
+      href: 'https://example.com/contact?a=b'
+    }
+  ],
+  [
+    'Kim <https://social.example/@kim>',
+    {
+      name: 'Kim',
+      address: 'https://social.example/@kim',
+      href: 'https://social.example/@kim'
+    }
+  ]
+])('reads OPERATOR_CONTACT=%s', (value, operator) => {
+  expect(readConfig({ ...required, OPERATOR_CONTACT: value }).operator).toEqual(operator);
+});
+
+test.each([
+  ' ',
+  'hunter2',
+  'hunter2@example.com',
+  '<hunter2@example.com>',
+  '\u200b <hunter2@example.com>',
+  'hunter2 <>',
+  'hunter2 <kim>',
+  'hunter2 <kim@>',
+  'hunter2 <kim@example.com',
+  'hunter2 <kim@example.com> and more',
+  'hunter2 <kim@example.com> <kim@example.com>',
+  'hunter2 <kim@example.com?subject=a>',
+  'hunter2 <kim@example.com, eve@example.com>',
+  'hunter2 <mailto:kim@example.com>',
+  'hunter2 <http://example.com>',
+  'hunter2 <https://>',
+  'hunter2 <https://kim:hunter2@example.com>',
+  'hunter2 <javascript:alert(1)>',
+  'hunter2\n<kim@example.com>',
+  'hunter2 <https://example.com/a b>'
+])('rejects OPERATOR_CONTACT without showing it (%#)', (value) => {
+  expect(problemWith('OPERATOR_CONTACT', value)).toBe(
+    'OPERATOR_CONTACT must be a name, followed by an email address or an address with https:// in angle brackets. Example: OPERATOR_CONTACT=Kim Muster <kim@example.com>'
+  );
+});
+
+test.each([
+  [undefined, true],
+  ['', true],
+  ['on', true],
+  ['off', false]
+])('takes POWERED_BY=%s', (value, poweredBy) => {
+  expect(readConfig({ ...required, POWERED_BY: value }).poweredBy).toBe(poweredBy);
+});
+
+test.each(['OFF', 'false', '0', 'no', ' ', 'off '])('rejects POWERED_BY=%j', (value) => {
+  expect(problemWith('POWERED_BY', value)).toBe(
+    'POWERED_BY must be on or off. Example: POWERED_BY=off'
+  );
+});

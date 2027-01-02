@@ -6,8 +6,8 @@ import { findOwnResponse, findResponseLink } from './db/responses.ts';
 
 // A secret link leaves its token in a cookie. Every request checks the token in the database again.
 
-const COOKIES = { host: 'host_token', guest: 'response_token' } as const;
-type Role = keyof typeof COOKIES;
+export const ACCESS_COOKIES = { host: 'host_token', guest: 'response_token' } as const;
+type Role = keyof typeof ACCESS_COOKIES;
 
 interface Target {
   publicId: string;
@@ -31,7 +31,7 @@ export function rememberToken(
   { publicId, deleteAfter }: Target
 ): void {
   const { value, maxAge } = writeCookie(token, deleteAfter);
-  cookies.set(COOKIES[role], value, {
+  cookies.set(ACCESS_COOKIES[role], value, {
     ...rulesFor(url, publicId),
     maxAge
   });
@@ -39,7 +39,7 @@ export function rememberToken(
 
 /** Reads the cookie of a visitor. A form never renews it, also not when it is rejected. */
 function read({ cookies, request }: RequestEvent, role: Role) {
-  const cookie = readCookie(cookies.get(COOKIES[role]));
+  const cookie = readCookie(cookies.get(ACCESS_COOKIES[role]));
   return (
     cookie && {
       token: cookie.token,
@@ -56,7 +56,7 @@ export const guestToken = (event: RequestEvent) => read(event, 'guest')?.token;
 
 /** Removes a cookie when what it leads to is deleted. */
 export function forgetToken({ cookies, url }: RequestEvent, role: Role, publicId: string): void {
-  cookies.delete(COOKIES[role], rulesFor(url, publicId));
+  cookies.delete(ACCESS_COOKIES[role], rulesFor(url, publicId));
 }
 
 /**

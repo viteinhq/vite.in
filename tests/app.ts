@@ -14,9 +14,18 @@ const SETTINGS = [
   'RETENTION_DAYS',
   'BODY_SIZE_LIMIT',
   'DATA_DIR',
-  'KEEP_ALIVE_TIMEOUT'
+  'KEEP_ALIVE_TIMEOUT',
+  'CREATE_CODE',
+  'OPERATOR_CONTACT',
+  'POWERED_BY'
 ] as const;
 export type Settings = Partial<Record<(typeof SETTINGS)[number], string>>;
+
+/** With both, nothing is missing that the app would mention at its start. Only exist in tests. */
+export const COMPLETE = {
+  CREATE_CODE: 'an invented code',
+  OPERATOR_CONTACT: 'Kim Muster <kim@example.com>'
+} satisfies Settings;
 
 /** Longer than any start or end takes, but shorter than the time limit of the tests. */
 const END_LIMIT_MS = 20_000;

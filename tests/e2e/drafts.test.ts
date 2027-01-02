@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Pool } from 'pg';
+import { PROJECT_URL } from '#lib/brand.ts';
 import { createEvent, databaseUrl, reveal } from './event.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -238,14 +239,17 @@ test('text of the host is only text', async ({ page }) => {
   await check();
 });
 
-test('nothing connects to another server before a click on a map', async ({ context, baseURL }) => {
+test('nothing connects to another server before a click on a link', async ({
+  context,
+  baseURL
+}) => {
   const outside: { url: string; referrer: string | undefined }[] = [];
   await context.route(
     (url) => url.origin !== baseURL,
     async (route) => {
       const request = route.request();
       outside.push({ url: request.url(), referrer: (await request.allHeaders()).referer });
-      await route.fulfill({ body: 'map' });
+      await route.fulfill({ body: 'elsewhere' });
     }
   );
   const page = await context.newPage();
@@ -258,7 +262,8 @@ test('nothing connects to another server before a click on a map', async ({ cont
   await publish(page);
   await page.goto(address, { waitUntil: 'networkidle' });
   const links = page.locator('article a[target=_blank]');
-  await expect(links).toHaveCount(2);
+  await expect(links).toHaveCount(3);
+  await expect(links.last()).toHaveText('Erstellt mit vite.in');
   // The only other link leads to the own server.
   const calendar = page.locator('article a:not([target=_blank])');
   await expect(calendar).toHaveCount(1);
@@ -267,15 +272,17 @@ test('nothing connects to another server before a click on a map', async ({ cont
   const download = page.waitForEvent('download');
   await calendar.click();
   expect(new URL((await download).url()).origin).toBe(baseURL);
-  await links.first().hover();
-  await links.first().focus();
+  for (const link of [links.first(), links.last()]) {
+    await link.hover();
+    await link.focus();
+  }
   await page.waitForTimeout(300);
   expect(outside).toEqual([]);
 
-  for (const index of [0, 1]) {
+  for (const index of [0, 1, 2]) {
     const opened = context.waitForEvent('page');
     await links.nth(index).click();
-    await expect((await opened).getByText('map')).toBeVisible();
+    await expect((await opened).getByText('elsewhere')).toBeVisible();
     expect(await (await opened).evaluate(() => window.opener === null)).toBe(true);
   }
   expect(outside.filter(({ url }) => !url.includes('favicon'))).toEqual([
@@ -286,7 +293,8 @@ test('nothing connects to another server before a click on a map', async ({ cont
     {
       url: 'https://www.openstreetmap.org/search?query=Musterweg+1%2C+8000+Z%C3%BCrich',
       referrer: undefined
-    }
+    },
+    { url: PROJECT_URL, referrer: undefined }
   ]);
 });
 

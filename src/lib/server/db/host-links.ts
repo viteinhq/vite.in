@@ -104,6 +104,19 @@ export async function createEventWithHostLink(
   } catch (error) {
     if (!(error instanceof TransactionRollbackError)) throw error;
   }
+  return changeDraft(db, values, token, retentionDays);
+}
+
+/**
+ * The same for a form that has stored its event before, so this never creates one. Undefined when
+ * the token does not belong to a valid link.
+ */
+export async function changeDraft(
+  db: NodePgDatabase,
+  values: NewEvent,
+  token: string,
+  retentionDays: number
+): Promise<Event | undefined> {
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token);
     if (found?.event.status !== 'draft') return found?.event;

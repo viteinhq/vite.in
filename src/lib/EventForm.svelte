@@ -46,7 +46,9 @@
     picture?: Picture;
     /** The form changes an event that exists. See `ResponseForm.svelte` for what this prevents. */
     changes?: boolean;
-    /** Hidden fields of the page. */
+    /** Something in `children` needs a correction first, and gets the focus. */
+    focusTaken?: boolean;
+    /** Hidden fields of the page, and what stands above all others. */
     children: Snippet;
   }
   let {
@@ -58,6 +60,7 @@
     submitLabel,
     picture,
     changes = false,
+    focusTaken = false,
     children
   }: Props = $props();
 
@@ -69,7 +72,7 @@
         ...(['description', 'maxCompanions', 'rsvpDate', 'silenceMeans'] as const),
         ...(['timeZone', 'locale'] as const)
       ],
-      problems
+      focusTaken ? undefined : problems
     )
   );
 

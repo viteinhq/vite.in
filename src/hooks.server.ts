@@ -4,7 +4,8 @@ import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { BODY_LIMIT, LARGER_BODY_LIMITS } from '#lib/server/body-limits.ts';
 import { limitBody } from '#lib/server/body.ts';
 import { compressPage } from '#lib/server/compression.ts';
-import { readConfig } from '#lib/server/config.ts';
+import { readConfig, warnAboutMissing } from '#lib/server/config.ts';
+import { openCreateAccess } from '#lib/server/create-access.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { isLockTimeout } from '#lib/server/db/retry.ts';
@@ -25,8 +26,11 @@ let ownOrigin: string;
 
 /** Runs before the server accepts requests. An error here keeps the app from starting. */
 export const init: ServerInit = async () => {
-  const { databaseUrl, dataDir, origin } = readConfig();
+  const config = readConfig();
+  const { databaseUrl, dataDir, origin } = config;
   ownOrigin = origin;
+  warnAboutMissing(config);
+  await openCreateAccess(config.createCode);
   try {
     await migrateDatabase(databaseUrl);
   } catch (error) {

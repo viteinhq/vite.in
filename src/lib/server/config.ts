@@ -1,4 +1,6 @@
 import path from 'node:path';
+import { characters, isVisible } from '#lib/form-text.ts';
+import type { Operator } from '#lib/operator.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -11,6 +13,12 @@ export interface Config {
   dataDir: string;
   /** The largest request in bytes, as the Node adapter reads it. */
   bodySizeLimit: number;
+  /** What somebody has to enter before they can create an event. Without it, everybody can. */
+  createCode?: string;
+  /** Who runs this instance. */
+  operator?: Operator;
+  /** Whether invitations name this project at their end. */
+  poweredBy: boolean;
 }
 
 /** Never contains the rejected value, because it may include a password. */
@@ -60,6 +68,65 @@ function parseDataDir(value: string | undefined): string {
   return path.resolve(value);
 }
 
+const MAX_CODE_LENGTH = 200;
+/** No character of a normalized text has a spelling with more than six units. This leaves room. */
+const MAX_CODE_UNITS = 8 * MAX_CODE_LENGTH;
+
+/**
+ * The code as it is compared: without spaces around it, and every letter in the same spelling,
+ * whatever keyboard it comes from. Undefined for a text that is too long for a code in any
+ * spelling. Nothing but its length and its ends is looked at then.
+ */
+export function cleanCode(value: string): string | undefined {
+  const code = value.trim();
+  return code.length > MAX_CODE_UNITS ? undefined : code.normalize('NFC');
+}
+
+/** Never gives an example of a code, because somebody could use it. */
+function parseCreateCode(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const code = cleanCode(value);
+  const length = characters(code ?? '');
+  if (!code || length < 12 || length > MAX_CODE_LENGTH || /\p{Cc}/u.test(code)) {
+    throw new Error(
+      'CREATE_CODE must have 12 to 200 characters in one line. Create one with this command: openssl rand -hex 16'
+    );
+  }
+  return code;
+}
+
+/** Few enough characters that none of them has a meaning of its own in a `mailto:` address. */
+const EMAIL = /^([\w.!#$%&'*+/=^`{|}~-]+)@([a-z\d-]+(?:\.[a-z\d-]+)*)$/i;
+
+/** The address of a link to the operator. Undefined for everything but email and https. */
+function contactLink(address: string): string | undefined {
+  const [, name, domain] = EMAIL.exec(address) ?? [];
+  if (name && domain) return `mailto:${encodeURIComponent(name)}@${domain}`;
+  const url = /^https:\/\/\S+$/i.test(address) && URL.canParse(address) && new URL(address);
+  return url && !url.username && !url.password ? url.href : undefined;
+}
+
+function parseOperator(value: string | undefined): Operator | undefined {
+  if (!value) return undefined;
+  const [, name = '', address = ''] = /^([^<>\p{Cc}]+)<([^<>\s]+)>$/u.exec(value.trim()) ?? [];
+  const href = contactLink(address);
+  if (!isVisible(name) || !href) {
+    throw invalid(
+      'OPERATOR_CONTACT',
+      'must be a name, followed by an email address or an address with https:// in angle brackets',
+      'Kim Muster <kim@example.com>'
+    );
+  }
+  return { name: name.trim(), address, href };
+}
+
+function parsePoweredBy(value: string | undefined): boolean {
+  if (value && value !== 'on' && value !== 'off') {
+    throw invalid('POWERED_BY', 'must be on or off', 'off');
+  }
+  return value !== 'off';
+}
+
 // The Node adapter reads the next settings itself. They are only checked here.
 
 function checkPort(value: string | undefined): void {
@@ -104,6 +171,18 @@ export function readConfig(env: Env = process.env): Config {
     databaseUrl: parseDatabaseUrl(env.DATABASE_URL),
     retentionDays: parseRetentionDays(env.RETENTION_DAYS),
     dataDir: parseDataDir(env.DATA_DIR),
-    bodySizeLimit: parseBodySizeLimit(env.BODY_SIZE_LIMIT)
+    bodySizeLimit: parseBodySizeLimit(env.BODY_SIZE_LIMIT),
+    createCode: parseCreateCode(env.CREATE_CODE),
+    operator: parseOperator(env.OPERATOR_CONTACT),
+    poweredBy: parsePoweredBy(env.POWERED_BY)
   };
+}
+
+/** Names the settings that are missing on an instance that others can reach. Once for each start. */
+export function warnAboutMissing({ createCode, operator }: Config): void {
+  const missing = [
+    !createCode && 'CREATE_CODE is not set, so everybody can create events.',
+    !operator && 'OPERATOR_CONTACT is not set, so the privacy page names nobody.'
+  ];
+  for (const text of missing) if (text) console.warn(`${text} See docs/betrieb.md`);
 }

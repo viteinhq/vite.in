@@ -9,7 +9,7 @@ import { isToken } from './token.ts';
 // ID of its own in its address, and the browser remembers for which ones it has stored a draft.
 // The ID gives no rights. The tokens are in the cookie, and are checked in the database again.
 
-const COOKIE = 'draft_form';
+export const DRAFT_COOKIE = 'draft_form';
 // Every entry has 80 characters, so the cookie stays far below the 4096 that browsers accept.
 const MAX_FORMS = 5;
 const SEPARATOR = '~';
@@ -19,9 +19,15 @@ const formId = ({ url }: RequestEvent) => {
   return isUuid(id) ? id : undefined;
 };
 
+/** The address of the form that this request is about, without anything else that stands in it. */
+export function formAddress(event: RequestEvent): string {
+  const id = formId(event);
+  return id ? `/new?form=${id}` : '/new';
+}
+
 /** The forms in the cookie, newest first. Ignores everything that this app has not written. */
 function readForms({ cookies }: RequestEvent): { id: string; token: string }[] {
-  const entries = (cookies.get(COOKIE) ?? '').split(SEPARATOR, MAX_FORMS);
+  const entries = (cookies.get(DRAFT_COOKIE) ?? '').split(SEPARATOR, MAX_FORMS);
   return entries.flatMap((entry) => {
     const [id = '', token, ...more] = entry.split('.');
     return isUuid(id) && isToken(token) && more.length === 0 ? [{ id, token }] : [];
@@ -47,7 +53,7 @@ export function rememberForm(event: RequestEvent, token: string): void {
   if (!id) return;
   const others = readForms(event).filter((form) => form.id !== id);
   const forms = [{ id, token }, ...others].slice(0, MAX_FORMS);
-  event.cookies.set(COOKIE, forms.map((form) => `${form.id}.${form.token}`).join(SEPARATOR), {
+  event.cookies.set(DRAFT_COOKIE, forms.map((form) => `${form.id}.${form.token}`).join(SEPARATOR), {
     path: '/new',
     httpOnly: true,
     sameSite: 'lax',

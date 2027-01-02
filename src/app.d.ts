@@ -9,6 +9,8 @@ declare global {
     }
     interface PageData {
       locale: Locale;
+      /** Whether invitations name the project at their end. The setting of the operator. */
+      poweredBy: boolean;
       /** Set by pages that show one invitation. The frame around it then follows its template. */
       design?: Design;
     }

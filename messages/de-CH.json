@@ -610,5 +610,95 @@
   "calendar_add": "In den Kalender",
   "calendar_add_new": "Neuen Termin in den Kalender",
   "calendar_add_cancelled": "Absage in den Kalender",
-  "calendar_outdated": "Ein früherer Eintrag in deinem Kalender ist veraltet."
+  "calendar_outdated": "Ein früherer Eintrag in deinem Kalender ist veraltet.",
+  "code_text": "Auf dieser Website lädt nur ein, wer den Zugangscode hat. Deine Gäste brauchen ihn nie.",
+  "code_from": "Den Code erhältst du bei {name}.",
+  "code_label": "Zugangscode",
+  "code_send": "Weiter",
+  "code_missing": "Gib den Zugangscode ein.",
+  "code_wrong": "Das ist nicht der Zugangscode. Achte auf Gross- und Kleinschreibung.",
+  "code_needed": "Zum Erstellen braucht es den Zugangscode. Gib ihn ein und sende das Formular nochmals.",
+  "code_kept": "Alles andere im Formular ist noch da.",
+  "code_locked": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "Zu viele falsche Versuche. Versuche es in {number} Minute nochmals.",
+        "plural=other": "Zu viele falsche Versuche. Versuche es in {number} Minuten nochmals."
+      }
+    }
+  ],
+  "powered_by": "Erstellt mit {brand}",
+  "privacy_title": "Datenschutz",
+  "privacy_intro": "Hier steht, was {brand} auf dieser Website speichert, wer es sieht und wann es verschwindet.",
+  "privacy_operator": "Wer diese Website betreibt",
+  "privacy_operator_unknown": "Hier ist niemand angegeben. Frag die Person, die dich eingeladen hat.",
+  "privacy_stored": "Was gespeichert wird",
+  "privacy_guest": "Wenn du auf eine Einladung antwortest",
+  "privacy_guest_answer": "Dein Name und ob du kommst: Ja, Nein oder Vielleicht.",
+  "privacy_guest_age": "Ob du erwachsen oder ein Kind bist.",
+  "privacy_guest_companions": "Wie viele Erwachsene und Kinder du mitbringst, und ihre Namen, falls du sie freiwillig angibst.",
+  "privacy_guest_note": "Deine Notiz, falls du eine schreibst.",
+  "privacy_guest_questions": "Deine Antworten auf die Fragen des Gastgebers. Dazu können Allergien und Essenswünsche gehören, diese Angabe ist immer freiwillig.",
+  "privacy_guest_times": "Wann du geantwortet, deine Antwort geändert und den Termin bestätigt hast.",
+  "privacy_guest_no": "Sagst du ab, werden weder Begleitung noch Antworten auf Fragen gespeichert.",
+  "privacy_guest_by_host": "Gastgeber können Gäste selbst eintragen und Antworten korrigieren. Dann ist auch das mit dem Zeitpunkt gespeichert.",
+  "privacy_host": "Wenn du einlädst",
+  "privacy_host_event": "Alles, was du zur Einladung angibst: Titel, dein Name, Datum, Ort, Adresse, Beschreibung, Gestaltung, Einstellungen und Fragen.",
+  "privacy_host_picture": "Dein Bild mit Beschreibung, neu berechnet und ohne Aufnahmeort und andere versteckte Angaben. Die ursprüngliche Datei wird nicht gespeichert.",
+  "privacy_host_preview": "Ein Bild für Chats mit Titel und Datum, dazu dein eigenes Bild, falls du eines hochgeladen hast.",
+  "privacy_host_previous": "Änderst du nach dem Veröffentlichen Datum, Ort oder Adresse, die Angaben vor der letzten solchen Änderung.",
+  "privacy_host_cancelled": "Sagst du ab, deine Nachricht an die Gäste.",
+  "privacy_host_times": "Zeitpunkte, etwa wann du die Einladung erstellt und zuletzt geändert hast.",
+  "privacy_never": "Was nicht gespeichert wird",
+  "privacy_never_text": "{brand} speichert weder deine IP-Adresse noch Angaben zu deinem Gerät und wertet deine Besuche nicht aus. Von geheimen Links kennt die Datenbank nur eine Prüfsumme. Alle Teile der Seiten kommen von dieser Website, nicht von fremden Servern.",
+  "privacy_seen": "Wer es sieht",
+  "privacy_seen_response": "Deine Antwort sehen du und alle, die den Gastgeberlink des Events haben. Andere Gäste sehen sie nicht.",
+  "privacy_seen_link": "Wer deinen Antwortlink hat, kann deine Antwort sehen, ändern und löschen. Teile ihn nicht.",
+  "privacy_seen_invitation": "Die Einladung sehen alle, die den Einladungslink haben. Steht er in einem Chat, zeigt der Chat auch Titel, Datum, Name des Gastgebers und ein Bild.",
+  "privacy_seen_draft": "Einen Entwurf sehen nur Personen mit dem Gastgeberlink.",
+  "privacy_seen_operator": "Der Betreiber dieser Website hat technisch Zugang zur Datenbank und zu den Bildern.",
+  "privacy_deleted": "Wann es gelöscht wird",
+  "privacy_deleted_event": [
+    {
+      "declarations": [
+        "input count",
+        "local plural = count: plural",
+        "local number = count: number"
+      ],
+      "selectors": ["plural"],
+      "match": {
+        "plural=one": "{number} Tag nach einem Event ist es nicht mehr erreichbar und wird beim nächsten täglichen Durchgang gelöscht, mit allen Antworten, Fragen und Bildern. Für ein bestimmtes Event gilt das Datum, das auf der Einladung steht.",
+        "plural=other": "{number} Tage nach einem Event ist es nicht mehr erreichbar und wird beim nächsten täglichen Durchgang gelöscht, mit allen Antworten, Fragen und Bildern. Für ein bestimmtes Event gilt das Datum, das auf der Einladung steht."
+      }
+    }
+  ],
+  "privacy_deleted_draft": "Ein Entwurf verschwindet auf dieselbe Weise 14 Tage nach der letzten Änderung.",
+  "privacy_deleted_guest": "Deine Antwort kannst du jederzeit selbst löschen, auf der Seite deiner Antwort.",
+  "privacy_deleted_host": "Gastgeber können einzelne Antworten, ihr Bild und das ganze Event jederzeit löschen.",
+  "privacy_cookies": "Cookies",
+  "privacy_cookies_text": "Diese Website braucht alle ihre Cookies, damit etwas funktioniert. Keines dient dazu, dein Verhalten auszuwerten. Du erhältst nur jene, die du brauchst.",
+  "cookie_host": "Damit du als Gastgeber dein Event auf diesem Gerät wieder öffnen kannst.",
+  "cookie_guest": "Damit du als Gast deine Antwort auf diesem Gerät wieder öffnen kannst.",
+  "cookie_draft": "Damit du beim Zurückgehen wieder zu deinen letzten fünf Entwürfen kommst.",
+  "cookie_done": "Damit dir die Gästeliste einmal bestätigen kann, was du gerade geändert hast.",
+  "cookie_locale": "Merkt sich die Sprache, die du für die Website gewählt hast.",
+  "cookie_invitation_locale": "Merkt sich die Sprache, die du für eine Einladung gewählt hast.",
+  "cookie_create": "Merkt sich, dass du den Zugangscode zum Erstellen eingegeben hast. Der Code selbst steht nicht darin.",
+  "cookie_until_deleted": "Bis das Event gelöscht wird, höchstens 400 Tage nach deinem letzten Besuch.",
+  "cookie_until_closed": "Bis du den Browser schliesst.",
+  "cookie_one_minute": "Höchstens eine Minute.",
+  "cookie_days": "{days} Tage.",
+  "privacy_unknown": "Was diese App nicht wissen kann",
+  "privacy_unknown_text": "Einiges geschieht ausserhalb von {brand}. Fragen dazu beantwortet der Betreiber.",
+  "privacy_unknown_logs": "Der Server vor der App und der Anbieter, bei dem diese Website läuft, können eigene Protokolle führen, etwa mit IP-Adressen.",
+  "privacy_unknown_backups": "Backups des Betreibers können Gelöschtes noch enthalten, bis sie selbst gelöscht werden.",
+  "privacy_unknown_files": "Heruntergeladene Gästelisten und Einträge in Kalendern löscht {brand} nicht.",
+  "privacy_unknown_services": "Kartendienste und WhatsApp erfahren erst etwas, wenn du auf ihren Link klickst. Danach gelten ihre Regeln.",
+  "privacy_unknown_project": "Dasselbe gilt für GitHub beim Link «{note}» am Ende einer Einladung."
 }
