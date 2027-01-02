@@ -1012,7 +1012,7 @@
       }
     }
   ],
-  "copy_guests_hint": "Only the name, the note “child”, the household and the order come along. Who has accepted or was reminded does not.",
+  "copy_guests_hint": "Only the name, the note “child”, the household and the order come along. Whether somebody has accepted or was reminded does not.",
   "copy_guests_kept": "The names that you take over are kept until the new event is deleted. If you celebrate again in a year, they are stored for a good year longer.",
   "copy_button": "Create a new draft",
   "copied_done": "Your new draft is ready.",

@@ -1012,7 +1012,7 @@
       }
     }
   ],
-  "copy_guests_hint": "Mit kommen nur Name, die Angabe «Kind», Haushalt und Reihenfolge. Wer zugesagt hat oder erinnert wurde, kommt nicht mit.",
+  "copy_guests_hint": "Mit kommen nur Name, die Angabe «Kind», Haushalt und Reihenfolge. Ob jemand zugesagt hat oder erinnert wurde, kommt nicht mit.",
   "copy_guests_kept": "Für die übernommenen Namen gilt das Löschdatum des neuen Events. Feierst du in einem Jahr wieder, bleiben sie also gut ein Jahr länger gespeichert.",
   "copy_button": "Neuen Entwurf erstellen",
   "copied_done": "Dein neuer Entwurf ist da.",
