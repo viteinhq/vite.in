@@ -19,9 +19,30 @@
     dateState: string;
     /** Also leads to the page where the guest can change the response. */
     changes?: boolean;
+    /** The form belongs to a personal link, and not to the link of one response. */
+    personal?: boolean;
   }
-  let { id, status, reason = 'moved', outdated, dateState, changes = true }: Props = $props();
+  let {
+    id,
+    status,
+    reason = 'moved',
+    outdated,
+    dateState,
+    changes = true,
+    personal = false
+  }: Props = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
+  const addresses = $derived(
+    personal
+      ? {
+          confirm: resolve('/e/[public_id]/personal/reply/confirm', params),
+          change: resolve('/e/[public_id]/personal/reply', params)
+        }
+      : {
+          confirm: resolve('/e/[public_id]/reply/confirm', params),
+          change: resolve('/e/[public_id]/reply', params)
+        }
+  );
   const label = $derived(RESPONSE_LABELS[status]());
 </script>
 
@@ -29,13 +50,15 @@
   <h2>{reason === 'reinstated' ? m.confirm_reinstated() : m.confirm_moved()}</h2>
   <p>{m.confirm_answer({ status: label })}</p>
   <!-- A plain form on purpose. Only sending it confirms something, opening the page does not. -->
-  <form method="POST" action={resolve('/e/[public_id]/reply/confirm', params)} autocomplete="off">
+  <form method="POST" action={addresses.confirm} autocomplete="off">
     <input type="hidden" name="id" value={id} />
     <input type="hidden" name="date_state" value={dateState} />
     <Button>{m.confirm_button({ status: label })}</Button>
   </form>
   {#if changes}
-    <a class="standalone" href={resolve('/e/[public_id]/reply', params)}>{m.confirm_change()}</a>
+    <!-- Resolved above, for one of two pages. -->
+    <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+    <a class="standalone" href={addresses.change}>{m.confirm_change()}</a>
   {/if}
   {#if outdated}<Calendar outdated />{/if}
 </section>

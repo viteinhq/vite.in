@@ -6,6 +6,8 @@ declare global {
     interface Error {
       /** Too many requests compare names: after a page was opened, or after a form was sent. */
       comparing?: 'page' | 'form';
+      /** A form of a household whose personal link is no longer valid. */
+      personal?: 'ended';
     }
     interface Locals {
       /** The language of the answer, see `resolveLocale`. */

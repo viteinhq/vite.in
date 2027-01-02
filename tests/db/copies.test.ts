@@ -16,6 +16,7 @@ import { cookiesFor, copiesOf, startIn } from '../copies.ts';
 import { expectedOf } from '../expected.ts';
 import { useFolder } from '../folder.ts';
 import { answersTo, DAY, inDays, ORIGIN, useParty, type Party } from '../party.ts';
+import { personalOf } from '../personal.ts';
 import { photo, upload } from '../pictures.ts';
 import { visibleText } from '../text.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
@@ -31,6 +32,7 @@ describe.each(POSTGRES_VERSIONS)('a copy of an event on Postgres %i', (version) 
   const copies = copiesOf(app);
   const expected = expectedOf(app);
   const assignments = assignmentsOf(app);
+  const personal = personalOf(app);
 
   beforeEach(async () => {
     await app.query('delete from event');
@@ -71,6 +73,7 @@ describe.each(POSTGRES_VERSIONS)('a copy of an event on Postgres %i', (version) 
       household: 'event_id = $1',
       invitee: 'household_id in (select id from household where event_id = $1)',
       hostLink: 'event_id = $1',
+      guestLink: 'event_id = $1',
       response: 'event_id = $1',
       companion: 'response_id in (select id from response where event_id = $1)',
       answer: 'event_id = $1',
@@ -118,11 +121,39 @@ describe.each(POSTGRES_VERSIONS)('a copy of an event on Postgres %i', (version) 
     expect(guest.status).toBe(303);
     await assignments.assign(party, guest, 'Ada Muster');
     await app.query('update household set reminded_at = now() where event_id = $1', [party.id]);
+    // Over the personal link of the household, by somebody on the list. One link of each kind.
+    await app.query(
+      `update response set via_household_id = household_id,
+         invitee_id = (select id from invitee where name = 'Ada Muster' and household_id = response.household_id)
+       where id = $1`,
+      [guest.id]
+    );
+    await app.query(
+      `update companion set invitee_id = (select invitee_id from response where id = $1)
+       where response_id = $1`,
+      [guest.id]
+    );
+    await app.query(
+      `insert into guest_link (event_id, household_id, token_hash, revoked_at)
+       select event_id, household_id, 'hash of ' || id, now() from response where id = $1`,
+      [guest.id]
+    );
+    await app.query(
+      `insert into guest_link (event_id, response_id, token_hash)
+       select event_id, id, 'other hash of ' || id from response where id = $1`,
+      [guest.id]
+    );
     await app.query("update host_link set label = 'Phone' where event_id = $1", [party.id]);
     const moment = new Date();
     await app.set(party, {
       ...{ responsesClosedAt: moment, detailsChangedAt: moment, rescheduledAt: moment },
-      ...{ reinstatedAt: moment, cancelMessage: 'Sick', status: 'cancelled', calendarSequence: 7 },
+      ...{
+        reinstatedAt: moment,
+        openReplies: false,
+        cancelMessage: 'Sick',
+        status: 'cancelled',
+        calendarSequence: 7
+      },
       previousDetails: {
         ...{ startsAt: moment.toISOString(), endsAt: null, timezone: 'UTC' },
         ...{ locationName: 'Secret place', address: null }
@@ -163,7 +194,7 @@ describe.each(POSTGRES_VERSIONS)('a copy of an event on Postgres %i', (version) 
         }
       }
     }
-    for (const table of ['response', 'companion', 'answer'] as const) {
+    for (const table of ['guestLink', 'response', 'companion', 'answer'] as const) {
       expect(copy[table]).toEqual([]);
     }
     expect(copy.hostLink).toMatchObject([{ label: null, revokedAt: null }]);
@@ -174,6 +205,35 @@ describe.each(POSTGRES_VERSIONS)('a copy of an event on Postgres %i', (version) 
     expect(Number(deleteAfter) - Number(createdAt)).toBe(14 * DAY);
     expect(await expected.list(created)).toEqual(await expected.list(party));
   });
+
+  test.each([true, false])(
+    'takes over whether the open invitation takes responses, but no link: %s',
+    async (openReplies) => {
+      const party = await expected.inviteWith(LIST);
+      await personal.create(party, 'Ada Muster');
+      if (!openReplies) await personal.restrict(party);
+      const { answer, created } = await copies.copy(party, { guests: 'yes' });
+      expect((await app.readEvent(created)).openReplies).toBe(openReplies);
+      expect([await personal.validLinks(party), await personal.validLinks(created)]).toEqual([
+        1, 0
+      ]);
+
+      const read = async (page: string, cookie = created.cookie, language = 'en') =>
+        visibleText((await app.get(created.address + page, cookie, language)).body);
+      const note = 'Nobody can respond until you create new ones';
+      const first = await read('/host/edit', cookiesFor(answer, `${created.address}/host/edit`));
+      expect(first.includes(note)).toBe(!openReplies);
+      expect(await read('/host/edit')).not.toContain(note);
+      const none = '3 households have no valid personal link';
+      expect(await read('/host/personal')).toContain(none);
+      expect((await read('/host/preview')).includes(none)).toBe(!openReplies);
+
+      await app.post(`${created.address}/host/preview`, {}, created.cookie);
+      expect((await app.respond(created.address)).status).toBe(openReplies ? 303 : 409);
+      await personal.create(created, 'Ada Muster');
+      expect(await personal.validLinks(created)).toBe(1);
+    }
+  );
 
   test('has the new start at the place of the event', async () => {
     const party = await app.invite({ timezone: 'America/New_York' });

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { eq, sql } from 'drizzle-orm';
 import { Pool } from 'pg';
@@ -6,7 +7,7 @@ import { updateEvent, type NewEvent } from '#lib/server/db/events.ts';
 import { deleteExpiredEvents } from '#lib/server/db/expired-events.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
-import { event, household, invitee, question, response } from '#lib/server/db/schema.ts';
+import { event, guestLink, household, invitee, question, response } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { request } from '../http.ts';
@@ -14,7 +15,7 @@ import { newResponseInput, respondTo, changeAsHost } from '../response.ts';
 import { DUMP, POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
-const SECRET = /Secret (title|host|guest|note|companion|question|option|answer|invitee)/;
+const SECRET = /Secret (title|host|guest|note|companion|question|option|answer|invitee|link)/;
 
 /**
  * Creates an event with a question, a guest, companions, an answer and somebody who is expected, to
@@ -62,7 +63,14 @@ async function newEvent(db: NodePgDatabase, due: boolean, values: Partial<NewEve
   await db
     .insert(invitee)
     .values({ householdId: expected?.id ?? '', name: 'Secret invitee', position: 1 });
-  await db.update(response).set({ householdId: expected?.id }).where(eq(response.id, stored.id));
+  await db.insert(guestLink).values([
+    { eventId: created.id, householdId: expected?.id, tokenHash: `Secret link ${randomUUID()}` },
+    { eventId: created.id, responseId: stored.id, tokenHash: `Secret link ${randomUUID()}` }
+  ]);
+  await db
+    .update(response)
+    .set({ householdId: expected?.id, viaHouseholdId: expected?.id })
+    .where(eq(response.id, stored.id));
   if (due) {
     await db
       .update(event)

@@ -8,8 +8,13 @@ import type { Actions, PageServerLoad } from './$types';
 
 /** Only asks. Nothing is deleted before the guest sends the form. */
 export const load: PageServerLoad = async (event) => {
-  const { response, event: invitation } = await requireResponse(event, event.params.public_id);
-  return { title: invitation.title, id: response.id, guestName: response.guestName };
+  const found = await requireResponse(event, event.params.public_id);
+  const { response, event: invitation, household } = found;
+  return {
+    ...{ title: invitation.title, id: response.id, guestName: response.guestName },
+    /** It is the response of everybody with the personal link of the household. */
+    shared: household !== undefined
+  };
 };
 
 export const actions: Actions = {

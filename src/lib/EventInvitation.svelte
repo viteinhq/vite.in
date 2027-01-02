@@ -26,6 +26,8 @@
     level?: 1 | 2;
     /** Stands above everything else. A preview has none. */
     news?: EventNews;
+    /** Welcomes the people whom a personal link belongs to. Stands first. */
+    greeting?: string;
     /**
      * Offers the event for the calendar. A preview has no address, because a draft has no file. It
      * shows the same text, which nobody can use there. Without this, nothing stands in its place.
@@ -43,6 +45,7 @@
     locale,
     level,
     news,
+    greeting,
     calendar,
     open = true,
     children
@@ -67,7 +70,7 @@
     {level}
     calendar={calendar ? entry : undefined}
     links={facts.address ? links : undefined}
-    news={news ? latest : undefined}
+    news={greeting ? welcome : news ? latest : undefined}
   >
     {#if open && facts.reply.length > 0}
       <p>{facts.reply.join(' ')}</p>
@@ -89,6 +92,11 @@
     {/if}
   </Invitation>
 </div>
+
+{#snippet welcome()}
+  <p class="greeting">{greeting}</p>
+  {@render latest()}
+{/snippet}
 
 {#snippet latest()}
   {#if news}<News {news} {locale} />{/if}
@@ -114,6 +122,11 @@
 {/snippet}
 
 <style>
+  .greeting {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+  }
+
   .deletion {
     color: var(--color-text-muted);
     font-size: var(--text-sm);

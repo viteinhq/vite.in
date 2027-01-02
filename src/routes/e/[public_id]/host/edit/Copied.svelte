@@ -6,12 +6,14 @@
   interface Props {
     /** In the other event, no response counted as a no. */
     silence: boolean;
+    /** The open invitation is view only, and the personal links stayed behind. */
+    restricted: boolean;
     /** The picture of the other event is missing. */
     picture: boolean;
     /** When the draft is deleted. */
     draftUntil: string;
   }
-  let { silence, picture, draftUntil }: Props = $props();
+  let { silence, restricted, picture, draftUntil }: Props = $props();
 </script>
 
 <Notice variant="success" focused>
@@ -19,6 +21,7 @@
   <ul>
     <li>{m.copied_check()}</li>
     {#if silence}<li>{m.copied_silence()}</li>{/if}
+    {#if restricted}<li>{m.copied_restricted()}</li>{/if}
     <li>{m.copied_deletion({ date: draftUntil })}</li>
     <li>{m.copied_link()}</li>
   </ul>

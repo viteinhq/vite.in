@@ -13,6 +13,7 @@
   const cookies = $derived([
     { name: data.cookies.host, purpose: m.cookie_host(), time: m.cookie_until_deleted() },
     { name: data.cookies.guest, purpose: m.cookie_guest(), time: m.cookie_until_deleted() },
+    { name: data.cookies.personal, purpose: m.cookie_personal(), time: m.cookie_until_deleted() },
     { name: data.cookies.draft, purpose: m.cookie_draft(), time: m.cookie_until_closed() },
     { name: data.cookies.done, purpose: m.cookie_done(), time: m.cookie_one_minute() },
     { name: data.cookies.locale, purpose: m.cookie_locale(), time: m.cookie_days({ days: 400 }) },
@@ -64,7 +65,7 @@
     ])}
     <p>{m.privacy_guest_no()}</p>
     <p>{m.privacy_guest_by_host()}</p>
-    <p>{m.privacy_expected()} {m.privacy_guest_assigned()}</p>
+    <p>{m.privacy_expected()} {m.privacy_guest_assigned()} {m.privacy_guest_personal()}</p>
     <p>{m.privacy_expected_copied()}</p>
     <h3>{m.privacy_host()}</h3>
     {@render list([
@@ -85,6 +86,7 @@
     {@render list([
       m.privacy_seen_response(),
       m.privacy_seen_link(),
+      m.privacy_seen_personal(),
       m.privacy_seen_expected(),
       m.privacy_seen_invitation(),
       m.privacy_seen_draft(),

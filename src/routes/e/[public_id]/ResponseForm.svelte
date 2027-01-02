@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { firstProblem, showProblem } from '#lib/first-problem.ts';
+  import type { PersonOption } from '#lib/household-form.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { answerOptions, questionLabel } from '#lib/question-text.ts';
   import { answerField, MAX_ANSWER, type Question } from '#lib/question.ts';
@@ -22,6 +23,7 @@
   import TextArea from '#lib/ui/TextArea.svelte';
   import TextField from '#lib/ui/TextField.svelte';
   import CompanionFields from './CompanionFields.svelte';
+  import type PeopleFields from './PeopleFields.svelte';
 
   interface Props {
     values?: ResponseValues;
@@ -40,6 +42,17 @@
      * standard asks the same of all browsers.
      */
     changes?: boolean;
+    /**
+     * The form of a household. Its names come from the list of the host. Unless it is `alone`, the
+     * form offers them, and nobody else can come along.
+     */
+    household?: { people: PersonOption[]; alone: boolean };
+    /** Offers these names. The caller brings it, so that the open invitation does not load it. */
+    Offer?: typeof PeopleFields;
+    /** Everybody with the personal link of a household sees the response, too. */
+    shared?: boolean;
+    /** Where the form goes to, if not to its own page. */
+    action?: string;
     /** Hidden fields of the page. */
     children: Snippet;
   }
@@ -52,8 +65,15 @@
     questions,
     submitLabel,
     changes = false,
+    household,
+    Offer,
+    shared = household !== undefined,
+    action,
     children
   }: Props = $props();
+
+  /** Somebody who enters the own name, and how many come along. */
+  const isCounted = $derived(!household || household.alone);
 
   let status = $derived(values?.status);
 
@@ -70,7 +90,8 @@
    * only looked at the answer.
    */
   const isCrowded = $derived(
-    maxCompanions > 0 &&
+    isCounted &&
+      maxCompanions > 0 &&
       values !== undefined &&
       values.status !== 'no' &&
       !fitsCompanions(values, maxCompanions)
@@ -86,7 +107,8 @@
    * they are left out, whatever else needs a correction.
    */
   const leftOut = $derived(
-    maxCompanions === 0 &&
+    isCounted &&
+      maxCompanions === 0 &&
       canCome &&
       values !== undefined &&
       values.status !== 'no' &&
@@ -118,7 +140,7 @@
   const isFirst = $derived(
     firstProblem(
       [
-        ...(['status', 'name', 'leftOut', 'age', 'companions', 'adultNames'] as const),
+        ...(['status', 'name', 'leftOut', 'people', 'age', 'companions', 'adultNames'] as const),
         ...(['childNames', 'answers', 'note'] as const)
       ],
       rejected ? shown : undefined
@@ -126,6 +148,7 @@
   );
   // The guest counts as an adult unless they say otherwise.
   const age = $derived(values ? (values.age ?? '') : 'adult');
+  const dietNote = $derived(shared ? m.question_diet_note_shared : m.question_diet_note);
   /** Everything that a field for the answer to a question needs. */
   const fieldFor = (question: Question) => {
     const { id, type, required } = question;
@@ -134,7 +157,7 @@
     const text = required || type === 'diet' ? label : m.answer_optional({ question: label });
     return {
       text,
-      hint: type === 'diet' ? m.question_diet_note() : required ? m.answer_required() : undefined,
+      hint: type === 'diet' ? dietNote() : required ? m.answer_required() : undefined,
       name: answerField(id),
       autofocus: isFirst('answers') && question === firstQuestion,
       error: problem && answerProblems[problem]()
@@ -155,6 +178,7 @@
 -->
 <form
   method="POST"
+  {action}
   autocomplete={changes ? 'off' : undefined}
   novalidate={status === 'no' || problems.companions === true}
   {@attach showProblem}
@@ -177,16 +201,20 @@
       {changes ? m.response_no_hint_change() : m.response_no_hint()}
     </p>
   </div>
-  <TextField
-    label={m.response_name()}
-    name="name"
-    value={values?.name}
-    autofocus={isFirst('name')}
-    error={problems.name && m.response_name_problem()}
-    required
-    maxlength={MAX_NAME}
-    autocomplete={changes ? 'off' : 'name'}
-  />
+  {#if !household}
+    <TextField
+      label={m.response_name()}
+      name="name"
+      value={values?.name}
+      autofocus={isFirst('name')}
+      error={problems.name && m.response_name_problem()}
+      required
+      maxlength={MAX_NAME}
+      autocomplete={changes ? 'off' : 'name'}
+    />
+  {:else if household.alone}
+    <p>{m.personal_for({ name: household.people[0]?.name ?? '' })}</p>
+  {/if}
   {#if shown.leftOut}
     <div data-field>
       <Notice variant="error" focused={rejected && !shown.status && !shown.name}>
@@ -194,20 +222,31 @@
       </Notice>
     </div>
   {/if}
+  {#if shared}<p class="shared">{m.response_shared()}</p>{/if}
   <div class="coming">
-    <Select
-      label={m.response_age()}
-      name="age"
-      value={age}
-      options={[
-        { value: 'adult', label: m.response_adult() },
-        { value: 'child', label: m.response_child() }
-      ]}
-      autofocus={isFirst('age')}
-      error={problems.age && m.response_age_problem()}
-      required
-    />
-    {#if maxCompanions > 0}
+    {#if !household}
+      <Select
+        label={m.response_age()}
+        name="age"
+        value={age}
+        options={[
+          { value: 'adult', label: m.response_adult() },
+          { value: 'child', label: m.response_child() }
+        ]}
+        autofocus={isFirst('age')}
+        error={problems.age && m.response_age_problem()}
+        required
+      />
+    {:else if Offer && !household.alone}
+      <Offer
+        people={household.people}
+        chosen={values?.people}
+        max={maxCompanions + 1}
+        problem={problems.people}
+        autofocus={isFirst('people')}
+      />
+    {/if}
+    {#if isCounted && maxCompanions > 0}
       <CompanionFields
         legend={m.response_companions()}
         hint={m.response_companions_hint({ max: maxCompanions })}
@@ -281,7 +320,8 @@
     }
   }
 
-  .about-no {
+  .about-no,
+  .shared {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }

@@ -8,7 +8,7 @@ import { hashToken } from '../token.ts';
 import { createEvent, isPublicId } from './events.ts';
 import { lockHosted, validLink, type Right } from './host-links.ts';
 import { asset, event, fileDeletion, hostLink, household, invitee, question } from './schema.ts';
-import type { answer, companion, response } from './schema.ts';
+import type { answer, companion, guestLink, response } from './schema.ts';
 
 /**
  * What happens to a column when a host copies an event: the copy takes it over, gets a value of its
@@ -42,6 +42,8 @@ export const COPYING = {
     silenceMeans: 'new',
     maxCompanions: 'copied',
     allowMaybe: 'copied',
+    /** Whether the open invitation takes responses. Personal links never come along. */
+    openReplies: 'copied',
     responsesClosedAt: 'never',
     status: 'new',
     previousDetails: 'never',
@@ -101,6 +103,16 @@ export const COPYING = {
     revokedAt: 'never',
     createdAt: 'new'
   } satisfies Rules<typeof hostLink>,
+  /** Personal links belong to this one event. The households of a copy begin without any. */
+  guestLink: {
+    id: 'never',
+    eventId: 'never',
+    householdId: 'never',
+    responseId: 'never',
+    tokenHash: 'never',
+    revokedAt: 'never',
+    createdAt: 'never'
+  } satisfies Rules<typeof guestLink>,
   /** Guests have given their names and answers for this one event. */
   response: {
     id: 'never',
@@ -116,6 +128,8 @@ export const COPYING = {
     changedByHostAt: 'never',
     entryKey: 'never',
     householdId: 'never',
+    viaHouseholdId: 'never',
+    inviteeId: 'never',
     notOnList: 'never',
     createdAt: 'never',
     updatedAt: 'never'
@@ -124,7 +138,8 @@ export const COPYING = {
     id: 'never',
     responseId: 'never',
     name: 'never',
-    isChild: 'never'
+    isChild: 'never',
+    inviteeId: 'never'
   } satisfies Rules<typeof companion>,
   answer: {
     eventId: 'never',
@@ -288,6 +303,7 @@ export async function findCopy(db: NodePgDatabase, token: string) {
       publicId: event.publicId,
       status: event.status,
       deleteAfter: event.deleteAfter,
+      openReplies: event.openReplies,
       isUntouched: sql<boolean>`${event.createdAt} = ${event.updatedAt}`,
       pictures: count(asset.id)
     })

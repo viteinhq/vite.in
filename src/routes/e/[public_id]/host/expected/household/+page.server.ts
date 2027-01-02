@@ -2,16 +2,12 @@ import { error, fail } from '@sveltejs/kit';
 import { MAX_PEOPLE, type NameProblem, type PersonValues } from '#lib/expected.ts';
 import { personLabel } from '#lib/expected-text.ts';
 import { may } from '#lib/event-rules.ts';
+import { readCheckbox } from '#lib/form-text.ts';
 import { requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
-import {
-  addPerson,
-  changePeople,
-  listExpected,
-  mergeHouseholds,
-  splitPerson
-} from '#lib/server/db/expected.ts';
+import { addPerson, changePeople, mergeHouseholds, splitPerson } from '#lib/server/db/expected.ts';
+import { readListWithLinks } from '#lib/server/db/guest-links.ts';
 import {
   idFrom,
   readPersonFields,
@@ -32,7 +28,7 @@ const NEW = 'new';
 export const load: PageServerLoad = async (event) => {
   const { hosted } = await requireHost(event, event.params.public_id);
   const id = idFrom(event);
-  const households = await listExpected(getDatabase(), hosted.id);
+  const { households, links } = await readListWithLinks(getDatabase(), hosted.id);
   const found = households.find((it) => it.id === id);
   // Perhaps another device has removed it since the list was opened. After a form with names, this
   // page shows them, so that they are not lost. All other forms have led to the list already.
@@ -41,6 +37,10 @@ export const load: PageServerLoad = async (event) => {
   return {
     ...{ id, people, isGone: !found },
     state: stateOfPeople(people),
+    /** Guests with a personal link of this household see its names. */
+    hasLinks: links.has(id),
+    /** Merging revokes the links of both. */
+    anyLinks: links.size > 0,
     canExpect: may('expect', hosted.phase),
     others: households
       .filter((it) => it.id !== id && it.people.length + people.length <= MAX_PEOPLE)
@@ -63,7 +63,13 @@ const lineOf = (people: PersonValues[]) =>
   people.map(({ name, age }) => personLabel({ name, isChild: age === 'child' })).join(' + ');
 
 /** Leads to the list, or returns why nothing is stored. */
-function conclude<Reason extends string>(event: RequestEvent, result: Reason | 'changed' | 'gone') {
+function conclude<Reason extends string>(
+  event: RequestEvent,
+  result: Reason | 'changed' | 'ended' | 'ended_only' | 'elsewhere' | 'gone'
+) {
+  if (result === 'ended') finish(event, 'links_ended', 'expected');
+  if (result === 'ended_only') finish(event, 'links_ended_only', 'expected');
+  if (result === 'elsewhere') finish(event, 'links_ended_elsewhere', 'expected');
   if (result === 'gone') finish(event, 'gone', 'expected');
   return concludeNames(event, result);
 }
@@ -144,13 +150,19 @@ export const actions: Actions = {
 
   /** Gives somebody a household of their own. */
   split: async (event) => {
-    const { form, right, state } = await read(event);
+    const { form, right, id, state } = await read(event);
     const person = form.get('person');
-    if (!isUuid(person)) error(400);
+    const part = 'split' as const;
+    const revoke = readCheckbox(form, 'revoke') === true;
+    if (!isUuid(person)) return fail(400, { part, splitProblem: true, revoke });
     const reason = conclude(
       event,
-      resultOf(event, await splitPerson(getDatabase(), right, person, state))
+      resultOf(
+        event,
+        await splitPerson(getDatabase(), right, { person, household: id }, state, revoke)
+      )
     );
-    return fail(409, { part: 'split' as const, reason });
+    // The page asks again, with what the host has chosen.
+    return fail(409, { part, reason, person, revoke });
   }
 };

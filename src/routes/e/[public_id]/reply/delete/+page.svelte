@@ -20,6 +20,7 @@
     {data.guestName}
   </p>
   <p>{m.response_delete_text()}</p>
+  {#if data.shared}<p>{m.response_delete_shared()}</p>{/if}
   <form method="POST" autocomplete="off">
     <input type="hidden" name="id" value={data.id} />
     <Button variant="danger">{m.response_delete()}</Button>

@@ -15,12 +15,16 @@
   let { data, form }: PageProps = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
   const path = $derived(resolve('/e/[public_id]/host/expected', params));
+  const personal = $derived(resolve('/e/[public_id]/host/personal', params));
 
   const done = {
     added: m.expected_added,
     changed: m.expected_changed,
     removed: m.expected_removed,
     gone: m.expected_gone,
+    links_ended: m.expected_link_ended,
+    links_ended_elsewhere: m.expected_link_ended_elsewhere,
+    links_ended_only: m.expected_link_ended_only,
     // Only the other lists have these.
     confirmed: m.expected_changed,
     assigned: m.expected_changed,
@@ -52,6 +56,9 @@
     <Notice focused>{m.expected_used()}</Notice>
   {/if}
   <p>{m.expected_intro()}</p>
+  <a class="standalone" href={resolve('/e/[public_id]/host/personal', params)}>
+    {m.links_title()}
+  </a>
   {#if !data.isDraft}
     <div>
       <p>
@@ -109,9 +116,9 @@
       <h2>{m.expected_list()}</h2>
       <!-- eslint-disable svelte/no-navigation-without-resolve -- resolved above -->
       <ul class="households" role="list">
-        {#each data.households as { id, people } (id)}
+        {#each data.households as { id, people, links, hasLinkPage } (id)}
           {@const label = householdLabel(people)}
-          <ListRow title={label}>
+          <ListRow title={label} detail={links ? m.expected_link_valid(links) : ''}>
             <div class="links">
               {#if data.canExpect}
                 <a
@@ -120,6 +127,15 @@
                   aria-label={m.expected_edit_one({ name: label })}
                 >
                   {m.edit()}
+                </a>
+              {/if}
+              {#if hasLinkPage}
+                <a
+                  class="standalone"
+                  href="{personal}/household?id={id}"
+                  aria-label={m.expected_link_one({ names: label })}
+                >
+                  {m.link_title()}
                 </a>
               {/if}
               <a

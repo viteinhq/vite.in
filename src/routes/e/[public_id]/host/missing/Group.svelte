@@ -17,8 +17,6 @@
     text?: string;
     /** What the host has made of the text. */
     changed?: string;
-    /** These guests cannot do anything, because the host takes no responses. */
-    isClosed: boolean;
     silenceIsNo: boolean;
     isReinstated: boolean;
     invitation: string;
@@ -36,6 +34,8 @@
     loose,
     moreLoose,
     isClosed,
+    onlyPersonal,
+    canMark,
     silenceIsNo,
     isReinstated,
     invitation,
@@ -46,6 +46,7 @@
   }: Props = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
   const guests = $derived(resolve('/e/[public_id]/host/guests', params));
+  const personal = $derived(resolve('/e/[public_id]/host/personal', params));
 
   const heading = $derived(
     {
@@ -112,12 +113,12 @@
       {@const names = householdLabel(household.people)}
       <li>
         <div class="who">
-          {#if message === undefined}
+          {#if !canMark}
             <strong>{names}</strong>
           {:else}
             <Checkbox label={names} name="household" value={household.id} />
           {/if}
-          <div class={['details', { inset: message !== undefined }]}>
+          <div class={['details', { inset: canMark }]}>
             {#if group === 'open' && silenceIsNo}<p>{m.missing_silence()}</p>{/if}
             {#if household.isOneOfSeveral}<p class="hint">{m.missing_several()}</p>{/if}
             {#each household.answers as { id, guestName, status } (id)}
@@ -142,7 +143,20 @@
             {#if household.reminded}<p>{m.missing_reminded({ time: household.reminded })}</p>{/if}
           </div>
         </div>
-        {@render remind(names, household.canAct, true)}
+        <div class="reminders">
+          {@render remind(names, household.canAct, true)}
+          {#if household.isPersonal}
+            <!-- eslint-disable svelte/no-navigation-without-resolve -- resolved above -->
+            <a
+              class="standalone remind inset"
+              href="{personal}/household?id={household.id}&for=reminder"
+              aria-label={m.link_remind_one({ names })}
+            >
+              {m.link_remind()}
+            </a>
+            <!-- eslint-enable svelte/no-navigation-without-resolve -->
+          {/if}
+        </div>
       </li>
     {/each}
   </ul>
@@ -151,7 +165,8 @@
 <section>
   <h2>{heading}</h2>
   <p>{about}</p>
-  {#if isClosed && group !== 'probable'}
+  {#if onlyPersonal}<p>{m.missing_personal_only()}</p>{/if}
+  {#if isClosed}
     <p>{group === 'open' ? m.missing_closed_open() : m.missing_closed_maybe()}</p>
   {/if}
   {#if message !== undefined}
@@ -166,7 +181,7 @@
     <p class="about">{m.missing_whatsapp_hint()}</p>
   {/if}
   {#each parts as part, index (index)}
-    {#if message === undefined}
+    {#if !canMark}
       {@render rows(part)}
     {:else}
       <form method="POST" autocomplete="off" use:enhance={mark}>
@@ -216,6 +231,11 @@
     gap: var(--space-1) var(--space-4);
     padding-block: var(--space-2);
     border-block-end: var(--border) solid var(--color-line);
+  }
+
+  .reminders {
+    display: grid;
+    gap: var(--space-1);
   }
 
   .who {

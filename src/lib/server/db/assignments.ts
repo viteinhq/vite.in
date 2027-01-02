@@ -193,7 +193,9 @@ function readAnswers(tx: NodePgDatabase, eventId: string) {
   return tx
     .select({
       ...{ id, guestName, isChild, status, companionAdults, companionChildren },
-      ...{ unconfirmed: isUnconfirmed, addedByHost, householdId }
+      ...{ unconfirmed: isUnconfirmed, addedByHost, householdId },
+      /** The personal link of the household leads to it. */
+      via: sql<boolean>`${response.viaHouseholdId} is not null`
     })
     .from(response)
     .innerJoin(event, eq(event.id, response.eventId))
@@ -226,18 +228,24 @@ export const readUnassigned = (db: NodePgDatabase, eventId: string, id: string) 
       const names = await readToCompare(tx, eventId, [id]);
       const guest = await findGuest(tx, eventId, id);
       const [stored] = await tx
-        .select({ householdId: response.householdId, notOnList: response.notOnList })
+        .select({
+          ...{ householdId: response.householdId, notOnList: response.notOnList },
+          via: sql<boolean>`${response.viaHouseholdId} is not null`
+        })
         .from(response)
         .where(and(eq(response.eventId, eventId), eq(response.id, id)));
       if (!guest || !stored) return undefined;
       const households = await listExpected(tx, eventId);
       const counts = await countOfHouseholds(tx, eventId);
-      return { guest, decision: decisionOf(stored), households, counts, names };
+      const { via } = stored;
+      return { guest, decision: decisionOf(stored), via, households, counts, names };
     });
     if (!found) return undefined;
-    const { guest, decision, households, counts, names } = found;
+    const { guest, decision, via, households, counts, names } = found;
     return {
       ...{ guest, decision },
+      /** It came over the personal link of its household, so nobody can assign it to another one. */
+      isPersonal: via,
       households: households.map((it) => ({ ...it, responses: counts.get(it.id)?.all ?? 0 })),
       suggestion: (await suggest(eventId, households, names)).get(id)
     };
@@ -277,7 +285,8 @@ const unchanged = { updatedAt: sql`${response.updatedAt}` };
  *
  * `seen` is what the form was opened for. `outdated` when somebody has decided something else since.
  * Not when it is the same, because that is the same form once more. `altered` when the household is
- * gone or contains other people now, `gone` when this event has no such response, undefined without
+ * gone or contains other people now, `personal` when it came over the personal link of its household,
+ * which leads to it as long as that is valid, `gone` when this event has no such response, undefined without
  * the right to it.
  */
 export async function assignResponse(
@@ -286,7 +295,7 @@ export async function assignResponse(
   id: string,
   to: { id: string; state: string } | typeof NOBODY | undefined,
   seen: Decision | undefined
-): Promise<'assigned' | 'outdated' | 'altered' | 'gone' | undefined> {
+): Promise<'assigned' | 'outdated' | 'altered' | 'personal' | 'gone' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     const found = await lockHosted(tx, token, publicId);
@@ -295,7 +304,10 @@ export async function assignResponse(
     const own = and(eq(response.eventId, eventId), eq(response.id, id));
     // The guest can delete the own response without the lock of the event.
     const [stored] = await tx
-      .select({ householdId: response.householdId, notOnList: response.notOnList })
+      .select({
+        ...{ householdId: response.householdId, notOnList: response.notOnList },
+        via: response.viaHouseholdId
+      })
       .from(response)
       .where(own)
       .for('update');
@@ -303,6 +315,7 @@ export async function assignResponse(
     const wanted = to === undefined ? '' : to === NOBODY ? NOBODY : to.id;
     const current = decisionOf(stored);
     if (current === wanted) return 'assigned';
+    if (stored.via) return 'personal';
     if (current !== seen) return 'outdated';
     if (to !== undefined) {
       const households = await listExpected(tx, eventId);

@@ -12,6 +12,7 @@ import {
   companion,
   event,
   fileDeletion,
+  guestLink,
   hostLink,
   household,
   invitee,
@@ -19,6 +20,7 @@ import {
   response
 } from '#lib/server/db/schema.ts';
 import { newStorageKey } from '#lib/server/picture-files.ts';
+import { hashToken, newToken } from '#lib/server/token.ts';
 import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -287,6 +289,41 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       await rejects(change({ householdId: own }), CHECK, 'response_household_check');
     });
 
+    test('a personal link to nothing, to two things or to another event', async () => {
+      const [one, two] = [await newEvent(), await newEvent()];
+      const [householdId, foreign] = [await newHousehold(one.id), await newHousehold(two.id)];
+      const { id: responseId } = await newResponse(one.id);
+      const add = (values: Partial<typeof guestLink.$inferInsert>) =>
+        db.insert(guestLink).values({ eventId: one.id, tokenHash: `hash ${++links}`, ...values });
+      const constraint = 'guest_link_target_check';
+      await rejects(add({}), CHECK, constraint);
+      await rejects(add({ householdId, responseId }), CHECK, constraint);
+      await rejects(add({ householdId: foreign }), FOREIGN_KEY);
+      await rejects(add({ eventId: two.id, responseId }), FOREIGN_KEY);
+      await add({ householdId, tokenHash: 'personal' });
+      await rejects(add({ householdId, tokenHash: 'personal' }), UNIQUE);
+    });
+
+    test('a second response over a personal link, and one that belongs elsewhere', async () => {
+      const [one, two] = [await newEvent(), await newEvent()];
+      const [own, other] = [await newHousehold(one.id), await newHousehold(one.id)];
+      const foreign = await newHousehold(two.id);
+      await newResponse(one.id, { householdId: own, viaHouseholdId: own });
+      await rejects(newResponse(one.id, { householdId: own, viaHouseholdId: own }), UNIQUE);
+      const constraint = 'response_via_household_check';
+      await rejects(
+        newResponse(one.id, { householdId: own, viaHouseholdId: other }),
+        CHECK,
+        constraint
+      );
+      await rejects(
+        newResponse(one.id, { notOnList: true, viaHouseholdId: other }),
+        CHECK,
+        constraint
+      );
+      await rejects(newResponse(one.id, { viaHouseholdId: foreign }), FOREIGN_KEY);
+    });
+
     test('rows that belong to nothing', async () => {
       const missing = '00000000-0000-4000-8000-000000000000';
       await rejects(newLink(missing), FOREIGN_KEY);
@@ -368,6 +405,38 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     }
   });
 
+  test('deleting a household or somebody of it only takes away what led to them', async () => {
+    const { id } = await newEvent();
+    const householdId = await newHousehold(id);
+    const people = await db
+      .insert(invitee)
+      .values([1, 2].map((position) => ({ householdId, name: 'Cem', position })))
+      .returning();
+    const [guest, other] = people.map((person) => person.id);
+    const before = await newResponse(id, {
+      ...{ householdId, viaHouseholdId: householdId, inviteeId: guest }
+    });
+    await db.insert(companion).values({ responseId: before.id, name: 'Bob', inviteeId: other });
+    await db.insert(guestLink).values({ eventId: id, householdId, tokenHash: `hash ${++links}` });
+    const read = async () => ({
+      responses: await db.select().from(response).where(eq(response.id, before.id)),
+      companions: (
+        await db.select().from(companion).where(eq(companion.responseId, before.id))
+      ).map(({ name, inviteeId }) => ({ name, inviteeId }))
+    });
+    await db.delete(invitee).where(eq(invitee.id, guest ?? ''));
+    expect(await read()).toEqual({
+      responses: [{ ...before, inviteeId: null }],
+      companions: [{ name: 'Bob', inviteeId: other }]
+    });
+    await db.delete(household).where(eq(household.id, householdId));
+    expect(await read()).toEqual({
+      responses: [{ ...before, inviteeId: null, householdId: null, viaHouseholdId: null }],
+      companions: [{ name: 'Bob', inviteeId: null }]
+    });
+    expect(await db.$count(guestLink, eq(guestLink.eventId, id))).toBe(0);
+  });
+
   test('deleting an event leaves no rows behind in any table', async () => {
     const fill = async () => {
       const { id } = await newEvent();
@@ -376,6 +445,9 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
       await db.insert(invitee).values({ householdId, name: 'Cem', position: 1 });
       const { id: responseId } = await newResponse(id, { householdId });
       await db.insert(companion).values({ responseId, name: 'Bob' });
+      await db
+        .insert(guestLink)
+        .values({ eventId: id, householdId, tokenHash: hashToken(newToken()) });
       const { id: questionId } = await newQuestion(id);
       await db.insert(answer).values({ eventId: id, responseId, questionId, value: 'By train' });
       await newPicture(id);
@@ -394,13 +466,31 @@ describe.each(POSTGRES_VERSIONS)('schema on Postgres %i', (version) => {
     const kept = await fill();
     const one = await count();
     expect(one).toEqual({
-      ...{ answer: 1, asset: 1, companion: 1, event: 1, host_link: 1, question: 1, response: 1 },
+      ...{
+        answer: 1,
+        asset: 1,
+        companion: 1,
+        event: 1,
+        guest_link: 1,
+        host_link: 1,
+        question: 1,
+        response: 1
+      },
       ...{ household: 1, invitee: 1, file_deletion: 0 }
     });
 
     const removed = await fill();
     expect(await count()).toEqual({
-      ...{ answer: 2, asset: 2, companion: 2, event: 2, host_link: 2, question: 2, response: 2 },
+      ...{
+        answer: 2,
+        asset: 2,
+        companion: 2,
+        event: 2,
+        guest_link: 2,
+        host_link: 2,
+        question: 2,
+        response: 2
+      },
       ...{ household: 2, invitee: 2, file_deletion: 0 }
     });
     await db.delete(event).where(eq(event.id, removed));

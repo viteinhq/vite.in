@@ -81,6 +81,8 @@ export const event = snakeCase.table(
     allowMaybe: boolean().notNull().default(true),
     /** Since when the host takes no more responses. */
     responsesClosedAt: instant(),
+    /** Everybody with the link of the invitation can respond. Otherwise, only with a personal one. */
+    openReplies: boolean().notNull().default(true),
     status: text({ enum: EVENT_STATUS }).notNull().default('draft'),
     /** What date and place were before their last change, once the event was published. */
     previousDetails: jsonb().$type<PreviousDetails>(),
@@ -153,8 +155,18 @@ export const response = snakeCase.table(
     changedByHostAt: instant(),
     /** The form that the host has added the guest with. So sending it twice adds nobody twice. */
     entryKey: uuid(),
-    /** To whom on the list of the host it belongs, once the host has said so. Guests never see it. */
+    /**
+     * To whom on the list of the host it belongs, once the host has said so, or because it came over
+     * a personal link. Only who has such a link sees it.
+     */
     householdId: uuid(),
+    /**
+     * The same household, as long as its personal links lead to this response. Each has only one.
+     * Empty again once its links are revoked, or the household is merged or removed.
+     */
+    viaHouseholdId: uuid().unique(),
+    /** Who on the list the guest is, when somebody has chosen the name there. */
+    inviteeId: uuid().references(() => invitee.id, { onDelete: 'set null' }),
     /** The host has said that it belongs to nobody on the list. */
     notOnList: boolean().notNull().default(false),
     createdAt: createdAt(),
@@ -172,9 +184,20 @@ export const response = snakeCase.table(
       columns: [table.eventId, table.householdId],
       foreignColumns: [household.eventId, household.id]
     }).onDelete('set null'),
+    // By hand for the same reason: `on delete set null (via_household_id)`.
+    foreignKey({
+      columns: [table.eventId, table.viaHouseholdId],
+      foreignColumns: [household.eventId, household.id]
+    }).onDelete('set null'),
+    index().on(table.inviteeId),
     check(
       'response_household_check',
       sql`not (${table.notOnList} and ${table.householdId} is not null)`
+    ),
+    // Without a household is right, because the database empties the two one after the other.
+    check(
+      'response_via_household_check',
+      sql`${table.viaHouseholdId} is null or (not ${table.notOnList} and coalesce(${table.householdId}, ${table.viaHouseholdId}) = ${table.viaHouseholdId})`
     ),
     check('response_status_check', oneOf(table.status, RESPONSE_STATUS)),
     check(
@@ -193,9 +216,11 @@ export const companion = snakeCase.table(
       .references(() => response.id, { onDelete: 'cascade' }),
     // Optional: only the name of the person who responds is required.
     name: name(),
-    isChild: boolean().notNull().default(false)
+    isChild: boolean().notNull().default(false),
+    /** The same as in `response`. */
+    inviteeId: uuid().references(() => invitee.id, { onDelete: 'set null' })
   },
-  (table) => [index().on(table.responseId)]
+  (table) => [index().on(table.responseId), index().on(table.inviteeId)]
 );
 
 /** What the host asks every guest, in the order of `position`. */
@@ -254,7 +279,7 @@ export const answer = snakeCase.table(
   ]
 );
 
-/** People whom the host expects, and who respond together. Guests never see them. */
+/** People whom the host expects, and who respond together. Only who has their link sees them. */
 export const household = snakeCase.table(
   'household',
   {
@@ -292,6 +317,44 @@ export const household = snakeCase.table(
     check(
       'household_entry_check',
       sql`(${table.entryKey} is null) = (${table.entryLine} is null) and ${table.entryLine} >= 1`
+    )
+  ]
+);
+
+/**
+ * Secret links that the host passes on. Each leads to one household, or to one response once the app
+ * sends e-mails. Whether anybody has opened it is stored nowhere.
+ */
+export const guestLink = snakeCase.table(
+  'guest_link',
+  {
+    id: id(),
+    eventId: uuid()
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    householdId: uuid(),
+    /** Nothing creates these before package 2.8. */
+    responseId: uuid(),
+    tokenHash: text().notNull().unique(),
+    revokedAt: instant(),
+    createdAt: createdAt()
+  },
+  (table) => [
+    index().on(table.eventId),
+    index().on(table.householdId),
+    index().on(table.responseId),
+    // Both with the event, so that a link never leads to something of another one.
+    foreignKey({
+      columns: [table.eventId, table.householdId],
+      foreignColumns: [household.eventId, household.id]
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.eventId, table.responseId],
+      foreignColumns: [response.eventId, response.id]
+    }).onDelete('cascade'),
+    check(
+      'guest_link_target_check',
+      sql`(${table.householdId} is null) <> (${table.responseId} is null)`
     )
   ]
 );

@@ -36,8 +36,8 @@ test('a column or a table without a rule is found, and a rule without a column',
 
 test('nothing that belongs to guests or to a link is taken over', () => {
   const copied = (rules: object) => Object.values(rules).includes('copied');
-  const { response, companion, answer, hostLink, fileDeletion } = COPYING;
-  for (const rules of [response, companion, answer, hostLink, fileDeletion]) {
+  const { response, companion, answer, hostLink, guestLink, fileDeletion } = COPYING;
+  for (const rules of [response, companion, answer, hostLink, guestLink, fileDeletion]) {
     expect(copied(rules)).toBe(false);
   }
 });

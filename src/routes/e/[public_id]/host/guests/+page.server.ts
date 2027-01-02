@@ -44,10 +44,10 @@ export const load: PageServerLoad = async (event) => {
     },
     /** Where the forms of this page lead back to. */
     place: partOfList(event).replace('?', '&'),
-    guests: guests.map(({ decidedAt, householdId, notOnList, ...guest }) => ({
+    guests: guests.map(({ decidedAt, householdId, notOnList, isPersonal, ...guest }) => ({
       ...guest,
       // Without a list of expected guests, the page says nothing about it.
-      assignment: viewOf({ id: guest.id, householdId, notOnList }, list),
+      assignment: viewOf({ id: guest.id, householdId, notOnList, isPersonal }, list),
       at: formatMoment(decidedAt, timezone, locale)
     })),
     invitation: `${event.url.origin}/e/${right.publicId}`,

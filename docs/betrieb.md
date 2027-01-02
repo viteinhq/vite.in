@@ -343,16 +343,16 @@ Beim Bauen des Images ist keine dieser Angaben nötig. Dasselbe Image läuft auf
 
 **Der Proxy muss mit der App HTTP/1.1 sprechen.** Nur so erkennt er, dass eine Gästeliste beim Herunterladen abgebrochen ist, und reicht sie nicht als vollständige Datei weiter. Caddy macht das von sich aus. nginx vor Version 1.29.7 braucht dafür die Zeile `proxy_http_version 1.1;`, siehe die [Dokumentation von nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_http_version).
 
-**Adressen mit geheimen Links gehören nicht ins Log.** Wer eine Adresse unter `/h/` oder `/r/` liest, kann das Event verwalten oder die Antwort ändern. Die App schreibt diese Adressen nie ins Log. Der Proxy davor darf es auch nicht tun, weder im Zugriffslog noch bei Fehlern. Das betrifft die aufgerufene Adresse, das Ziel einer Weiterleitung in der Kopfzeile `Location`, etwa von `http://` auf `https://`, und die vorherige Adresse in der Kopfzeile `Referer`. Ein vollständiges Beispiel für [Caddy](https://caddyserver.com), das sich auch um das Zertifikat für HTTPS kümmert:
+**Adressen mit geheimen Links gehören nicht ins Log.** Wer eine Adresse unter `/h/`, `/p/` oder `/r/` liest, kann das Event verwalten, für einen Haushalt antworten oder die Antwort ändern. Die App schreibt diese Adressen nie ins Log. Der Proxy davor darf es auch nicht tun, weder im Zugriffslog noch bei Fehlern. Das betrifft die aufgerufene Adresse, das Ziel einer Weiterleitung in der Kopfzeile `Location`, etwa von `http://` auf `https://`, und die vorherige Adresse in der Kopfzeile `Referer`. Ein vollständiges Beispiel für [Caddy](https://caddyserver.com), das sich auch um das Zertifikat für HTTPS kümmert:
 
 ```caddyfile
 {
 	# Fehler, etwa wenn die App nicht antwortet.
 	log {
 		format filter {
-			request>uri regexp "(?i)([/\\]|%(25)*(2f|5c))(h|r|%(25)*([46]8|[57]2))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
+			request>uri regexp "(?i)([/\\]|%(25)*(2f|5c))(h|p|r|%(25)*([46]8|[57][02]))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
 			request>headers>Referer delete
-			resp_headers>Location regexp "(?i)([/\\]|%(25)*(2f|5c))(h|r|%(25)*([46]8|[57]2))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
+			resp_headers>Location regexp "(?i)([/\\]|%(25)*(2f|5c))(h|p|r|%(25)*([46]8|[57][02]))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
 		}
 	}
 }
@@ -361,9 +361,9 @@ example.com {
 	# Zugriffslog. Ohne diesen Block schreibt Caddy keines.
 	log {
 		format filter {
-			request>uri regexp "(?i)([/\\]|%(25)*(2f|5c))(h|r|%(25)*([46]8|[57]2))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
+			request>uri regexp "(?i)([/\\]|%(25)*(2f|5c))(h|p|r|%(25)*([46]8|[57][02]))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
 			request>headers>Referer delete
-			resp_headers>Location regexp "(?i)([/\\]|%(25)*(2f|5c))(h|r|%(25)*([46]8|[57]2))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
+			resp_headers>Location regexp "(?i)([/\\]|%(25)*(2f|5c))(h|p|r|%(25)*([46]8|[57][02]))([/\\]|%(25)*(2f|5c)).*" "/$4/-"
 		}
 	}
 	reverse_proxy 127.0.0.1:3000
@@ -372,7 +372,7 @@ example.com {
 
 Caddy bricht eine Antwort von sich aus ab, wenn eine Minute lang nichts weitergeht ([`write_idle`](https://caddyserver.com/docs/caddyfile/options)). Mit diesem Beispiel kam eine Gästeliste mit rund 10 MB über Leitungen mit 90 bis 1000 kbit/s ganz an. Liest dagegen ein Empfänger über HTTP/2 selbst nur langsam, kann der Download nach einer Minute enden, und zwar als gescheitert und nicht als vollständig. Das hängt davon ab, wie viel er auf einmal annimmt (Fenster). Node mit einem Fenster von 4 MB verlor die Verbindung nach 61 Sekunden, curl und Node mit dem üblichen Fenster luden nach 150 bis 200 Sekunden noch.
 
-Statt des geheimen Teils steht damit nur ein Strich im Log, etwa `/h/-` oder `/r/-`. Ein kodierter Buchstabe bleibt kodiert, aus `/%68/…` wird also `/%68/-`. Die Regel erkennt auch Grossbuchstaben (`/H/`), doppelte Schrägstriche, den umgekehrten Schrägstrich und Links in einer Abfrage (`?next=/h/…`). Vor und nach dem Buchstaben muss ein Trennzeichen stehen. Buchstabe und Trennzeichen dürfen mit Prozentzeichen kodiert sein (`/%68/`, `%2Fh%2F`). Mehrfach kodiert erkennt sie die Regel nur, wenn jedes Mal bloss das Prozentzeichen selbst neu kodiert wurde (`/%2568/`). Andere Kodierungen, etwa Base64, erkennt sie nicht. Bei einem anderen Proxy dieselben Pfade ausnehmen und danach prüfen: `/h/test` aufrufen, über `http://` und `https://`, mit laufender und mit gestoppter App, und in allen Logs nach `/h/test` suchen.
+Statt des geheimen Teils steht damit nur ein Strich im Log, etwa `/h/-`, `/p/-` oder `/r/-`. Ein kodierter Buchstabe bleibt kodiert, aus `/%68/…` wird also `/%68/-`. Die Regel erkennt auch Grossbuchstaben (`/H/`), doppelte Schrägstriche, den umgekehrten Schrägstrich und Links in einer Abfrage (`?next=/h/…`). Vor und nach dem Buchstaben muss ein Trennzeichen stehen. Buchstabe und Trennzeichen dürfen mit Prozentzeichen kodiert sein (`/%68/`, `%2Fh%2F`). Mehrfach kodiert erkennt sie die Regel nur, wenn jedes Mal bloss das Prozentzeichen selbst neu kodiert wurde (`/%2568/`). Andere Kodierungen, etwa Base64, erkennt sie nicht. Bei einem anderen Proxy dieselben Pfade ausnehmen und danach prüfen: `/h/test` aufrufen, über `http://` und `https://`, mit laufender und mit gestoppter App, und in allen Logs nach `/h/test` suchen.
 
 **Bilder brauchen Platz.** Für die Seite `/e/…/host/image` muss der Proxy mindestens 11 MB durchlassen: höchstens 10 MB für das Bild und 64 KB für den Rest des Formulars. nginx erlaubt von sich aus nur 1 MB und braucht darum im Block `server` diese Zeile:
 

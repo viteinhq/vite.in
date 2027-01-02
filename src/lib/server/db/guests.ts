@@ -7,6 +7,7 @@ import type { ResponseStatus } from '#lib/response-rules.ts';
 import { countPeople } from '#lib/response.ts';
 import { dateState } from '../event-state.ts';
 import { stateOfPeople } from '../expected-state.ts';
+import { linkPeople } from '../household-response.ts';
 import { isCurrent } from '../response-state.ts';
 import { isFull, isPublicId, isUnconfirmed } from './events.ts';
 import { findHostedEvent, lockHosted } from './host-links.ts';
@@ -16,6 +17,7 @@ import { listQuestions } from './questions.ts';
 import {
   addDetails,
   isSame,
+  readMembers,
   responseFields,
   rightNow,
   rowOf,
@@ -106,7 +108,9 @@ export async function readGuests(
   const guests = await tx
     .select({
       ...{ ...guestFields, unanswered },
-      ...{ householdId: response.householdId, notOnList: response.notOnList }
+      ...{ householdId: response.householdId, notOnList: response.notOnList },
+      /** It came over the personal link of its household, which still leads to it. */
+      isPersonal: sql<boolean>`${response.viaHouseholdId} is not null`
     })
     .from(response)
     .innerJoin(event, eq(event.id, response.eventId))
@@ -367,13 +371,15 @@ export async function correctGuest(
     const confirms = status !== stored.status;
     if (confirms && dateState(found.event) !== dateOf) return 'moved';
     if (!state || !isCurrent(state, stored, await listQuestions(tx, eventId))) return 'outdated';
+    const members = await readMembers(tx, id);
+    const { companions } = linkPeople(input, members, members[0]);
     await tx
       .update(response)
       .set({ status, changedByHostAt: sql`now()`, ...(confirms && { confirmedAt: rightNow }) })
       .where(own);
     await tx.delete(companion).where(eq(companion.responseId, id));
     if (status === 'no') await tx.delete(answer).where(eq(answer.responseId, id));
-    await addDetails(tx, { id, eventId }, { ...input, answers: {} });
+    await addDetails(tx, { id, eventId }, { ...input, answers: {} }, companions);
     return 'changed';
   });
 }
@@ -413,7 +419,8 @@ export async function confirmGuest(
 
 /**
  * The responses of guests with more companions than the host allows by now, with the number of their
- * companions. A lower limit takes nobody away. The names are in alphabetical order.
+ * companions. A lower limit takes nobody away. A household that responds over its personal link may
+ * come as it is listed. The names are in alphabetical order.
  */
 export async function listCrowded(
   db: NodePgDatabase,
@@ -421,6 +428,10 @@ export async function listCrowded(
 ) {
   const companions = sql<number>`(select count(*)::int from companion
     where companion.response_id = response.id)`;
+  // The same as `companionsAllowed`.
+  const household = sql`(select count(*)::int from invitee
+    where invitee.household_id = response.via_household_id)`;
+  const allowed = sql`(case when ${household} > 1 then ${household} - 1 else ${maxCompanions} end)`;
   return db
     .select({ guestName: response.guestName, companions })
     .from(response)
@@ -428,7 +439,7 @@ export async function listCrowded(
       and(
         eq(response.eventId, id),
         eq(response.addedByHost, false),
-        sql`${companions} > ${maxCompanions}`
+        sql`${companions} > ${allowed}`
       )
     )
     .orderBy(asc(response.guestName), asc(response.id));

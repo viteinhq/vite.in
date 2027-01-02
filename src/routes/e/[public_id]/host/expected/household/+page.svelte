@@ -6,6 +6,8 @@
   import { firstProblem, showProblem } from '#lib/first-problem.ts';
   import { m } from '#lib/paraglide/messages.js';
   import Button from '#lib/ui/Button.svelte';
+  import Checkbox from '#lib/ui/Checkbox.svelte';
+  import Choice from '#lib/ui/Choice.svelte';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
   import Select from '#lib/ui/Select.svelte';
@@ -59,6 +61,7 @@
   {:else if refusal}
     <Notice variant="error" focused>{refusal}</Notice>
   {/if}
+  {#if form?.revoke && data.hasLinks}<p>{m.expected_link_not_yet()}</p>{/if}
   {#if !canEdit}<UnsavedNames text={form?.typed} />{/if}
   {#if !data.isGone && (isOutdated || !data.canExpect)}
     <div>
@@ -72,6 +75,7 @@
     <form method="POST" action="?/people&id={data.id}" autocomplete="off" {@attach showProblem}>
       <input type="hidden" name="state" value={stateFor('people')} />
       <p>{m.expected_names_only()}</p>
+      {#if data.hasLinks}<p>{m.expected_link_seen()}</p>{/if}
       {#each data.people as person, index (person.id)}
         {@const sent = form?.values?.[person.id]}
         {@const problem = form?.problems?.[person.id]}
@@ -103,6 +107,7 @@
       {:else}
         <form method="POST" action="?/add&id={data.id}" autocomplete="off" {@attach showProblem}>
           <input type="hidden" name="state" value={stateFor('add')} />
+          {#if data.hasLinks}<p>{m.expected_link_seen()}</p>{/if}
           <div class="person">
             <TextField
               label={m.expected_person_name()}
@@ -129,19 +134,51 @@
       <section>
         <h2>{m.expected_split()}</h2>
         <p>{m.expected_split_text()}</p>
-        <ul role="list">
-          {#each data.people as person (person.id)}
-            <li>
-              <form method="POST" action="?/split&id={data.id}" autocomplete="off">
-                <input type="hidden" name="state" value={data.state} />
-                <input type="hidden" name="person" value={person.id} />
-                <Button variant="secondary">
-                  {m.expected_split_one({ name: personLabel(person) })}
-                </Button>
-              </form>
-            </li>
-          {/each}
-        </ul>
+        {#if data.hasLinks}
+          <!-- One form with a choice, because what happens to the links counts for everybody. -->
+          <form
+            method="POST"
+            action="?/split&id={data.id}"
+            autocomplete="off"
+            {@attach showProblem}
+          >
+            <input type="hidden" name="state" value={data.state} />
+            <Choice
+              legend={m.expected_split_who()}
+              name="person"
+              options={data.people.map((person) => ({
+                value: person.id,
+                label: personLabel(person)
+              }))}
+              value={data.people.find(({ id }) => id === form?.person)?.id}
+              autofocus={firstProblem(['person'], { person: form?.splitProblem })('person')}
+              error={form?.splitProblem ? m.expected_split_problem() : undefined}
+              required
+            />
+            <p>{m.expected_link_stays()}</p>
+            <Checkbox
+              label={m.expected_link_revoke()}
+              hint={m.expected_link_revoke_hint()}
+              name="revoke"
+              checked={form?.revoke}
+            />
+            <div><Button variant="secondary">{m.expected_split()}</Button></div>
+          </form>
+        {:else}
+          <ul role="list">
+            {#each data.people as person (person.id)}
+              <li>
+                <form method="POST" action="?/split&id={data.id}" autocomplete="off">
+                  <input type="hidden" name="state" value={data.state} />
+                  <input type="hidden" name="person" value={person.id} />
+                  <Button variant="secondary">
+                    {m.expected_split_one({ name: personLabel(person) })}
+                  </Button>
+                </form>
+              </li>
+            {/each}
+          </ul>
+        {/if}
       </section>
     {/if}
 
@@ -149,6 +186,7 @@
       <h2>{m.expected_merge()}</h2>
       {#if data.others.length > 0}
         <p>{m.expected_merge_text({ max: MAX_PEOPLE })}</p>
+        {#if data.anyLinks}<p>{m.expected_link_merge()}</p>{/if}
         <form method="POST" action="?/merge&id={data.id}" autocomplete="off" {@attach showProblem}>
           <input type="hidden" name="state" value={stateFor('merge')} />
           <Select

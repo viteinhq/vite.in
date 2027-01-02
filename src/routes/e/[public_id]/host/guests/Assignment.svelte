@@ -21,6 +21,7 @@
   const text = $derived(
     {
       assigned: () => m.assign_done({ names }),
+      personal: () => m.assign_done_personal({ names }),
       nobody: m.assign_nobody,
       certain: () => m.assign_certain({ names }),
       likely: () => m.assign_likely({ names }),
@@ -42,27 +43,31 @@
 <div class="assignment">
   <p>
     {text}
-    {#if assignment.kind === 'assigned'}<HouseholdSize {guest} people={assignment.people} />{/if}
-  </p>
-  <div class="actions">
-    {#if assignment.kind === 'certain' || assignment.kind === 'likely'}
-      <form method="POST" action="{path}/assign?/assign&id={guest.id}{place}" autocomplete="off">
-        <input type="hidden" name="seen" value="" />
-        <input type="hidden" name="household" value={assignment.value} />
-        <Button
-          variant="secondary"
-          aria-label={m.assign_confirm_one({ name: guest.guestName, names })}
-        >
-          {m.assign_confirm()}
-        </Button>
-      </form>
+    {#if assignment.kind === 'assigned' || assignment.kind === 'personal'}
+      <HouseholdSize {guest} people={assignment.people} />
     {/if}
-    <!-- eslint-disable svelte/no-navigation-without-resolve -- the caller resolves it -->
-    <a class="standalone" href="{path}/assign?id={guest.id}{place}" aria-label={link.label}>
-      {link.text}
-    </a>
-    <!-- eslint-enable svelte/no-navigation-without-resolve -->
-  </div>
+  </p>
+  {#if kind !== 'personal'}
+    <div class="actions">
+      {#if assignment.kind === 'certain' || assignment.kind === 'likely'}
+        <form method="POST" action="{path}/assign?/assign&id={guest.id}{place}" autocomplete="off">
+          <input type="hidden" name="seen" value="" />
+          <input type="hidden" name="household" value={assignment.value} />
+          <Button
+            variant="secondary"
+            aria-label={m.assign_confirm_one({ name: guest.guestName, names })}
+          >
+            {m.assign_confirm()}
+          </Button>
+        </form>
+      {/if}
+      <!-- eslint-disable svelte/no-navigation-without-resolve -- the caller resolves it -->
+      <a class="standalone" href="{path}/assign?id={guest.id}{place}" aria-label={link.label}>
+        {link.text}
+      </a>
+      <!-- eslint-enable svelte/no-navigation-without-resolve -->
+    </div>
+  {/if}
 </div>
 
 <style>

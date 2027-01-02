@@ -1,56 +1,25 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { isDateOutdated, isUnconfirmed, lastChange } from '#lib/confirmation.ts';
-import { eventFacts } from '#lib/event-facts.ts';
-import { eventNews } from '#lib/event-news.ts';
-import { formatEventDate } from '#lib/event-time.ts';
 import { may } from '#lib/event-rules.ts';
-import { matchLocale } from '#lib/locale.ts';
-import { m } from '#lib/paraglide/messages.js';
-import { baseLocale } from '#lib/paraglide/runtime.js';
-import { pictureOf } from '#lib/picture.ts';
 import { companionLimit, statusChoices } from '#lib/response-rules.ts';
-import { guestToken, hostToken, rememberToken, renewAccess } from '#lib/server/access.ts';
+import {
+  guestToken,
+  hasPersonalLink,
+  hostToken,
+  rememberToken,
+  renewAccess
+} from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { findInvitation } from '#lib/server/db/events.ts';
 import { findHostedEvent } from '#lib/server/db/host-links.ts';
-import { findPicture } from '#lib/server/db/pictures.ts';
-import { findPreview } from '#lib/server/db/previews.ts';
 import { findQuestions } from '#lib/server/db/questions.ts';
 import { createResponse, findOwnResponse } from '#lib/server/db/responses.ts';
-import { dateState, readDateState } from '#lib/server/event-state.ts';
-import { readyPreview } from '#lib/server/ready-previews.ts';
+import { readDateState } from '#lib/server/event-state.ts';
+import { invitationView } from '#lib/server/invitation-page.ts';
 import { readResponse } from '#lib/server/response-form.ts';
 import { isToken, newToken } from '#lib/server/token.ts';
-import { designOf } from '#lib/ui/themes.ts';
-import type { Actions, PageServerLoad, RequestEvent } from './$types';
-
-/**
- * What chats show for the link. Everybody in the chat sees it, also after somebody has passed the
- * link on. So it says when the event is and who invites, but nothing about the place, and nothing of
- * the description. It has the language of the event, whoever asks for it. It says that the event is
- * cancelled, but not why.
- */
-async function previewOf(
-  { url }: RequestEvent,
-  publicId: string,
-  event: NonNullable<Awaited<ReturnType<typeof findInvitation>>>
-) {
-  const locale = matchLocale(event.locale) ?? baseLocale;
-  const date = formatEventDate(event.startsAt, event.timezone, locale);
-  const stored = await findPreview(getDatabase(), publicId);
-  const image = stored
-    ? `/e/${publicId}/preview/${stored.id}.jpg`
-    : readyPreview(designOf(event.theme, event.themeVariant));
-  const say = (text: string) =>
-    event.phase === 'cancelled' ? m.preview_cancelled({ text }, { locale }) : text;
-  return {
-    title: say(event.title),
-    description: say(m.preview_description({ date, host: event.hostName }, { locale })),
-    url: `${url.origin}/e/${publicId}`,
-    image: new URL(image, url.origin).href
-  };
-}
+import type { Actions, PageServerLoad } from './$types';
 
 /** Shows the view of the guests, also to the host. */
 export const load: PageServerLoad = async (event) => {
@@ -62,7 +31,7 @@ export const load: PageServerLoad = async (event) => {
     if (hosted && hosted.status === 'draft') redirect(303, `/e/${publicId}/host/preview`);
     error(404);
   }
-  const { open, full, paused, deleteAfter } = found;
+  const { open, full, paused, openReplies, deleteAfter } = found;
   await renewAccess(event, { publicId, deleteAfter });
   const guest = guestToken(event);
   const own = guest && (await findOwnResponse(getDatabase(), publicId, guest));
@@ -71,21 +40,16 @@ export const load: PageServerLoad = async (event) => {
     may('confirm', found.phase) &&
     isUnconfirmed({ status: own.response.status, confirmedAt: own.confirmedAt }, found);
   return {
-    facts: eventFacts(found, event.locals.locale),
-    news: eventNews(found, event.locals.locale),
-    cancelled: found.phase === 'cancelled',
-    offersCalendar: may('calendar', found.phase),
-    /** Part of every form about the date. */
-    dateState: dateState(found),
-    design: designOf(found.theme, found.themeVariant),
-    preview: await previewOf(event, publicId, found),
-    picture: pictureOf(publicId, await findPicture(getDatabase(), publicId)),
+    ...(await invitationView(event, publicId, found)),
     maxCompanions: companionLimit(found),
     choices: statusChoices(found),
-    questions: await findQuestions(getDatabase(), publicId),
     open,
     full,
     paused,
+    /** Without, only people with a personal link can respond. */
+    openReplies,
+    /** This visitor has opened a personal link of this event. So nobody responds twice by mistake. */
+    personal: await hasPersonalLink(event, publicId),
     /** This visitor has already responded, on this device. */
     responded: own !== undefined,
     /** What this visitor has not confirmed since the date has changed. */
@@ -141,6 +105,8 @@ export const actions: Actions = {
     if (response === 'closed' || response === 'paused' || response === 'full') {
       return fail(409, { token, dateOf, values, problems });
     }
+    // The same. Nothing is stored, also when the form was opened before the host has decided it.
+    if (response === 'personal') return fail(409, { token, dateOf, values, problems });
     // The page shows the date as it is now, and the form is about that from here on.
     if (response === 'moved') return fail(409, { token, moved: true, values, problems });
     // Without the token, so that the form gets a new one and belongs to a new response.

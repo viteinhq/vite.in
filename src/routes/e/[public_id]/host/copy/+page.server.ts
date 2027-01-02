@@ -55,6 +55,7 @@ async function continueCopy(event: RequestEvent, source: Hosted, token: string):
     const hadPicture = (await findPictureKey(getDatabase(), source.id)) !== undefined;
     tellCopied(event, copy.publicId, {
       silence: source.silenceMeans === 'no',
+      restricted: !copy.openReplies,
       picture: hadPicture && copy.pictures === 0
     });
   }

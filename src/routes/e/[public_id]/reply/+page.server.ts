@@ -2,7 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { isDateOutdated, isUnconfirmed, lastChange } from '#lib/confirmation.ts';
 import { eventFacts } from '#lib/event-facts.ts';
 import { may } from '#lib/event-rules.ts';
-import { companionLimit, statusChoices } from '#lib/response-rules.ts';
+import { companionLimit, companionsAllowed, statusChoices } from '#lib/response-rules.ts';
 import { requireResponse } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
@@ -16,8 +16,13 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
   const publicId = event.params.public_id;
   const found = await requireResponse(event, publicId);
-  const { token, response, changedByHost, event: invitation } = found;
-  const { open, full, paused } = invitation;
+  const { token, response, changedByHost, household } = found;
+  const invitation = {
+    ...found.event,
+    // The same people as over the personal link that leads to this response, too.
+    maxCompanions: companionsAllowed(found.event.maxCompanions, household)
+  };
+  const { open, full, paused, openReplies } = invitation;
   const { id, ...own } = response;
   const last = lastChange(invitation);
   const { confirmedAt, createdAt } = found;
@@ -40,6 +45,10 @@ export const load: PageServerLoad = async (event) => {
     confirmed: open && own.status !== 'no' && !isDue && !!last && createdAt.getTime() < last.at,
     full,
     paused,
+    /** Without, nobody can respond over the open link. */
+    openReplies,
+    /** Everybody with the personal link of the household sees this response, too. */
+    shared: household !== undefined,
     id,
     response: own,
     values: responseValues(own),
