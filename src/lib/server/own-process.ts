@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { freeMemory, NEEDED_TO_START } from './memory.ts';
+import memory from './memory.ts?raw';
 import { createPlaces } from './places.ts';
 
 // Everything that `sharp` does happens in a process of its own, with these settings and limits.
@@ -19,9 +21,18 @@ export const processing = createPlaces(2, PATIENCE);
 /** All settings of such a process. Fewer areas of memory, for the same work. */
 export const PROCESS_ENV = { MALLOC_ARENA_MAX: '2' };
 
-/** What Node gets to run a file of the app whose text is part of the build. */
+/**
+ * What Node gets to run a file of the app whose text is part of the build. It ends
+ * before the app has no memory left, see `memory.ts`.
+ */
 export const argumentsFor = (code: string, values: string[]): string[] => [
-  ...['--input-type=module-typescript', '--eval', code, '--', ...values]
+  ...[
+    '--input-type=module-typescript',
+    '--eval',
+    `${memory}\nguardMemory();\n${code}`,
+    '--',
+    ...values
+  ]
 ];
 
 export type Ended =
@@ -46,6 +57,9 @@ export function runProcess(
   timeLimit = TIME_LIMIT
 ): Promise<Ended> {
   if (signal.aborted) return Promise.resolve({ problem: 'gone' });
+  if (freeMemory() < NEEDED_TO_START) {
+    return Promise.resolve({ problem: 'failed', reason: 'not enough memory' });
+  }
   const { promise, resolve } = Promise.withResolvers<Ended>();
   // A process that cannot start may report an error and its end. The first one counts.
   const fail = (reason: string) => resolve({ problem: 'failed', reason });

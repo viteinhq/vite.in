@@ -114,3 +114,4 @@
 - When the start moves, the page that asks guests for a confirmation says that an earlier entry in their calendar is out of date, and offers the new one. A cancelled event offers a file that says so. Every important change, cancellation and withdrawal gives the entry a higher version, so that calendars can replace the one before.
 - A migration adds this version to events. It starts at 0.
 - When two people save the same event at the same moment and the server is busy, the app tries again for up to two seconds instead of showing an error at once. If that is not enough, it answers with status 503 and says that nothing was saved.
+- When memory is short, processing a picture stops by itself before the app is affected, and does not begin without enough free memory. `docs/betrieb.md` names the limits.
