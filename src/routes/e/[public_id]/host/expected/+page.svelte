@@ -21,12 +21,14 @@
     changed: m.expected_changed,
     removed: m.expected_removed,
     gone: m.expected_gone,
-    // Only the other list has these.
+    // Only the other lists have these.
     confirmed: m.expected_changed,
     assigned: m.expected_changed,
     assigned_some: m.expected_changed,
     unassigned: m.expected_changed,
-    not_listed: m.expected_changed
+    not_listed: m.expected_changed,
+    reminded: m.expected_changed,
+    reminded_some: m.expected_changed
   };
 </script>
 

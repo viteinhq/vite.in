@@ -186,6 +186,7 @@ describe('every page leads to it', () => {
           '/guests',
           '/guests/new',
           '/guests/certain',
+          '/missing',
           '/expected',
           '/expected/add',
           '/edit',
@@ -210,6 +211,14 @@ test.each([
   ['en', 'which entry on their list your response belongs to', 'Only people with the host link'],
   ['de', 'zu welchem Eintrag auf ihrer Liste deine Antwort', 'mit dem Gastgeberlink']
 ])('tells guests in %s that hosts assign their responses', async (language, ...parts) => {
+  const text = visibleText(await page(language));
+  for (const part of parts) expect(text).toContain(part);
+});
+
+test.each([
+  ['en', 'when they have last reminded you', 'when you last noted a reminder'],
+  ['de', 'wann sie dich zuletzt erinnert haben', 'wann du zuletzt eine Erinnerung vermerkt hast']
+])('says in %s that hosts can note a reminder', async (language, ...parts) => {
   const text = visibleText(await page(language));
   for (const part of parts) expect(text).toContain(part);
 });

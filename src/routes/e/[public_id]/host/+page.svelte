@@ -150,8 +150,11 @@
   {#if data.responses.all === 0}
     <p>{m.host_no_responses()}</p>
   {/if}
-  <div>
+  <div class="ways">
     <Button href={resolve('/e/[public_id]/host/guests', params)}>{m.guests_open()}</Button>
+    <Button variant="secondary" href={resolve('/e/[public_id]/host/missing', params)}>
+      {m.missing_title()}
+    </Button>
   </div>
   <OwnLink address={data.link} title={data.facts.title} />
   <p>{m.event_deletion({ date: data.facts.keptUntil ?? '' })}</p>
@@ -177,6 +180,12 @@
 
   ul {
     padding-inline-start: var(--space-5);
+  }
+
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
   }
 
   .state {

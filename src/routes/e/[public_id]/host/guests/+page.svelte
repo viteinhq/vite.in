@@ -29,7 +29,10 @@
     assigned: m.guests_assigned,
     assigned_some: m.guests_assigned_some,
     unassigned: m.guests_unassigned,
-    not_listed: m.guests_not_listed
+    not_listed: m.guests_not_listed,
+    // Only the page about missing guests has these.
+    reminded: m.guests_changed,
+    reminded_some: m.guests_changed
   };
   const filters = $derived([
     { status: undefined, label: m.guests_all({ count: data.responses.all }) },

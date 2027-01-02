@@ -89,6 +89,16 @@ export function useParty(
       ...(cookie && { cookie })
     });
 
+  /** For a form with several fields of the same name. */
+  const postBody = (path: string, body: string, cookie = '', origin = ORIGIN) =>
+    request(port, {
+      ...{ method: 'POST', path, body },
+      headers: {
+        ...{ 'content-type': 'application/x-www-form-urlencoded', origin, accept: 'text/html' },
+        ...{ 'accept-language': 'en', ...(cookie && { cookie }) }
+      }
+    });
+
   /** The same as the scripts of a page do it. The answer is the result, without the page. */
   const postAsScript = (path: string, fields: Fields, cookie: string) =>
     submit(port, path, fields, {
@@ -256,6 +266,7 @@ export function useParty(
     ...{
       get,
       post,
+      postBody,
       postAsScript,
       invite,
       respond,

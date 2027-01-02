@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   MAX_EXPECTED,
@@ -28,6 +28,8 @@ export interface StoredHousehold extends Household {
   position: number;
   createdAt: Date;
   entryKey: string | null;
+  /** When the host has last noted a reminder. */
+  remindedAt: Date | null;
 }
 
 /** All households of an event with their people, both in their order. */
@@ -41,6 +43,7 @@ export async function listExpected(
       position: household.position,
       createdAt: household.createdAt,
       entryKey: household.entryKey,
+      remindedAt: household.remindedAt,
       person: { id: invitee.id, name: invitee.name, isChild: invitee.isChild }
     })
     .from(household)
@@ -306,7 +309,7 @@ const moveResponses = (tx: NodePgDatabase, eventId: string, from: string, to: st
 
 /**
  * Makes one household of two. The older one stays at its place and takes in the people of the other.
- * `crowded` when they are too many together. Responses move along.
+ * `crowded` when they are too many together. Responses move along, and the later reminder counts.
  */
 export const mergeHouseholds = (
   db: NodePgDatabase,
@@ -339,6 +342,11 @@ export const mergeHouseholds = (
       await moveResponses(tx, eventId, dissolved.id, kept.id);
       await tx.delete(household).where(eq(household.id, dissolved.id));
       await touch(tx, kept.id);
+      const reminders = [first, second].map(({ remindedAt }) => remindedAt?.getTime() ?? 0);
+      const remindedAt = new Date(Math.max(...reminders));
+      if (remindedAt.getTime() > 0) {
+        await tx.update(household).set({ remindedAt }).where(eq(household.id, kept.id));
+      }
       return 'written';
     },
     'changed'
@@ -346,7 +354,7 @@ export const mergeHouseholds = (
 
 /**
  * Gives somebody a household of their own, right behind the one they have left. Responses stay with
- * the household that they were assigned to.
+ * the household that they were assigned to. A reminder has reached both.
  */
 export const splitPerson = (
   db: NodePgDatabase,
@@ -369,7 +377,8 @@ export const splitPerson = (
         .set({ position: sql`${household.position} + 1` })
         .where(and(eq(household.eventId, eventId), gt(household.position, stored.position)));
       const id = randomUUID();
-      await tx.insert(household).values({ id, eventId, position: stored.position + 1 });
+      const { position, remindedAt } = stored;
+      await tx.insert(household).values({ id, eventId, position: position + 1, remindedAt });
       await place(tx, id, [person], 1);
       await leave(tx, stored, personId);
       return 'written';
@@ -408,3 +417,29 @@ export const removeExpected = (
     },
     'removed'
   );
+
+/**
+ * Notes that the host has reminded these households of this event, now. Changes nothing else about
+ * them, so a form that is open stays valid. Twice only moves the time.
+ *
+ * `some` when one of them is no longer on the list. `closed` when the state of the event does not
+ * allow it, undefined without the right to it.
+ */
+export async function markReminded(
+  db: NodePgDatabase,
+  { publicId, token }: Omit<Right, 'retentionDays'>,
+  ids: string[]
+): Promise<'all' | 'some' | 'closed' | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  return db.transaction(async (tx) => {
+    const found = await lockHosted(tx, token, publicId);
+    if (!found) return undefined;
+    if (!may('remind', found.phase)) return 'closed';
+    const marked = await tx
+      .update(household)
+      .set({ remindedAt: sql`now()` })
+      .where(and(eq(household.eventId, found.event.id), inArray(household.id, ids)))
+      .returning({ id: household.id });
+    return marked.length === new Set(ids).size ? 'all' : 'some';
+  });
+}
