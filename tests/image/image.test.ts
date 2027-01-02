@@ -362,6 +362,11 @@ test('when memory is short, a picture fails and the app stays', async () => {
   expect(await docker(['logs', container])).toContain(
     'A picture could not be processed (signal SIGKILL)'
   );
+  // It has ended by itself. Linux did not have to choose one, which could have been the app.
+  const events = ['exec', '--env', 'NODE_OPTIONS=', container, NODE, '--print'];
+  expect(
+    await docker([...events, "fs.readFileSync('/sys/fs/cgroup/memory.events', 'utf8')"])
+  ).toMatch(/^oom_kill 0$/m);
   expect((await send(await turned(1))).status).toBe(303);
   expect(await inspect(container, '{{.State.StartedAt}} {{.State.Running}}')).toBe(
     `${startedAt} true`
