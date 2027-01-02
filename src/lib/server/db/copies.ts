@@ -206,6 +206,7 @@ async function copyGuests(tx: NodePgDatabase, from: string, to: string): Promise
       ...takeOver(row, COPYING.household)
     }))
   );
+  if (people.length === 0) return;
   await tx.insert(invitee).values(
     people.flatMap((row) => {
       const householdId = ids.get(row.householdId);

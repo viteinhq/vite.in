@@ -10,7 +10,7 @@ import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { announceFiles, findOwnPicture, storePicture } from '#lib/server/db/pictures.ts';
 import * as schema from '#lib/server/db/schema.ts';
 import { fileNamesOf, newStorageKey } from '#lib/server/picture-files.ts';
-import { newToken } from '#lib/server/token.ts';
+import { hashToken, newToken } from '#lib/server/token.ts';
 import { assignmentsOf } from '../assignments.ts';
 import { cookiesFor, copiesOf, startIn } from '../copies.ts';
 import { expectedOf } from '../expected.ts';
@@ -461,7 +461,7 @@ describe.each(POSTGRES_VERSIONS)('a copy of an event on Postgres %i', (version) 
   });
 });
 
-describe.each(POSTGRES_VERSIONS)('the picture of a copy on Postgres %i', (version) => {
+describe.each(POSTGRES_VERSIONS)('copying itself on Postgres %i', (version) => {
   const postgres = usePostgres(version);
   let pool: Pool;
   let db: NodePgDatabase;
@@ -491,6 +491,117 @@ describe.each(POSTGRES_VERSIONS)('the picture of a copy on Postgres %i', (versio
     right = { publicId: created.publicId, token, retentionDays: 30 };
   });
 
+  const input = () => ({ token: newToken(), startsAt: inDays(300), withGuests: false });
+
+  const withoutPicture = { of: undefined, canRetry: false };
+  const count = async () =>
+    (await pool.query<{ count: number }>('select count(*)::int as count from event')).rows[0]
+      ?.count;
+
+  describe('decides by the event as it is at that moment', () => {
+    const revoke = 'update host_link set revoked_at = now() where event_id = $1';
+    const end = "update event set delete_after = now() - interval '1 second' where id = $1";
+    const unpublish = "update event set status = 'draft' where id = $1";
+    const CHANGES = [
+      ['a link that is revoked', revoke, undefined],
+      ['an event that is due', end, undefined],
+      ['a draft', unpublish, 'closed']
+    ] as const;
+
+    test.each(CHANGES)('%s creates nothing', async (_, change, result) => {
+      await pool.query(change, [eventId]);
+      const before = await count();
+      const form = input();
+      expect(await copyEvent(db, right, form, withoutPicture)).toBe(result);
+      expect(await findCopy(db, form.token)).toBeUndefined();
+      expect(await count()).toBe(before);
+    });
+
+    test('the address of another event creates nothing', async () => {
+      const values = { title: 'Other', theme: 'plakat', locale: 'de', hostName: 'Lena' } as const;
+      const start = {
+        startsAt: inDays(7),
+        timezone: 'Europe/Zurich',
+        status: 'published'
+      } as const;
+      const other = await createEventWithHostLink(db, { ...values, ...start }, newToken(), 30);
+      const before = await count();
+      for (const publicId of [other!.publicId, 'unknown']) {
+        const foreign = { ...right, publicId };
+        expect(await copyEvent(db, foreign, input(), withoutPicture)).toBeUndefined();
+      }
+      expect(await count()).toBe(before);
+    });
+
+    /** Copies while somebody else holds the event, who then makes these changes. */
+    const copyAfter = async (changes: string[], form: ReturnType<typeof input>) => {
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        await client.query('select 1 from event where id = $1 for update', [eventId]);
+        let isDone = false;
+        const copying = copyEvent(db, right, form, withoutPicture).finally(() => (isDone = true));
+        const waiting = async () =>
+          isDone ||
+          (
+            await pool.query(
+              `select 1 from pg_stat_activity
+               where wait_event_type = 'Lock' and datname = current_database()`
+            )
+          ).rows.length > 0;
+        await expect.poll(waiting).toBe(true);
+        // Everything happens while it waits.
+        expect(isDone).toBe(false);
+        for (const change of changes) await client.query(change, [eventId]);
+        await client.query('commit');
+        return await copying;
+      } finally {
+        await client.query('rollback');
+        client.release();
+      }
+    };
+
+    test.each(CHANGES)('%s while the copy waits creates nothing', async (_, change, result) => {
+      const before = await count();
+      const form = input();
+      expect(await copyAfter([change], form)).toBe(result);
+      expect(await findCopy(db, form.token)).toBeUndefined();
+      expect(await count()).toBe(before);
+    });
+
+    test('a change that the copy waits for is part of it as a whole', async () => {
+      const form = { ...input(), withGuests: true };
+      const changes = [
+        "update event set title = 'Changed' where id = $1",
+        "insert into question (event_id, label, type, position) values ($1, 'New?', 'text', 1)",
+        `with added as (insert into household (event_id, position) values ($1, 1) returning id)
+         insert into invitee (household_id, name, position) select id, 'Ada', 1 from added`
+      ];
+      expect(await copyAfter(changes, form)).toEqual({ usesFiles: false });
+      const { rows } = await pool.query(
+        `select title, question.label, name from host_link
+         join event on event.id = event_id
+         left join question on question.event_id = event.id
+         left join household on household.event_id = event.id
+         left join invitee on household_id = household.id
+         where token_hash = $1`,
+        [hashToken(form.token)]
+      );
+      expect(rows).toEqual([{ title: 'Changed', label: 'New?', name: 'Ada' }]);
+    });
+  });
+
+  test('a household without people comes along as it is', async () => {
+    await pool.query('insert into household (event_id, position) values ($1, 1)', [eventId]);
+    const form = { ...input(), withGuests: true };
+    expect(await copyEvent(db, right, form, withoutPicture)).toEqual({ usesFiles: false });
+    const { rows } = await pool.query(
+      `select position from household join host_link using (event_id) where token_hash = $1`,
+      [hashToken(form.token)]
+    );
+    expect(rows).toEqual([{ position: 1 }]);
+  });
+
   const announce = async () => {
     const storageKey = newStorageKey();
     const fileNames = fileNamesOf(storageKey);
@@ -502,9 +613,7 @@ describe.each(POSTGRES_VERSIONS)('the picture of a copy on Postgres %i', (versio
     await storePicture(db, right, { ...files, alt: null, focus: 'center' });
     return files.storageKey;
   };
-  const input = () => ({ token: newToken(), startsAt: inDays(300), withGuests: false });
-
-  test('is never another one than the event has now', async () => {
+  test('the picture is never another one than the event has now', async () => {
     const old = await store();
     const current = await store();
     for (const of of [old, undefined]) {
@@ -528,7 +637,7 @@ describe.each(POSTGRES_VERSIONS)('the picture of a copy on Postgres %i', (versio
     expect(await findCopy(db, last.token)).toMatchObject({ pictures: 1 });
   });
 
-  test('is none when the event has lost its own, or the files are already being deleted', async () => {
+  test('the picture is none when the event has lost its own, or the files are already being deleted', async () => {
     const of = await store();
     const late = await announce();
     await pool.query(
