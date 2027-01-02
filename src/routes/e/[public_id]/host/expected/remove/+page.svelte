@@ -70,3 +70,11 @@
   <a class="standalone" href={path}>{m.delete_cancel()}</a>
   <!-- eslint-enable svelte/no-navigation-without-resolve -->
 </Page>
+
+<style>
+  form {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-4);
+  }
+</style>
