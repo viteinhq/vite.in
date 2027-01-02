@@ -342,6 +342,38 @@ describe.each(POSTGRES_VERSIONS)('a copy of an event on Postgres %i', (version) 
     });
   });
 
+  test('at most four pictures are copied at once, and every file has its event afterwards', async () => {
+    const party = await expected.inviteWith(LIST);
+    await sendPicture(party);
+    const own = folder.files();
+    /** The files of one picture. */
+    const WIDTHS = 2;
+    const other = await app.connect();
+    try {
+      // Nobody can finish before this ends.
+      await other.query('begin');
+      await other.query('select 1 from event where id = $1 for update', [party.id]);
+      const tokens = Array.from({ length: 5 }, () => newToken());
+      // The last form arrives twice.
+      const sent = [...tokens, tokens[4]!].map((token) => copies.send(party, {}, { token }));
+      await expect.poll(() => folder.files().length).toBe(own.length + 4 * WIDTHS);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(folder.files()).toHaveLength(own.length + 4 * WIDTHS);
+      await other.query('commit');
+      const answers = await Promise.all(sent);
+      expect(answers.map(({ status }) => status)).toEqual(answers.map(() => 303));
+      expect(answers[5]?.headers.location).toBe(answers[4]?.headers.location);
+      for (const token of tokens) {
+        expect(await pictureOf((await copies.find(token))!)).toBeDefined();
+      }
+      expect(await copies.count()).toBe(1 + 5);
+      await nothingLeft();
+    } finally {
+      await other.query('rollback');
+      other.release();
+    }
+  });
+
   describe('the picture', () => {
     const show = async (party: Party, width: number) => {
       const picture = await pictureOf(party);
