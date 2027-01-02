@@ -1,6 +1,6 @@
 # 0007 Persönliche Links, Rollen und E-Mail
 
-**Stand:** Entwurf, 23.12.2026. Der Teil zu persönlichen Links gilt, von Kim freigegeben am 02.01.2027. Der Rest gilt, sobald Kim 2.5 und 2.7 freigibt.
+**Stand:** Entwurf, 23.12.2026. Die Teile zu persönlichen Links und zu Rollen gelten, von Kim freigegeben am 02.01.2027. Der Rest gilt, sobald Kim 2.7 freigibt.
 
 **Entscheid:** Zu den zwei Linktypen aus 0002 kommt der persönliche Link eines Haushalts. Gastgeberlinks erhalten eine Rolle, `owner` oder `cohost`. Der Versand von E-Mails läuft über `nodemailer` (Lizenz MIT-0) und ist freiwillig, für Betreiber wie für Gäste.
 
