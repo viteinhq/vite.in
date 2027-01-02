@@ -59,8 +59,10 @@ export const load: PageServerLoad = async (event) => {
 
   /** What the text for everybody asks for. Without a list, somebody may always be missing. */
   const occasions = (['open', 'maybe', 'unconfirmed'] as const).filter((occasion) => {
-    if (!hasText(occasion)) return false;
+    if (!isOffered(occasion)) return false;
     if (occasion === 'open') {
+      // Without a list, nobody has a personal link that the text could mean.
+      if (!hosted.openReplies && !hasList) return false;
       const isUnclear = groups.probable.some((it) => it.isOneOfSeveral);
       return !hasList || groups.open.length > 0 || isUnclear;
     }

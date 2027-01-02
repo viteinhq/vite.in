@@ -19,6 +19,8 @@ interface Event extends Changes {
   /** The deadline is over. */
   late: boolean;
   silenceMeans: 'open' | 'no';
+  /** The open link takes responses, and does not only show the invitation. */
+  openReplies?: boolean;
 }
 
 /** Where the event stands for somebody who has not responded. */
@@ -74,7 +76,10 @@ export function reminderText(
   return join(m.reminder_title({ title }, { locale }), [...when, ask], token);
 }
 
-/** One text for everybody in a group, about all that is still missing. */
+/**
+ * One text for everybody in a group, about all that is still missing. It names the personal link where
+ * only that one takes responses, but never contains one.
+ */
 export function groupReminder(
   occasions: readonly Occasion[],
   event: Event,
@@ -82,14 +87,18 @@ export function groupReminder(
   token: string
 ): string {
   const { kind, date } = askFor(event, locale);
+  const withWhich = event.openReplies === false ? [m.personal_only({}, { locale })] : [];
   const asks: Record<Occasion, () => string> = {
     open: () =>
-      ({
-        free: () => m.reminder_group_open({}, { locale }),
-        until: () => m.reminder_group_open_until({ date }, { locale }),
-        late: () => m.reminder_group_open_late({}, { locale }),
-        declined: () => m.reminder_group_open_declined({}, { locale })
-      })[kind](),
+      [
+        {
+          free: () => m.reminder_group_open({}, { locale }),
+          until: () => m.reminder_group_open_until({ date }, { locale }),
+          late: () => m.reminder_group_open_late({}, { locale }),
+          declined: () => m.reminder_group_open_declined({}, { locale })
+        }[kind](),
+        ...withWhich
+      ].join(' '),
     maybe: () => m.reminder_group_maybe({}, { locale }),
     unconfirmed: () =>
       (isBack(event) ? m.reminder_group_reinstated : m.reminder_group_moved)({}, { locale })
