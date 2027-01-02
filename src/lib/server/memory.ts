@@ -66,12 +66,18 @@ export function freeMemory(system = '/proc/meminfo', container = '/sys/fs/cgroup
   }
 }
 
-/** The entries of all processes. None on systems without them. */
+/** The numbers of the processes that the app has started, or of all where Linux has no such list. */
 function listProcesses(): string[] {
+  const app = process.ppid;
   try {
-    return readdirSync('/proc');
+    // Fast, however many processes there are. Memory gets less while this one looks.
+    return readFileSync(`/proc/${app}/task/${app}/children`, 'utf8').trim().split(' ');
   } catch {
-    return [];
+    try {
+      return readdirSync('/proc').filter((name) => /^\d+$/.test(name));
+    } catch {
+      return [];
+    }
   }
 }
 
@@ -80,19 +86,17 @@ function listProcesses(): string[] {
  * giving its memory back. Of two that hold the same, only one gets true.
  */
 function isOtherLarger(): boolean {
-  const processes = listProcesses()
-    .filter((name) => /^\d+$/.test(name))
-    .flatMap((id) => {
-      try {
-        // The name of the program comes first, in brackets, and may contain anything.
-        const text = readFileSync(`/proc/${id}/stat`, 'utf8');
-        const values = text.slice(text.lastIndexOf(')') + 2).split(' ');
-        return [{ id: Number(id), parent: Number(values[1]), pages: Number(values[21]) }];
-      } catch {
-        // It has ended in the meantime.
-        return [];
-      }
-    });
+  const processes = listProcesses().flatMap((id) => {
+    try {
+      // The name of the program comes first, in brackets, and may contain anything.
+      const text = readFileSync(`/proc/${id}/stat`, 'utf8');
+      const values = text.slice(text.lastIndexOf(')') + 2).split(' ');
+      return [{ id: Number(id), parent: Number(values[1]), pages: Number(values[21]) }];
+    } catch {
+      // It has ended in the meantime.
+      return [];
+    }
+  });
   const own = processes.find(({ id }) => id === process.pid);
   return processes.some(
     ({ id, parent, pages }) =>

@@ -142,11 +142,31 @@ describe('a process of the app', { timeout: 20_000 }, () => {
       const hasEnded = () => /\) Z /.test(readFileSync(`/proc/${large.child.pid}/stat`, 'utf8'));
       const giveUpAt = Date.now() + 5000;
       while (!hasEnded() && Date.now() < giveUpAt);
+      // The other one looks several times while the ended one is still there.
+      const until = Date.now() + 50;
+      while (Date.now() < until);
       setContainer({ max: 400, current: 300 });
       expect(await large.end).toEqual([null, 'SIGKILL']);
       await setTimeout(100);
       expect(isRunning(small)).toBe(true);
       setContainer({ max: 400, current: 345 });
+      expect(await small.end).toEqual([null, 'SIGKILL']);
+    }
+  );
+
+  test.runIf(process.platform === 'linux')(
+    'does not wait for a larger one when almost nothing is left',
+    async () => {
+      setSystem(1000);
+      setContainer({ max: 400, current: 300 });
+      const large = await start(100);
+      const small = await start();
+      // It cannot end itself any more.
+      large.child.kill('SIGSTOP');
+      setContainer({ max: 400, current: 345 });
+      await setTimeout(200);
+      expect(isRunning(small)).toBe(true);
+      setContainer({ max: 400, current: 375 });
       expect(await small.end).toEqual([null, 'SIGKILL']);
     }
   );
