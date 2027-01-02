@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { answersTo, useParty, type Party } from '../party.ts';
+import { expectedOf } from '../expected.ts';
 import { request } from '../http.ts';
 import { visibleText } from '../text.ts';
 
@@ -31,6 +32,25 @@ test('names the operator, and how long this instance keeps an event', async () =
   expect(deletion).toContain('45 days after an event');
   expect(deletion).toContain('14 days after its last change');
   expect(section(html, 'Who can see it')).toContain('The operator');
+});
+
+test.each([
+  [
+    'en',
+    'people they expect',
+    'If you keep a list of expected guests: their names',
+    'Guests never'
+  ],
+  [
+    'de',
+    'die sie erwarten',
+    'eine Liste der erwarteten Gäste führst: ihre Namen',
+    'Gäste sehen sie nie'
+  ]
+])('names the list of expected guests in %s: what it contains and who sees it', async (...row) => {
+  const [language, ...parts] = row;
+  const text = visibleText(await page(language));
+  for (const part of parts) expect(text).toContain(part);
 });
 
 test('has the language that the visitor has chosen, like all pages but invitations', async () => {
@@ -73,6 +93,7 @@ describe('the cookies', () => {
     const event = await party.invite();
     watch((await party.respond(event.address)).answer);
     watch(await party.enter(event));
+    watch(await expectedOf(party).paste(event, 'Ada'));
     watch(await party.post('/locale', { locale: 'de-CH', page: '/' }));
     watch(await party.post('/locale', { locale: 'de-CH', page: event.address }));
   });
@@ -160,9 +181,18 @@ describe('every page leads to it', () => {
       await party.get(event.address),
       await party.get(`${event.address}/reply`, guest.cookie),
       ...(await Promise.all(
-        ['', '/guests', '/guests/new', '/edit', '/image', '/questions', '/cancel', '/delete'].map(
-          (name) => party.get(`${event.address}/host${name}`, event.cookie)
-        )
+        [
+          '',
+          '/guests',
+          '/guests/new',
+          '/expected',
+          '/expected/add',
+          '/edit',
+          '/image',
+          '/questions',
+          '/cancel',
+          '/delete'
+        ].map((name) => party.get(`${event.address}/host${name}`, event.cookie))
       ))
     ];
     for (const { body } of pages) {
@@ -172,6 +202,19 @@ describe('every page leads to it', () => {
       expect(link).toContain('target="_blank"');
       expect(label).toBe(body.includes('<html lang="de-CH">') ? 'Datenschutz' : 'Privacy');
     }
+  });
+});
+
+describe('expected guests', () => {
+  test.each([
+    ['de', 'die Liste der erwarteten Gäste', /Listen mit Antworten oder erwarteten Gästen/],
+    ['en', 'the list of expected guests', /lists of responses or expected guests/]
+  ])('are named before an event is deleted, and beside other downloads: %s', async (...given) => {
+    const [language, list, downloads] = given;
+    const invited = await party.invite();
+    const asked = await party.get(`${invited.address}/host/delete`, invited.cookie, language);
+    expect(visibleText(asked.body)).toContain(list);
+    expect(visibleText((await party.get('/privacy', '', language)).body)).toMatch(downloads);
   });
 });
 

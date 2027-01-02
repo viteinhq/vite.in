@@ -28,6 +28,10 @@ const RULES = {
   vouch: BEFORE_START,
   /** The host removes a response. */
   remove: PUBLISHED,
+  /** The host adds people to the list of those who are expected, or changes them. */
+  expect: ['draft', 'open', 'closed', 'started'],
+  /** The host takes people off this list. */
+  strike: PHASES,
   /** The host removes the picture. */
   removePicture: PHASES,
   /** The host changes the event, its questions or its picture. */

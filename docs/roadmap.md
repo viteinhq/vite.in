@@ -1,6 +1,6 @@
 # Roadmap
 
-**Stand:** 23.12.2026. Etappen haben keine Termine. Eine Etappe beginnt, wenn das Tor der vorherigen erreicht ist und Kim die Spezifikationen freigegeben hat.
+**Stand:** 01.01.2027. Etappen haben keine Termine. Eine Etappe beginnt, wenn das Tor der vorherigen erreicht ist und Kim die Spezifikationen freigegeben hat.
 
 | Etappe | Ergebnis | Tor | Zustand |
 | --- | --- | --- | --- |
@@ -12,6 +12,8 @@
 | 5 Business | Firmen kaufen den Betrieb ein | Erste zahlende Firma | Ideen |
 
 Im Detail spezifiziert sind höchstens die nächsten zwei Etappen, dazu Themen mit langem Vorlauf. Was wir im Alltag lernen, ändert die späteren. Vor dem Baubeginn wird jede Spezifikation nochmals mit dem tatsächlichen Code abgeglichen.
+
+**Entscheid von Kim am 01.01.2027:** Der Bau geht weiter, obwohl das erste Fest und damit das Tor zu Etappe 2 noch offen sind. Paket 2.1 beginnt darum früher. Das Tor gilt weiterhin und ist nicht erreicht. Die Rückmeldungen vom ersten Fest werden danach eingearbeitet.
 
 ## 2 Nachfassen
 Pakete, Reihenfolge und Tor stehen in [2.0](specs/2.0-etappe-2.md). Der Gruppenlink bleibt der Normalfall, eine Namensliste zeigt, wer fehlt. Persönliche Links und E-Mail ergänzen ihn.

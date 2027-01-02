@@ -58,7 +58,7 @@ const unanswered = sql<number>`(select count(*)::int from question
       where answer.response_id = response.id and answer.question_id = question.id))`;
 
 /** Everything that is read inside shows the same moment, so that numbers and lists agree. */
-const atOneMoment = <Result>(
+export const atOneMoment = <Result>(
   db: NodePgDatabase,
   read: (tx: NodePgDatabase) => Promise<Result>
 ): Promise<Result> =>

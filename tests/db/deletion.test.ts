@@ -6,7 +6,7 @@ import { updateEvent, type NewEvent } from '#lib/server/db/events.ts';
 import { deleteExpiredEvents } from '#lib/server/db/expired-events.ts';
 import { createEventWithHostLink } from '#lib/server/db/host-links.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
-import { event, question } from '#lib/server/db/schema.ts';
+import { event, household, invitee, question } from '#lib/server/db/schema.ts';
 import { newToken } from '#lib/server/token.ts';
 import { freePort, startApp } from '../app.ts';
 import { request } from '../http.ts';
@@ -14,9 +14,9 @@ import { newResponseInput, respondTo, changeAsHost } from '../response.ts';
 import { DUMP, POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
-const SECRET = /Secret (title|host|guest|note|companion|question|option|answer)/;
+const SECRET = /Secret (title|host|guest|note|companion|question|option|answer|invitee)/;
 
-/** Creates an event with a question, a guest, companions and an answer. `due` events should already be deleted. */
+/** Creates an event with a question, a guest, companions, an answer and somebody who is expected. `due` events should already be deleted. */
 async function newEvent(db: NodePgDatabase, due: boolean, values: Partial<NewEvent> = {}) {
   const created = await createEventWithHostLink(
     db,
@@ -52,6 +52,13 @@ async function newEvent(db: NodePgDatabase, due: boolean, values: Partial<NewEve
   });
   const stored = await respondTo(db, created.publicId, newToken(), input);
   if (typeof stored !== 'object') throw new Error('The response was not created');
+  const [expected] = await db
+    .insert(household)
+    .values({ eventId: created.id, position: 1 })
+    .returning();
+  await db
+    .insert(invitee)
+    .values({ householdId: expected?.id ?? '', name: 'Secret invitee', position: 1 });
   if (due) {
     await db
       .update(event)
@@ -113,7 +120,9 @@ describe.each(POSTGRES_VERSIONS)('deleting expired events on Postgres %i', (vers
         ['response', 1],
         ['companion', 3],
         ['question', 1],
-        ['answer', 1]
+        ['answer', 1],
+        ['household', 1],
+        ['invitee', 1]
       ] as const) {
         const { rowCount } = await pool.query(`select 1 from ${table}`);
         expect(rowCount, table).toBe(count);

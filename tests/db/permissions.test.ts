@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import type { event } from '#lib/server/db/schema.ts';
+import { expectedOf } from '../expected.ts';
 import { inDays, useParty, type Guest, type Party } from '../party.ts';
 import { POSTGRES_VERSIONS } from './postgres.ts';
 
-// The table of specification 1.7, who may do what and when. Every form is sent without its page, and
+// The table of specification 1.7, who may do what and when, with the list of package 2.1. Every form is sent without its page, and
 // says what a page of this moment would say. So it is the state of the event alone that decides.
 
 type Changes = Partial<typeof event.$inferInsert>;
@@ -38,6 +39,7 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
     send: (it: Case) => Promise<{ status: number | undefined }>;
     isDone: (it: Case) => Promise<boolean>;
   }
+  const expected = expectedOf(app);
   const rows = async (text: string, values: unknown[]) => (await app.query(text, values)).length;
   const isUnconfirmed = async ({ guest }: Case) =>
     (await rows(
@@ -94,6 +96,17 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
       send: ({ party, guest }) => app.takeOut(party, guest),
       isDone: async ({ guest }) => !(await app.read(guest))
     },
+    'the host expects somebody': {
+      send: ({ party }) => expected.paste(party, 'Rosa'),
+      isDone: async ({ party }) => (await expected.list(party)).length === 2
+    },
+    'the host no longer expects somebody': {
+      send: async ({ party }) => {
+        const { id, state } = await expected.person(party, 'Emil');
+        return expected.remove(party, `person=${id}`, state);
+      },
+      isDone: async ({ party }) => !(await expected.list(party)).includes('Emil')
+    },
     'the host removes the picture': {
       send: async ({ party }) => {
         const [picture] = await app.query<{ id: string }>(
@@ -132,6 +145,8 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
     'the host corrects a response': only('open', 'closed', 'after the start'),
     'the host enters a confirmation': only('open', 'closed'),
     'the host removes a response': always,
+    'the host expects somebody': only('open', 'closed', 'after the start'),
+    'the host no longer expects somebody': always,
     'the host removes the picture': always
   };
 
@@ -142,6 +157,7 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
       "insert into asset (event_id, kind, storage_key) values ($1, 'picture', $2) on conflict do nothing",
       [party.id, `${PIXEL.slice(0, 20)}${party.id.replaceAll('-', '').slice(0, 12)}`]
     );
+    await expected.paste(party, 'Emil');
     // By the clock of the database, like the confirmations that are compared with it.
     await app.query('update event set rescheduled_at = clock_timestamp() where id = $1', [
       party.id
@@ -174,6 +190,7 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
       const invitation = await visit('');
       const own = await visit('/reply', guest.cookie);
       const list = await visit('/host/guests', party.cookie);
+      const guestList = await visit('/host/expected', party.cookie);
       const image = await visit('/host/image', party.cookie);
       const link = (path: string) => `${party.address}/host/guests/${path}`;
       const forms = {
@@ -185,6 +202,8 @@ describe.each(POSTGRES_VERSIONS)('who may do what on Postgres %i', (version) => 
         'the host corrects a response': list.includes(link(`change?id=${guest.id}`)),
         'the host enters a confirmation': list.includes(link(`confirm?id=${guest.id}`)),
         'the host removes a response': list.includes(link(`remove?id=${guest.id}`)),
+        'the host expects somebody': guestList.includes('/host/expected/add"'),
+        'the host no longer expects somebody': guestList.includes('/host/expected/remove?id='),
         'the host removes the picture': image.includes('?/remove')
       };
       expect(forms).toEqual(

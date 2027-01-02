@@ -4,7 +4,7 @@ import { toLocal } from '#lib/event-time.ts';
 import type { Locale } from '#lib/paraglide/runtime.js';
 import { requireHost } from './access.ts';
 
-// What the pages of a host about responses have in common.
+// What the pages of a host about responses, and about expected guests, have in common.
 
 type Hosted = Awaited<ReturnType<typeof requireHost>>['hosted'];
 
@@ -37,30 +37,40 @@ export function pageNumber({ url }: RequestEvent): number {
 }
 
 export const DONE_COOKIE = 'host_done';
-/** What a host has done with a response, or that there is nothing left to do it with. */
+/** What a host has done with an entry, or that there is nothing left to do it with. */
 const DONE = ['added', 'changed', 'confirmed', 'removed', 'gone'] as const;
 export type Done = (typeof DONE)[number];
 /** Long enough for a slow page. */
 const MAX_AGE = 60;
 
-const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>) => ({
-  path: `/e/${params.public_id}/host/guests`,
+/** The lists that confirm a change. Each has a cookie of its own, so that none speaks for the other. */
+type List = 'guests' | 'expected';
+
+const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>, list: List) => ({
+  path: `/e/${params.public_id}/host/${list}`,
   httpOnly: true,
   sameSite: 'lax' as const,
   secure: url.protocol === 'https:'
 });
 
-/** Leads back to all guests. The page says once what has happened, and its address never does. */
-export function finish(event: RequestEvent<{ public_id: string }>, done: Done): never {
-  const { path, ...rules } = rulesFor(event);
+/** Leads back to the list. The page says once what has happened, and its address never does. */
+export function finish(
+  event: RequestEvent<{ public_id: string }>,
+  done: Done,
+  list: List = 'guests'
+): never {
+  const { path, ...rules } = rulesFor(event, list);
   event.cookies.set(DONE_COOKIE, done, { ...rules, path, maxAge: MAX_AGE });
   redirect(303, path);
 }
 
 /** What the page has to say, only once. */
-export function takeDone(event: RequestEvent<{ public_id: string }>): Done | undefined {
+export function takeDone(
+  event: RequestEvent<{ public_id: string }>,
+  list: List = 'guests'
+): Done | undefined {
   const value = event.cookies.get(DONE_COOKIE);
   if (value === undefined) return undefined;
-  event.cookies.delete(DONE_COOKIE, rulesFor(event));
+  event.cookies.delete(DONE_COOKIE, rulesFor(event, list));
   return DONE.find((done) => done === value);
 }

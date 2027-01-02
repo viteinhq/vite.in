@@ -118,3 +118,11 @@
 - `/privacy` explains what the app stores, who sees it, when it is deleted and which cookies there are. Every page links to it. `OPERATOR_CONTACT` names who runs the instance.
 - Invitations end with the note "Made with vite.in". `POWERED_BY=off` removes it.
 - `docs/betrieb.md` describes an instance from the empty server to the first update, with commands for HTTPS, a daily backup that stays for seven days, a copy of it on another computer, restoring it and updates. Restoring compares checksums and reads the whole backup of the database before it replaces anything.
+- Hosts keep a list of the guests they expect, for a draft as well as for a published event. They paste names, one line for each household, and see what was recognized before anything is saved. Households and people can be added, renamed, removed, merged and split. The list contains only names and who is a child, is voluntary, and is never visible to guests. It has at most 200 households and 500 people.
+- The list of expected guests can be downloaded as a text file and pasted into another event. The result is the same list.
+- The page with the responses is now called "Responses" instead of "Guest list", so that it cannot be confused with the expected guests.
+- The app accepts up to 512 KB for the form that adds expected guests, only from the host of the event, and at most four forms above 64 KB at the same time. Everybody else has the usual limit.
+- When the event was cancelled or the household removed before a form with names arrives, the names are shown so that the host can copy them.
+- The question before an event is deleted also names the list of expected guests.
+- `/privacy` says that hosts can store the names of people they expect.
+- A migration adds the tables `household` and `invitee`. They are deleted together with the event.
