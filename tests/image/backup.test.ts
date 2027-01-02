@@ -21,6 +21,7 @@ import { hashToken, newToken } from '#lib/server/token.ts';
 import { freePort } from '../app.ts';
 import { request } from '../http.ts';
 import { photo, upload } from '../pictures.ts';
+import { waitFor } from './docker.ts';
 
 // Runs the commands of docs/betrieb.md as they are written there, only in other folders. An
 // assertion that fails prints its values. So none of them contains a token.
@@ -269,8 +270,14 @@ function pretend(names: string[], script = 'exit 0'): NodeJS.ProcessEnv {
 test('a copy on another computer stays as long, also when the server does not answer', async () => {
   const away = pretend(
     ['rsync'],
-    // Keeps what it was called with, and what was in the folder then. Leaves a part of a file.
-    `printf '%s\\n' "$@" > "$HOME/arguments"
+    // Keeps what it was called with, and what was in the folder then. Leaves a part of a file. A
+    // slow one goes on until somebody lets it, and then gives its file the final name.
+    `if [ "$SLOW" ]; then
+  touch "$HOME/vitein-backup/.vitein-large.tar.Ef56Gh" "$HOME/started"
+  while [ ! -e "$HOME/finish" ]; do sleep 0.1; done
+  exec mv "$HOME/vitein-backup/.vitein-large.tar.Ef56Gh" "$HOME/vitein-backup/vitein-large.tar"
+fi
+printf '%s\\n' "$@" > "$HOME/arguments"
 ls -A "$HOME/vitein-backup" > "$HOME/during"
 touch "$HOME/vitein-backup/.vitein-next.tar.Ab34Cd"
 exit 30`
@@ -278,20 +285,28 @@ exit 30`
   const home = away.HOME ?? '';
   writeFileSync(
     path.join(home, 'crontab'),
-    `#!/bin/sh\n[ "$1" = - ] && exec cat > "$HOME/jobs"\nexit 1\n`,
+    `#!/bin/sh
+if [ "$1" = -l ]; then exec cat "$HOME/jobs"; fi
+jobs=$(cat)
+echo "$jobs" > "$HOME/jobs"
+`,
     { mode: 0o755 }
   );
+  const jobs = () => readFileSync(path.join(home, 'jobs'), 'utf8');
   await shell(commands('vitein-backup-copy'), away);
-  expect(readFileSync(path.join(home, 'jobs'), 'utf8')).toBe(
-    '10 * * * * "$HOME/vitein-backup-copy"\n'
-  );
+  expect(jobs()).toBe('10 * * * * "$HOME/vitein-backup-copy"\n');
+  // Once more, for a new version of the script, and beside another job.
+  writeFileSync(path.join(home, 'jobs'), `0 1 * * * other\n${jobs()}`);
+  await shell(commands('vitein-backup-copy'), away);
+  expect(jobs()).toBe('0 1 * * * other\n10 * * * * "$HOME/vitein-backup-copy"\n');
   const copy = path.join(home, 'vitein-backup');
   expect(statSync(copy).mode & 0o777).toBe(0o700);
   for (const [name, minutes] of [
     ['vitein-old.dump', 7 * 24 * 60 - 58],
     ['vitein-new.dump', 7 * 24 * 60 - 62],
-    // What is left of a transfer that has been interrupted.
-    ['.vitein-new.tar.Xy12Zz', 0]
+    // What is left of a transfer that has been interrupted, and a file that is still growing.
+    ['.vitein-new.tar.Xy12Zz', 62],
+    ['.vitein-new.dump.Ij78Kl', 5]
   ] as const) {
     const time = new Date(Date.now() - minutes * 60_000);
     writeFileSync(path.join(copy, name), '');
@@ -300,8 +315,10 @@ exit 30`
   await shell('"$HOME/vitein-backup-copy"', away);
   const lines = (name: string) => readFileSync(path.join(home, name), 'utf8').trim().split('\n');
   // Everything old is gone before the server is asked, so nothing waits for its answer.
-  expect(lines('during')).toEqual(['vitein-new.dump']);
-  expect(readdirSync(copy)).toEqual(['vitein-new.dump']);
+  expect(lines('during').sort()).toEqual(['.vitein-new.dump.Ij78Kl', 'vitein-new.dump']);
+  expect(readdirSync(copy).sort()).toEqual([
+    ...['.vitein-new.dump.Ij78Kl', '.vitein-next.tar.Ab34Cd', 'vitein-new.dump']
+  ]);
   expect(lines('arguments')).toEqual([
     '--archive',
     '--timeout=300',
@@ -310,6 +327,14 @@ exit 30`
     `root@fest.example.com:${folder}/backups/`,
     `${copy}/`
   ]);
+
+  // A large file needs longer than an hour. The next run leaves it alone.
+  const slow = shell('"$HOME/vitein-backup-copy"', { ...away, SLOW: 'yes' });
+  await waitFor('the slow run', () => Promise.resolve(existsSync(path.join(home, 'started'))), 10);
+  await shell('"$HOME/vitein-backup-copy"', away);
+  writeFileSync(path.join(home, 'finish'), '');
+  await slow;
+  expect(readdirSync(copy)).toContain('vitein-large.tar');
 }, 30_000);
 
 test('an update names the version that ran before, also after a return to an older one', async () => {
@@ -389,18 +414,30 @@ test('an update names the version that ran before, also after a return to an old
 test('cleaning up keeps the settings while the data is still there', async () => {
   const project = path.join(folder, 'trial');
   mkdirSync(project);
-  const settings = path.join(project, '.env');
-  writeFileSync(settings, '');
+  writeFileSync(path.join(project, '.env'), '');
+  for (const name of ['caddy', 'backups']) {
+    mkdirSync(path.join(folder, name), { recursive: true });
+  }
+  for (const name of ['bin/vitein-backup', 'cron/vitein']) {
+    writeFileSync(path.join(folder, name), '');
+  }
   const script = commands('docker volume rm');
   // Nothing outside of the folder of this test.
   expect(script).not.toMatch(/\s\/\S/);
-  const stays = { ...pretend(['docker'], 'exit 1'), TEST_PROJECT: project };
-  await shell(script, stays).catch(() => undefined);
-  expect(existsSync(settings)).toBe(true);
-  expect(existsSync(path.join(folder, 'backups'))).toBe(true);
+  const left = async (docker: string) => {
+    const tools = { ...pretend(['docker'], docker), TEST_PROJECT: project };
+    await shell(script, tools).catch(() => undefined);
+    return ['trial/.env', 'caddy', 'backups', 'bin/vitein-backup', 'cron/vitein'].filter((name) =>
+      existsSync(path.join(folder, name))
+    );
+  };
+  const everything = await left('exit 1');
+  expect(everything).toHaveLength(5);
+  // Docker keeps a volume that something else uses, and only says so. Only the folder gives the
+  // project its name, so this is the one in the guide.
+  const volumes = 'volume ls --quiet --filter label=com.docker.compose.project=vitein';
+  expect(await left(`if [ "$*" = "${volumes}" ]; then echo vitein_files; fi`)).toEqual(everything);
+  expect(await left('[ "$1 $2" != "volume ls" ]')).toEqual(everything);
 
-  await shell(script, { ...pretend(['docker']), TEST_PROJECT: project });
-  for (const name of ['trial', 'caddy', 'backups', 'bin/vitein-backup', 'cron/vitein']) {
-    expect({ name, there: existsSync(path.join(folder, name)) }).toEqual({ name, there: false });
-  }
+  expect(await left('exit 0')).toEqual([]);
 }, 30_000);
