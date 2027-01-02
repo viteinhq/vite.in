@@ -144,6 +144,7 @@
                 value: person.id,
                 label: personLabel(person)
               }))}
+              value={data.people.find(({ id }) => id === form?.person)?.id}
               required
             />
             <p>{m.expected_link_stays()}</p>
@@ -151,6 +152,7 @@
               label={m.expected_link_revoke()}
               hint={m.expected_link_revoke_hint()}
               name="revoke"
+              checked={form?.revoke}
             />
             <div><Button variant="secondary">{m.expected_split()}</Button></div>
           </form>

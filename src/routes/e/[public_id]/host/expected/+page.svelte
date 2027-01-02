@@ -23,6 +23,7 @@
     removed: m.expected_removed,
     gone: m.expected_gone,
     links_ended: m.expected_link_ended,
+    links_ended_elsewhere: m.expected_link_ended_elsewhere,
     // Only the other lists have these.
     confirmed: m.expected_changed,
     assigned: m.expected_changed,

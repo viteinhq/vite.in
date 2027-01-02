@@ -47,6 +47,7 @@
         label={m.expected_link_revoke()}
         hint={m.expected_link_revoke_hint()}
         name="revoke"
+        checked={form?.revokes === data.household}
       />
     {/if}
     <Button variant="danger">

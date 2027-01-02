@@ -61,9 +61,10 @@ export const actions: Actions = {
       )
     );
     if (result === 'ended') finish(event, 'links_ended', 'expected');
+    if (result === 'elsewhere') finish(event, 'links_ended_elsewhere', 'expected');
     if (result === 'removed' || result === 'gone') finish(event, result, 'expected');
     if (result === 'closed') error(404);
     // The page shows what is stored now, and its form is about that.
-    return fail(409, { outdated: true });
+    return fail(409, { outdated: true, revokes: ends ? from : undefined });
   }
 };

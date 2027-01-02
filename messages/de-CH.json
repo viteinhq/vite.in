@@ -1144,6 +1144,7 @@
   "expected_link_ends": "Die persönlichen Links dieses Haushalts gelten danach nicht mehr. Wer schon geantwortet hat, behält den Zugang zu dieser Antwort.",
   "expected_link_merge": "Die persönlichen Links beider Haushalte werden dabei gesperrt. Sie brauchen danach einen neuen.",
   "expected_link_ended": "Die persönlichen Links dieses Haushalts sind gesperrt. Auf deiner Liste war nichts mehr zu ändern.",
+  "expected_link_ended_elsewhere": "Die persönlichen Links des früheren Haushalts sind gesperrt. Diese Person ist jetzt in einem anderen Haushalt, und niemand wurde entfernt.",
   "assign_personal": "Diese Antwort kam über den persönlichen Link des Haushalts. Sie gehört zu ihm und lässt sich nicht anders zuordnen, solange seine Links gelten.",
   "assign_done_personal": "Über den persönlichen Link von: {names}",
   "host_restricted": "Die offene Einladung steht auf «nur ansehen».",

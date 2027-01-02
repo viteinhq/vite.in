@@ -893,6 +893,27 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       expect(await it.validLinks(party)).toBe(2);
     });
 
+    test('a form from before two households were merged and split creates nothing', async () => {
+      const party = await expected.inviteWith('Anna\nBen');
+      await it.create(party, 'Anna');
+      await it.create(party, 'Ben');
+      await it.revoke(party, 'Ben');
+      const form = await open(party);
+      const before = await expected.list(party);
+      const [anna, ben] = [
+        await expected.person(party, 'Anna'),
+        await expected.person(party, 'Ben')
+      ];
+      const merge = { state: anna.state, other: `${ben.household.id}.${ben.state}` };
+      await expected.edit(party, anna.household.id, 'merge', merge);
+      const { id, state } = await expected.person(party, 'Ben');
+      await expected.edit(party, anna.household.id, 'split', { state, person: id });
+      // The same names, and as many revoked links as before.
+      expect(await expected.list(party)).toEqual(before);
+      expect((await download(party, form)).status).toBe(303);
+      expect(await it.validLinks(party)).toBe(0);
+    });
+
     test('the page says how many households lose their oldest link', async () => {
       const party = await expected.inviteWith('Anna\nBen\nZoe');
       expect((await open(party)).text).not.toContain('The oldest one stops working');
@@ -1018,6 +1039,8 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
 
     describe('the links of a household that somebody has left already', () => {
       const ENDED_NOTE = 'The personal links of this household are revoked.';
+      const ELSEWHERE_NOTE =
+        'The personal links of the previous household are revoked. This person is in another household now, and nobody was removed.';
       /** Both forms, as they were opened while Ben still belonged to the household. */
       const open = async () => {
         const all = await respondBoth();
@@ -1049,12 +1072,13 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
         const { party, anna, zoe, first, send } = await open();
         await readAfter(party, await send[way]({ revoke: 'no' }));
         expect(await it.isValid(anna)).toBe(true);
-        expect(await readAfter(party, await send[way]({ revoke: 'yes' }))).toContain(ENDED_NOTE);
+        const note = way === 'split' ? ELSEWHERE_NOTE : ENDED_NOTE;
+        expect(await readAfter(party, await send[way]({ revoke: 'yes' }))).toContain(note);
         expect(await it.isValid(anna)).toBe(false);
         expect(await it.isValid(zoe)).toBe(true);
         expect((await app.get(`${party.address}/reply`, first.cookie)).status).toBe(200);
         // Once more does no harm.
-        expect(await readAfter(party, await send[way]({ revoke: 'yes' }))).toContain(ENDED_NOTE);
+        expect(await readAfter(party, await send[way]({ revoke: 'yes' }))).toContain(note);
       });
 
       test.each(['split', 'remove'] as const)(
@@ -1068,6 +1092,90 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
             expect(answers.map(({ status }) => status)).toEqual([303, 303]);
             expect(await it.isValid(anna)).toBe(false);
           }
+        }
+      );
+
+      test.each([
+        ['split', 'remove', ELSEWHERE_NOTE, ['Anna', 'Ben', 'Zoe']],
+        ['remove', 'split', ENDED_NOTE, ['Anna', 'Zoe']]
+      ] as const)(
+        'end also when it was the other form: %s, then %s',
+        async (first, late, note, list) => {
+          const { party, anna, zoe, send } = await open();
+          await readAfter(party, await send[first]({ revoke: 'no' }));
+          const ben = first === 'split' ? await it.create(party, 'Ben') : undefined;
+          expect(await readAfter(party, await send[late]({ revoke: 'yes' }))).toContain(note);
+          expect(await it.isValid(anna)).toBe(false);
+          expect(await it.isValid(zoe)).toBe(true);
+          if (ben) expect(await it.isValid(ben)).toBe(true);
+          expect(await expected.list(party)).toEqual(list);
+        }
+      );
+
+      test.each(['split', 'remove'] as const)(
+        'end also when the person has moved on to a third household: %s',
+        async (way) => {
+          const { party, anna, send } = await open();
+          await readAfter(party, await send.split({ revoke: 'no' }));
+          const [ben, other] = [
+            await expected.person(party, 'Ben'),
+            await expected.person(party, 'Zoe')
+          ];
+          const fields = { state: ben.state, other: `${other.household.id}.${other.state}` };
+          expect(await statusOf(expected.edit(party, ben.household.id, 'merge', fields))).toBe(303);
+          const both = await it.create(party, 'Zoe');
+          const list = await expected.list(party);
+          expect(list).toHaveLength(2);
+          expect(await it.isValid(anna)).toBe(true);
+          const text = await readAfter(party, await send[way]({ revoke: 'yes' }));
+          expect(text).toContain(ELSEWHERE_NOTE);
+          expect([await it.isValid(anna), await it.isValid(both)]).toEqual([false, true]);
+          expect(await expected.list(party)).toEqual(list);
+        }
+      );
+
+      test.each([
+        ['split', 'remove'],
+        ['remove', 'split']
+      ] as const)(
+        'end also when two different forms arrive at the same moment: %s, and %s with the choice',
+        async (plain, ending) => {
+          for (let round = 0; round < 3; round++) {
+            const { anna, zoe, send } = await open();
+            const [, answer] = await Promise.all([
+              ...([send[plain]({ revoke: 'no' }), send[ending]({ revoke: 'yes' })] as const)
+            ]);
+            expect(answer?.status).toBe(303);
+            expect([await it.isValid(anna), await it.isValid(zoe)]).toEqual([false, true]);
+          }
+        }
+      );
+
+      test.each(['split', 'remove'] as const)(
+        'are still chosen when the page has to ask again: %s',
+        async (way) => {
+          const { party, anna, household, send } = await open();
+          const names = expected.peopleFields(household.people);
+          const [own] = household.people;
+          await expected.edit(party, household.id, 'people', {
+            ...{ ...names, [`name_${own?.id}`]: 'Anna Muster' }
+          });
+          const plain = await send[way]({ revoke: 'no' });
+          expect(plain.status).toBe(409);
+          const box = (body: string) => /<input[^>]*type="checkbox"[^>]*>/.exec(body)?.[0] ?? '';
+          expect(box(plain.body)).toContain('name="revoke"');
+          expect(box(plain.body)).not.toMatch(/ checked/);
+          const asked = await send[way]({ revoke: 'yes' });
+          expect(asked.status).toBe(409);
+          expect(box(asked.body)).toMatch(/ checked/);
+          expect(await it.isValid(anna)).toBe(true);
+          const { state, id } = await expected.person(party, 'Ben');
+          if (way === 'split') {
+            const radio = new RegExp(`<input[^>]*value="${id}"[^>]*>`).exec(asked.body)?.[0];
+            expect(radio).toMatch(/ checked/);
+          }
+          await readAfter(party, await send[way]({ revoke: 'yes', state }));
+          expect(await it.isValid(anna)).toBe(false);
         }
       );
 
