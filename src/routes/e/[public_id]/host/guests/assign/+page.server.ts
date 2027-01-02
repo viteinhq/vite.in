@@ -21,7 +21,7 @@ export const load: PageServerLoad = async (event) => {
   const found = await readUnassigned(getDatabase(), hosted.id, id);
   // Perhaps the guest has deleted it since the list was opened.
   if (!found) finish(event, 'gone', 'guests', place);
-  const { guest, decision, suggestion } = found;
+  const { guest, decision, suggestion, isPersonal } = found;
   // Without a list of expected guests, there is nothing to decide. After a form, the page says why.
   const isForm = event.request.method === 'POST';
   if (found.households.length === 0 && !decision && !isForm) {
@@ -34,7 +34,7 @@ export const load: PageServerLoad = async (event) => {
     ? households.filter((it) => suggestion.households.includes(it.id))
     : [];
   return {
-    ...{ id, place, decision, households },
+    ...{ id, place, decision, households, isPersonal },
     guest: { ...guest, answers: {} },
     isNobody: decision === NOBODY,
     assigned: households.find((it) => it.id === decision),

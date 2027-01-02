@@ -12,6 +12,7 @@
   import Deadline from './Deadline.svelte';
   import Numbers from './Numbers.svelte';
   import OwnLink from './OwnLink.svelte';
+  import Restricted from './Restricted.svelte';
   import Share from './Share.svelte';
   import Tell from './Tell.svelte';
 
@@ -87,6 +88,10 @@
   <a class="standalone" href={resolve('/e/[public_id]/host/expected', params)}>
     {m.expected_title()}
   </a>
+  <a class="standalone" href={resolve('/e/[public_id]/host/personal', params)}>
+    {m.links_title()}
+  </a>
+  {#if data.restricted}<Restricted {...data.restricted} />{/if}
   {#if data.tidings}
     <Tell
       invitation={data.invitation}
@@ -103,6 +108,7 @@
       token={data.token}
       hasPreview={data.hasPreview}
       canRetry={data.canRetry}
+      viewOnly={data.restricted !== undefined}
     />
   {/if}
   <h2>{m.host_responses()}</h2>

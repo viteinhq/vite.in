@@ -6,6 +6,7 @@
   import { firstProblem, showProblem } from '#lib/first-problem.ts';
   import { m } from '#lib/paraglide/messages.js';
   import Button from '#lib/ui/Button.svelte';
+  import Checkbox from '#lib/ui/Checkbox.svelte';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
   import Select from '#lib/ui/Select.svelte';
@@ -72,6 +73,7 @@
     <form method="POST" action="?/people&id={data.id}" autocomplete="off" {@attach showProblem}>
       <input type="hidden" name="state" value={stateFor('people')} />
       <p>{m.expected_names_only()}</p>
+      {#if data.hasLinks}<p>{m.expected_link_seen()}</p>{/if}
       {#each data.people as person, index (person.id)}
         {@const sent = form?.values?.[person.id]}
         {@const problem = form?.problems?.[person.id]}
@@ -103,6 +105,7 @@
       {:else}
         <form method="POST" action="?/add&id={data.id}" autocomplete="off" {@attach showProblem}>
           <input type="hidden" name="state" value={stateFor('add')} />
+          {#if data.hasLinks}<p>{m.expected_link_seen()}</p>{/if}
           <div class="person">
             <TextField
               label={m.expected_person_name()}
@@ -129,19 +132,29 @@
       <section>
         <h2>{m.expected_split()}</h2>
         <p>{m.expected_split_text()}</p>
-        <ul role="list">
-          {#each data.people as person (person.id)}
-            <li>
-              <form method="POST" action="?/split&id={data.id}" autocomplete="off">
-                <input type="hidden" name="state" value={data.state} />
-                <input type="hidden" name="person" value={person.id} />
-                <Button variant="secondary">
+        <!-- One form, so that the choice about the links counts for each button. -->
+        <form method="POST" action="?/split&id={data.id}" autocomplete="off">
+          <!-- The Enter key uses the first button. This one does nothing, so nobody is chosen by it. -->
+          <button disabled hidden>{m.expected_split()}</button>
+          <input type="hidden" name="state" value={data.state} />
+          {#if data.hasLinks}
+            <p>{m.expected_link_stays()}</p>
+            <Checkbox
+              label={m.expected_link_revoke()}
+              hint={m.expected_link_revoke_hint()}
+              name="revoke"
+            />
+          {/if}
+          <ul role="list">
+            {#each data.people as person (person.id)}
+              <li>
+                <Button variant="secondary" name="person" value={person.id}>
                   {m.expected_split_one({ name: personLabel(person) })}
                 </Button>
-              </form>
-            </li>
-          {/each}
-        </ul>
+              </li>
+            {/each}
+          </ul>
+        </form>
       </section>
     {/if}
 
@@ -149,6 +162,7 @@
       <h2>{m.expected_merge()}</h2>
       {#if data.others.length > 0}
         <p>{m.expected_merge_text({ max: MAX_PEOPLE })}</p>
+        {#if data.anyLinks}<p>{m.expected_link_merge()}</p>{/if}
         <form method="POST" action="?/merge&id={data.id}" autocomplete="off" {@attach showProblem}>
           <input type="hidden" name="state" value={stateFor('merge')} />
           <Select

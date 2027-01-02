@@ -7,7 +7,7 @@
   let { data }: PageProps = $props();
 </script>
 
-<PrintPage hint={m.print_hint_sheet()}>
+<PrintPage hint={m.print_hint_sheet()} viewOnly={!data.card.canReply}>
   <div class="page">
     {#each [1, 2, 3, 4] as number (number)}
       <!-- The same four times. Reading one is enough. -->

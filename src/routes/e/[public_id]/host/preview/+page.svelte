@@ -6,6 +6,7 @@
   import Button from '#lib/ui/Button.svelte';
   import Notice from '#lib/ui/Notice.svelte';
   import LinkToKeep from '../../LinkToKeep.svelte';
+  import Restricted from '../Restricted.svelte';
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
@@ -23,6 +24,7 @@
       <Notice variant="error" focused>{m.preview_past()}</Notice>
     {/if}
     <p>{m.preview_draft({ date: data.draftUntil })}</p>
+    {#if data.restricted}<Restricted {...data.restricted} />{/if}
     <div class="actions">
       <form method="POST"><Button>{m.new_publish()}</Button></form>
       <Button variant="secondary" href={resolve('/e/[public_id]/host/edit', params)}>
@@ -46,6 +48,9 @@
     </a>
     <a class="standalone" href={resolve('/e/[public_id]/host/expected', params)}>
       {m.expected_title()}
+    </a>
+    <a class="standalone" href={resolve('/e/[public_id]/host/personal', params)}>
+      {m.links_title()}
     </a>
     <LinkToKeep title={m.host_link()} text={m.host_link_text()} address={data.link} />
     <a class="standalone" href={resolve('/e/[public_id]/host/delete', params)}>

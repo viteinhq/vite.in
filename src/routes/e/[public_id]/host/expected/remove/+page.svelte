@@ -4,6 +4,7 @@
   import { householdLabel, personLabel } from '#lib/expected-text.ts';
   import { m } from '#lib/paraglide/messages.js';
   import Button from '#lib/ui/Button.svelte';
+  import Checkbox from '#lib/ui/Checkbox.svelte';
   import Notice from '#lib/ui/Notice.svelte';
   import Page from '#lib/ui/Page.svelte';
   import type { PageProps } from './$types';
@@ -35,9 +36,18 @@
   <p>
     {m.expected_remove_text()}
     {#if data.hasResponses}{m.expected_remove_assigned()}{/if}
+    {#if data.links === 'end'}{m.expected_link_ends()}{/if}
   </p>
   <form method="POST" autocomplete="off">
     <input type="hidden" name="state" value={data.state} />
+    {#if data.links === 'stay'}
+      <p>{m.expected_link_stays()}</p>
+      <Checkbox
+        label={m.expected_link_revoke()}
+        hint={m.expected_link_revoke_hint()}
+        name="revoke"
+      />
+    {/if}
     <Button variant="danger">
       {person ? m.expected_remove_person() : m.expected_remove()}
     </Button>

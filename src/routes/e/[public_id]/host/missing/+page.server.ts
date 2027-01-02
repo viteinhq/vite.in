@@ -9,6 +9,7 @@ import { readForm } from '#lib/server/body.ts';
 import { readMissing } from '#lib/server/db/assignments.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
 import { markReminded } from '#lib/server/db/expected.ts';
+import { canRemindOf } from '#lib/server/db/guest-links.ts';
 import {
   deadlineOfHost,
   finish,
@@ -47,11 +48,18 @@ export const load: PageServerLoad = async (event) => {
   /** Whether a reminder leads to something that these guests can still do, see `RULES`. */
   const isOffered = (group: Occasion) =>
     canRemind && may(group === 'unconfirmed' ? 'confirm' : 'respond', phase);
+  /** Somebody without a response needs the open link for one, or else a personal one. */
+  const hasText = (group: Occasion) => isOffered(group) && (group !== 'open' || hosted.openReplies);
+  /** A personal link leads to what this household still has to do, see `occasionOf`. */
+  const isPersonal = (group: Group, answers: Answer[]) =>
+    isOccasion(group) &&
+    canRemindOf(group, phase) &&
+    (group === 'open' || answers.some(({ via }) => via));
   const looseOf = (group: Group) => (group === 'maybe' || group === 'unconfirmed' ? group : null);
 
   /** What the text for everybody asks for. Without a list, somebody may always be missing. */
   const occasions = (['open', 'maybe', 'unconfirmed'] as const).filter((occasion) => {
-    if (!isOffered(occasion)) return false;
+    if (!hasText(occasion)) return false;
     if (occasion === 'open') {
       const isUnclear = groups.probable.some((it) => it.isOneOfSeveral);
       return !hasList || groups.open.length > 0 || isUnclear;
@@ -82,9 +90,14 @@ export const load: PageServerLoad = async (event) => {
         group,
         /** As many as this part of the list has. */
         total: entries.length + (filter ? 0 : withoutHousehold.length),
+        /** They cannot do anything, because the host takes no responses. */
+        isClosed: isOccasion(group) && canRemind && !isOffered(group),
+        /** Only a personal link helps, because the open one is for viewing only. */
+        onlyPersonal: group === 'open' && isOffered(group) && !hasText(group),
+        canMark: isOccasion(group) && isOffered(group),
         /** The text, unless these guests can no longer do what it asks for. */
         text:
-          isOccasion(group) && isOffered(group)
+          isOccasion(group) && hasText(group)
             ? reminderText(group, hosted, invitationLocale, right.token)
             : undefined,
         households: entries.map(({ household, answers, isOneOfSeveral }) => ({
@@ -92,6 +105,7 @@ export const load: PageServerLoad = async (event) => {
           answers: answers.slice(0, MAX_ANSWERS).map(shown),
           more: Math.max(0, answers.length - MAX_ANSWERS),
           canAct: group === 'open' || canAct(answers),
+          isPersonal: isPersonal(group, answers),
           reminded:
             household.remindedAt !== null
               ? formatMoment(household.remindedAt, timezone, locale)

@@ -45,11 +45,17 @@ const DONE = [
   ...(['reminded', 'reminded_some'] as const)
 ] as const;
 export type Done = (typeof DONE)[number];
+/** The same for personal links. */
+const PERSONAL_DONE = [
+  ...(['revoked', 'restricted', 'reopened'] as const),
+  ...(['outdated', 'used', 'empty', 'closed'] as const)
+] as const;
 /** Long enough for a slow page. */
 const MAX_AGE = 60;
 
 /** The lists that confirm a change. Each has a cookie of its own, so that none speaks for the other. */
-type List = 'guests' | 'expected' | 'missing';
+type List = 'guests' | 'expected' | 'missing' | 'personal';
+type DoneIn<L extends List> = L extends 'personal' ? (typeof PERSONAL_DONE)[number] : Done;
 
 const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>, list: List) => ({
   path: `/e/${params.public_id}/host/${list}`,
@@ -60,12 +66,13 @@ const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>, list: Li
 
 /**
  * Leads back to the list. The page says once what has happened, and its address never does. `query`
- * names the part of the list that the host comes from, see `partOfList` and `reminderFilter`.
+ * names the part of the list that the host comes from, see `partOfList` and `reminderFilter`, or a page
+ * below it.
  */
-export function finish(
+export function finish<L extends List = 'guests'>(
   event: RequestEvent<{ public_id: string }>,
-  done: Done,
-  list: List = 'guests',
+  done: DoneIn<L>,
+  list: L = 'guests' as L,
   query = ''
 ): never {
   const { path, ...rules } = rulesFor(event, list);
@@ -96,12 +103,13 @@ export const reminderFilter = ({ url }: RequestEvent) =>
   (['yes', 'no'] as const).find((value) => value === url.searchParams.get('reminded'));
 
 /** What the page has to say, only once. */
-export function takeDone(
+export function takeDone<L extends List = 'guests'>(
   event: RequestEvent<{ public_id: string }>,
-  list: List = 'guests'
-): Done | undefined {
+  list: L = 'guests' as L
+): DoneIn<L> | undefined {
   const value = event.cookies.get(DONE_COOKIE);
   if (value === undefined) return undefined;
   event.cookies.delete(DONE_COOKIE, rulesFor(event, list));
-  return DONE.find((done) => done === value);
+  const known: readonly string[] = list === 'personal' ? PERSONAL_DONE : DONE;
+  return known.includes(value) ? (value as DoneIn<L>) : undefined;
 }

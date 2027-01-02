@@ -39,7 +39,7 @@
       <path d={card.code.path} shape-rendering="crispEdges" />
     </svg>
     <div>
-      <p>{m.print_scan({}, { locale: card.locale })}</p>
+      <p>{(card.canReply ? m.print_scan : m.print_scan_view)({}, { locale: card.locale })}</p>
       <p class="address-of-invitation">{card.invitation}</p>
     </div>
   </div>

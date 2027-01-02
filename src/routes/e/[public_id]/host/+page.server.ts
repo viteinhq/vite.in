@@ -6,6 +6,7 @@ import { hostToken, requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { countRepeated } from '#lib/server/db/assignments.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
+import { countWithoutLink } from '#lib/server/db/guest-links.ts';
 import { listCrowded, readNumbers } from '#lib/server/db/guests.ts';
 import { canReinstate, pauseResponses } from '#lib/server/db/host-links.ts';
 import { findOwnPicture } from '#lib/server/db/pictures.ts';
@@ -53,7 +54,9 @@ export const load: PageServerLoad = async (event) => {
     repeated: await countRepeated(getDatabase(), hosted.id),
     invitation: `${origin}/e/${publicId}`,
     invitationLocale,
-    message: shareText(hosted, invitationLocale, token),
+    message: shareText(hosted, invitationLocale, token, hosted.openReplies ? 'open' : 'view'),
+    /** Only people with a personal link can respond, and some households may have none. */
+    restricted: hosted.openReplies ? undefined : await countWithoutLink(getDatabase(), hosted.id),
     token,
     hasPreview: !!(await findPreview(getDatabase(), publicId)),
     canRetry: hosted.editable && canShow(hosted),

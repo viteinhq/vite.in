@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { m } from '#lib/paraglide/messages.js';
   import type { Locale } from '#lib/paraglide/runtime.js';
-  import Button from '#lib/ui/Button.svelte';
+  import Address from './Address.svelte';
   import Message from './Message.svelte';
 
   /** Everything with which a host passes the invitation on. Nothing here comes from the server. */
@@ -21,43 +20,17 @@
     hasPreview: boolean;
     /** True when the event can get a picture of its own by saving it again. */
     canRetry: boolean;
+    /** People can only view the open invitation, and not respond there. */
+    viewOnly: boolean;
   }
-  let { invitation, message, locale, token, hasPreview, canRetry }: Props = $props();
+  let { invitation, message, locale, token, hasPreview, canRetry, viewOnly }: Props = $props();
   const params = $derived({ public_id: page.params.public_id ?? '' });
-
-  // Buttons that need scripts, or something that this browser does not have, do not appear.
-  let canCopy = $state(false);
-  onMount(() => {
-    // Browsers only offer it on pages with https.
-    canCopy = 'clipboard' in navigator;
-  });
-  let result = $state('');
-
-  async function copy() {
-    // Empty first, so that screen readers read the same sentence again.
-    result = '';
-    try {
-      await navigator.clipboard.writeText(invitation);
-      result = m.share_copied();
-    } catch {
-      result = m.share_failed();
-    }
-  }
 </script>
 
 <section>
   <h2>{m.share_title()}</h2>
-  <p>{m.share_text()}</p>
-  <!-- The browser itself opens the address, no script of the app asks for it. -->
-  <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-  <a class="standalone" href={invitation} data-sveltekit-reload>{invitation}</a>
-  <div class="ways">
-    {#if canCopy}
-      <Button type="button" variant="secondary" onclick={copy}>{m.share_copy()}</Button>
-    {/if}
-    <!-- Always there, so that screen readers notice when it says something. -->
-    <p role="status">{result}</p>
-  </div>
+  <p>{viewOnly ? m.share_text_view() : m.share_text()}</p>
+  <Address address={invitation} />
 
   <Message label={m.share_message()} {invitation} {message} {locale} {token} />
   <p class="hint">
@@ -68,6 +41,7 @@
 
   <h3>{m.print_title()}</h3>
   <p>{m.print_text()}</p>
+  {#if viewOnly}<p>{m.print_text_view()}</p>{/if}
   <div class="ways">
     <a
       class="standalone"

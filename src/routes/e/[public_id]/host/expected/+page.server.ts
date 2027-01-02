@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { error, fail } from '@sveltejs/kit';
 import { MAX_NAME, MAX_PEOPLE } from '#lib/expected.ts';
 import { may } from '#lib/event-rules.ts';
+import { formatMoment } from '#lib/event-time.ts';
 import { cut } from '#lib/form-text.ts';
 import { requireHost } from '#lib/server/access.ts';
 import { readForm } from '#lib/server/body.ts';
 import { getDatabase } from '#lib/server/db/client.ts';
-import { addHouseholds, listExpected, sizeOf } from '#lib/server/db/expected.ts';
+import { addHouseholds, sizeOf } from '#lib/server/db/expected.ts';
+import { readListWithLinks } from '#lib/server/db/guest-links.ts';
 import { readText, requireRight, resultOf } from '#lib/server/expected-page.ts';
 import { readList } from '#lib/server/expected-text.ts';
 import { finish, takeDone } from '#lib/server/host-page.ts';
@@ -19,9 +21,20 @@ export const csr = false;
 /** Everybody whom the host expects. */
 export const load: PageServerLoad = async (event) => {
   const { hosted } = await requireHost(event, event.params.public_id);
-  const households = await listExpected(getDatabase(), hosted.id);
+  const { households, links } = await readListWithLinks(getDatabase(), hosted.id);
+  const canLink = may('link', hosted.phase);
   return {
-    households: households.map(({ id, people }) => ({ id, people })),
+    households: households.map(({ id, people }) => {
+      const own = links.get(id);
+      return {
+        ...{ id, people, hasLinkPage: canLink || own !== undefined },
+        /** Whether anybody has passed a link on or opened it, the app does not know. */
+        links: own && {
+          count: own.valid,
+          time: formatMoment(own.lastAt, hosted.timezone, event.locals.locale)
+        }
+      };
+    }),
     size: sizeOf(households),
     isDraft: hosted.status === 'draft',
     canExpect: may('expect', hosted.phase),
