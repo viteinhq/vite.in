@@ -6,10 +6,12 @@ import { limitBody } from '#lib/server/body.ts';
 import { compressPage } from '#lib/server/compression.ts';
 import { readConfig, warnAboutMissing } from '#lib/server/config.ts';
 import { openCreateAccess } from '#lib/server/create-access.ts';
+import { TooManyComparisons } from '#lib/server/db/assignments.ts';
 import { openDatabase } from '#lib/server/db/client.ts';
 import { migrateDatabase } from '#lib/server/db/migrate.ts';
 import { isLockTimeout } from '#lib/server/db/retry.ts';
 import { startJobs } from '#lib/server/jobs.ts';
+import { admitList, isList } from '#lib/server/list-upload.ts';
 import { folderProblem, reportStorage } from '#lib/server/picture-files.ts';
 import { admitUpload, isUpload } from '#lib/server/picture-upload.ts';
 import { addMissingPolicy } from '#lib/server/headers.ts';
@@ -55,13 +57,13 @@ export const handle: Handle = async ({ event, resolve }) => {
     return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
   }
 
-  if (!isUpload(event)) {
+  if (!isUpload(event) && !isList(event)) {
     // Before anything else can read it, and for every route that does not say otherwise.
     const larger = event.route.id === null ? undefined : LARGER_BODY_LIMITS[event.route.id];
     return answer({ event, resolve }, await limitBody(event.request, larger ?? BODY_LIMIT));
   }
-  // The only larger body. Its place is free again once nothing needs the picture any more.
-  const { request, leave } = await admitUpload(event);
+  // Larger bodies, which only a host may send. Each has a place until nothing needs it any more.
+  const { request, leave } = await (isUpload(event) ? admitUpload(event) : admitList(event));
   try {
     return await answer({ event, resolve }, request);
   } finally {
@@ -98,6 +100,13 @@ async function answer(
 export const handleError: HandleServerError = ({ kind, error, event }) => {
   // All other kinds are expected, such as a page that does not exist.
   if (kind !== 'unknown') return;
+  // Not worth a line in the log: the same page works again a moment later.
+  if (error instanceof TooManyComparisons) {
+    // A form that stores something never compares names after that. It leads to another page, which
+    // is opened on its own. So after a form, nothing is stored.
+    const comparing = event.request.method === 'POST' ? 'form' : 'page';
+    return { status: 503, message: 'Service Unavailable', comparing };
+  }
   // The route is a pattern such as `/h/[token]`. The address could contain a secret link.
   console.error(`Unexpected error in ${event.route.id ?? 'no route'}: ${describeError(error)}`);
   // Others were changing the same event for too long. The same form can succeed a moment later.

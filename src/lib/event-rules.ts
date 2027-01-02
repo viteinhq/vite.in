@@ -28,8 +28,19 @@ const RULES = {
   vouch: BEFORE_START,
   /** The host removes a response. */
   remove: PUBLISHED,
+  /** The host says to which household on the list a response belongs, or takes that back. */
+  assign: PUBLISHED,
+  /** The host adds people to the list of those who are expected, or changes them. */
+  expect: ['draft', 'open', 'closed', 'started'],
+  /** The host takes people off this list. */
+  strike: PHASES,
   /** The host removes the picture. */
   removePicture: PHASES,
+  /**
+   * Pages offer texts to remind guests, and the host notes whom they have reminded. While it is
+   * `closed`, only guests who can still confirm get one.
+   */
+  remind: BEFORE_START,
   /** The host changes the event, its questions or its picture. */
   edit: ['draft', ...BEFORE_START],
   /** The host closes the responses or opens them again. */
@@ -37,6 +48,8 @@ const RULES = {
   cancel: BEFORE_START,
   /** The host takes back the cancellation. Only until the start, which the caller checks. */
   reinstate: ['cancelled'],
+  /** The host makes a new draft out of the event. */
+  copy: PUBLISHED,
   /** The host prints the invitation. */
   print: ['open', 'closed', 'started']
 } as const satisfies Record<string, readonly Phase[]>;

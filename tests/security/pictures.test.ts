@@ -173,7 +173,8 @@ describe('the address of a picture', () => {
     await app.respond(party.address);
     const pages = [
       ...['', '/host', '/host/image', '/host/edit', '/host/preview', '/host/cancel'],
-      ...['/host/guests', '/host/guests/new', '/host/guests/answers', '/host/guests/export']
+      ...['/host/guests', '/host/guests/new', '/host/guests/answers', '/host/guests/export'],
+      '/host/guests/certain'
     ];
     for (const page of pages) {
       const { status, body } = await app.get(party.address + page, party.cookie);

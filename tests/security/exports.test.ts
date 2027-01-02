@@ -85,14 +85,35 @@ const crowded = async () => {
 
 test('the largest file arrives as a whole, in order', async () => {
   const party = await crowded();
+  // Each response belongs to a household with as many people as possible, and the longest names.
+  await app.query(
+    `with added as (
+       insert into household (event_id, position) select $1::uuid, n
+       from generate_series(1, 50) n returning id, event_id, position
+     ), people as (
+       insert into invitee (household_id, name, position, is_child)
+       select id, repeat('🎉', 80), n, n > 1 from added, generate_series(1, 10) n
+     )
+     select 1`,
+    [party.id]
+  );
+  await app.query(
+    `update response set household_id = (select id from household
+       where household.event_id = response.event_id order by position limit 1)
+     where event_id = $1`,
+    [party.id]
+  );
   const { status, body, bytes } = await read(party);
   expect(status).toBe(200);
-  expect(bytes.length).toBeGreaterThan(9_000_000);
+  expect(bytes.length).toBeGreaterThan(10_000_000);
+  expect(bytes.length).toBeLessThan(12_000_000);
   const rows = parse(body, { bom: true, record_delimiter: '\r\n' }).slice(1);
   expect(rows).toHaveLength(500 * 11);
   expect(rows.map(([number]) => Number(number))).toEqual(
     Array.from({ length: 500 * 11 }, (_, index) => Math.floor(index / 11) + 1)
   );
+  // The household stands once for each response.
+  expect(rows.filter((row) => row.at(-1) !== '')).toHaveLength(500);
 });
 
 test('an event has two downloads at once, and others do not wait for them', async () => {

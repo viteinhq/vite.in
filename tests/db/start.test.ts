@@ -13,7 +13,17 @@ import { POSTGRES_VERSIONS, usePostgres } from './postgres.ts';
 
 const MIGRATIONS = (await readdir('drizzle')).sort();
 const TABLES = [
-  ...['answer', 'asset', 'companion', 'event', 'file_deletion', 'host_link', 'question', 'response']
+  ...[
+    'answer',
+    'asset',
+    'companion',
+    'event',
+    'file_deletion',
+    'host_link',
+    'household',
+    'invitee'
+  ],
+  ...['question', 'response']
 ];
 
 /** What an event from before has in the columns for changes. */
@@ -22,7 +32,11 @@ const UNCHANGED = {
   ...{ reinstated_at: null, cancel_message: null, calendar_sequence: 0 }
 };
 /** The same for a response. The moment of the update, so that no change before it counts. */
-const CONFIRMED = { confirmed_at: expect.any(Date) as Date };
+const CONFIRMED = {
+  confirmed_at: expect.any(Date) as Date,
+  // Nobody has assigned it yet.
+  ...{ household_id: null, not_on_list: false }
+};
 
 describe.each(POSTGRES_VERSIONS)(
   'starting the app with Postgres %i',

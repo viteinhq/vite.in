@@ -2,9 +2,10 @@ import { redirect, type RequestEvent } from '@sveltejs/kit';
 import { formatDay } from '#lib/deadline.ts';
 import { toLocal } from '#lib/event-time.ts';
 import type { Locale } from '#lib/paraglide/runtime.js';
+import { RESPONSE_STATUS } from '#lib/response-rules.ts';
 import { requireHost } from './access.ts';
 
-// What the pages of a host about responses have in common.
+// What the pages of a host about responses, and about expected guests, have in common.
 
 type Hosted = Awaited<ReturnType<typeof requireHost>>['hosted'];
 
@@ -37,30 +38,105 @@ export function pageNumber({ url }: RequestEvent): number {
 }
 
 export const DONE_COOKIE = 'host_done';
-/** What a host has done with a response, or that there is nothing left to do it with. */
-const DONE = ['added', 'changed', 'confirmed', 'removed', 'gone'] as const;
+/** What a host has done with an entry, or that there is nothing left to do it with. */
+const DONE = [
+  ...(['added', 'changed', 'confirmed', 'removed', 'gone'] as const),
+  ...(['assigned', 'assigned_some', 'unassigned', 'not_listed'] as const),
+  ...(['reminded', 'reminded_some'] as const)
+] as const;
 export type Done = (typeof DONE)[number];
 /** Long enough for a slow page. */
 const MAX_AGE = 60;
 
-const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>) => ({
-  path: `/e/${params.public_id}/host/guests`,
+/** The lists that confirm a change. Each has a cookie of its own, so that none speaks for the other. */
+type List = 'guests' | 'expected' | 'missing';
+
+const rulesFor = ({ params, url }: RequestEvent<{ public_id: string }>, list: List) => ({
+  path: `/e/${params.public_id}/host/${list}`,
   httpOnly: true,
   sameSite: 'lax' as const,
   secure: url.protocol === 'https:'
 });
 
-/** Leads back to all guests. The page says once what has happened, and its address never does. */
-export function finish(event: RequestEvent<{ public_id: string }>, done: Done): never {
-  const { path, ...rules } = rulesFor(event);
+/**
+ * Leads back to the list. The page says once what has happened, and its address never does. `query`
+ * names the part of the list that the host comes from, see `partOfList` and `reminderFilter`.
+ */
+export function finish(
+  event: RequestEvent<{ public_id: string }>,
+  done: Done,
+  list: List = 'guests',
+  query = ''
+): never {
+  const { path, ...rules } = rulesFor(event, list);
   event.cookies.set(DONE_COOKIE, done, { ...rules, path, maxAge: MAX_AGE });
-  redirect(303, path);
+  redirect(303, path + query);
 }
 
-/** What the page has to say, only once. */
-export function takeDone(event: RequestEvent<{ public_id: string }>): Done | undefined {
+/** What the form of a new copy has to say besides the usual. */
+export interface Copied {
+  /** In the event before, no response counted as a no. In the copy, it is open again. */
+  silence: boolean;
+  /** The picture could not be copied. */
+  picture: boolean;
+}
+
+/** Only for the form of this one event. The cookie says nothing about its content. */
+const copiedRules = ({ url }: RequestEvent, publicId: string) => ({
+  path: `/e/${publicId}/host/edit`,
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: url.protocol === 'https:'
+});
+
+/** Lets the form of a copy say once what the host has to look at. */
+export function tellCopied(event: RequestEvent, publicId: string, copied: Copied): void {
+  const value = ['copied', copied.silence && 'silence', copied.picture && 'picture'];
+  event.cookies.set(DONE_COOKIE, value.filter(Boolean).join('.'), {
+    ...copiedRules(event, publicId),
+    maxAge: MAX_AGE
+  });
+}
+
+/** Reads that again, only once. */
+export function takeCopied(event: RequestEvent, publicId: string): Copied | undefined {
   const value = event.cookies.get(DONE_COOKIE);
   if (value === undefined) return undefined;
-  event.cookies.delete(DONE_COOKIE, rulesFor(event));
+  event.cookies.delete(DONE_COOKIE, copiedRules(event, publicId));
+  const [first, ...others] = value.split('.');
+  if (first !== 'copied') return undefined;
+  return { silence: others.includes('silence'), picture: others.includes('picture') };
+}
+
+/** Reads the filter from the address. An unknown status shows everything. */
+export const statusFilter = ({ url }: RequestEvent) =>
+  RESPONSE_STATUS.find((status) => status === url.searchParams.get('status'));
+
+/**
+ * The filter and the page of the responses in an address, as a query of its own. Empty for the
+ * beginning of the whole list. Nothing else of the address gets into it.
+ */
+export function partOfList(event: RequestEvent): string {
+  const status = statusFilter(event);
+  const page = pageNumber(event);
+  const query = new URLSearchParams({
+    ...(status && { status }),
+    ...(page > 1 && { page: String(page) })
+  }).toString();
+  return query && `?${query}`;
+}
+
+/** Reads from the address which households a host wants to see: with a reminder, or without one. */
+export const reminderFilter = ({ url }: RequestEvent) =>
+  (['yes', 'no'] as const).find((value) => value === url.searchParams.get('reminded'));
+
+/** What the page has to say, only once. */
+export function takeDone(
+  event: RequestEvent<{ public_id: string }>,
+  list: List = 'guests'
+): Done | undefined {
+  const value = event.cookies.get(DONE_COOKIE);
+  if (value === undefined) return undefined;
+  event.cookies.delete(DONE_COOKIE, rulesFor(event, list));
   return DONE.find((done) => done === value);
 }

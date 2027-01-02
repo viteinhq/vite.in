@@ -53,7 +53,7 @@ export async function reveal(page: Page, name: string): Promise<void> {
 /** Opens all responses the way a host does, with the link and one tap. */
 export async function openGuests(page: Page, hostLink: string): Promise<void> {
   await page.goto(hostLink);
-  await page.getByRole('link', { name: /^(Gästeliste ansehen|Show the guest list)$/ }).click();
+  await page.getByRole('link', { name: /^(Antworten ansehen|Show the responses)$/ }).click();
   await page.waitForURL(/\/host\/guests$/);
 }
 
@@ -93,7 +93,10 @@ export async function refuseChanges(invitation: string): Promise<void> {
 }
 
 /** Changes an event past the app. */
-export async function change(invitation: string, values: Partial<NewEvent>): Promise<void> {
+export async function change(
+  invitation: string,
+  values: Partial<typeof event.$inferInsert>
+): Promise<void> {
   const pool = new Pool({ connectionString: databaseUrl() });
   try {
     const isThisOne = eq(event.publicId, invitation.slice('/e/'.length));

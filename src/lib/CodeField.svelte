@@ -1,9 +1,9 @@
 <script lang="ts">
   import { browser } from '$app/env';
-  import OperatorContact from '#lib/OperatorContact.svelte';
-  import type { Operator } from '#lib/operator.ts';
-  import { m } from '#lib/paraglide/messages.js';
-  import TextField from '#lib/ui/TextField.svelte';
+  import OperatorContact from './OperatorContact.svelte';
+  import type { Operator } from './operator.ts';
+  import { m } from './paraglide/messages.js';
+  import TextField from './ui/TextField.svelte';
 
   /** Asks for the access code. It is never part of a page, so the field is always empty at first. */
   interface Props {

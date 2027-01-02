@@ -153,6 +153,10 @@ export const response = snakeCase.table(
     changedByHostAt: instant(),
     /** The form that the host has added the guest with. So sending it twice adds nobody twice. */
     entryKey: uuid(),
+    /** To whom on the list of the host it belongs, once the host has said so. Guests never see it. */
+    householdId: uuid(),
+    /** The host has said that it belongs to nobody on the list. */
+    notOnList: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt()
   },
@@ -161,6 +165,17 @@ export const response = snakeCase.table(
     // Only so that an answer can refer to both.
     unique().on(table.eventId, table.id),
     unique().on(table.eventId, table.entryKey),
+    // Both with the event, so that a response never belongs to a household of another one. Without
+    // the household, the response stays, and so does its event: the migration says
+    // `on delete set null (household_id)`, which Drizzle cannot express. See docs/specs/2.2.
+    foreignKey({
+      columns: [table.eventId, table.householdId],
+      foreignColumns: [household.eventId, household.id]
+    }).onDelete('set null'),
+    check(
+      'response_household_check',
+      sql`not (${table.notOnList} and ${table.householdId} is not null)`
+    ),
     check('response_status_check', oneOf(table.status, RESPONSE_STATUS)),
     check(
       'response_origin_check',
@@ -236,6 +251,67 @@ export const answer = snakeCase.table(
       columns: [table.eventId, table.questionId],
       foreignColumns: [question.eventId, question.id]
     }).onDelete('cascade')
+  ]
+);
+
+/** People whom the host expects, and who respond together. Guests never see them. */
+export const household = snakeCase.table(
+  'household',
+  {
+    id: id(),
+    eventId: uuid()
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    /** The order of the list. There may be gaps. */
+    position: integer().notNull(),
+    createdAt: createdAt(),
+    /**
+     * When the household or one of its people has last changed. Set by `expected.ts`, because a new
+     * position is no change.
+     */
+    updatedAt: createdAt(),
+    /**
+     * The form that the household was entered with, and what the form said, see `expected.ts`. So
+     * sending it twice adds nothing twice. Missing when the household was split from another one.
+     */
+    entryKey: uuid(),
+    /** In which line of the form it stood, counted from 1. */
+    entryLine: integer(),
+    /**
+     * When the host has last noted that they have reminded this household. It says nothing about the
+     * people, so it does not count as a change. Guests never see it.
+     */
+    remindedAt: moment()
+  },
+  (table) => [
+    index().on(table.eventId),
+    // Only so that a response can refer to both.
+    unique().on(table.eventId, table.id),
+    unique().on(table.eventId, table.entryKey, table.entryLine),
+    check('household_position_check', sql`${table.position} >= 1`),
+    check(
+      'household_entry_check',
+      sql`(${table.entryKey} is null) = (${table.entryLine} is null) and ${table.entryLine} >= 1`
+    )
+  ]
+);
+
+/** Somebody whom the host expects. Nothing but a name and whether it is a child. */
+export const invitee = snakeCase.table(
+  'invitee',
+  {
+    id: id(),
+    householdId: uuid()
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    name: name().notNull(),
+    isChild: boolean().notNull().default(false),
+    /** The order in the household, without gaps. */
+    position: integer().notNull()
+  },
+  (table) => [
+    unique().on(table.householdId, table.position),
+    check('invitee_position_check', sql`${table.position} between 1 and 10`)
   ]
 );
 

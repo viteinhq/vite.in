@@ -1,13 +1,17 @@
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { may } from '#lib/event-rules.ts';
+import type { Person } from '#lib/expected.ts';
 import type { Question } from '#lib/question.ts';
 import type { ResponseStatus } from '#lib/response-rules.ts';
 import { countPeople } from '#lib/response.ts';
 import { dateState } from '../event-state.ts';
+import { stateOfPeople } from '../expected-state.ts';
 import { isCurrent } from '../response-state.ts';
 import { isFull, isPublicId, isUnconfirmed } from './events.ts';
 import { findHostedEvent, lockHosted } from './host-links.ts';
+import { listExpected } from './expected.ts';
+import { atOneMoment } from './one-moment.ts';
 import { listQuestions } from './questions.ts';
 import {
   addDetails,
@@ -18,7 +22,7 @@ import {
   storedFields,
   type ResponseInput
 } from './responses.ts';
-import { answer, companion, event, question, response } from './schema.ts';
+import { answer, companion, event, household, invitee, question, response } from './schema.ts';
 
 // What the host sees and does with the responses to an event. Whoever reads has checked the right to
 // it with `requireHost`. Whatever changes something checks it again, under a lock.
@@ -57,13 +61,6 @@ const unanswered = sql<number>`(select count(*)::int from question
     and not exists (select from answer
       where answer.response_id = response.id and answer.question_id = question.id))`;
 
-/** Everything that is read inside shows the same moment, so that numbers and lists agree. */
-const atOneMoment = <Result>(
-  db: NodePgDatabase,
-  read: (tx: NodePgDatabase) => Promise<Result>
-): Promise<Result> =>
-  db.transaction(read, { isolationLevel: 'repeatable read', accessMode: 'read only' });
-
 /** Counts all persons and all responses of an event. */
 export async function readNumbers(db: NodePgDatabase, eventId: string) {
   const { isChild, status, companionAdults, companionChildren } = responseFields;
@@ -95,25 +92,29 @@ export function partOf(total: number, wanted: number) {
   };
 }
 
-/** The numbers of all responses, and one page of those with this status, the newest one first. */
-export function readGuests(
-  db: NodePgDatabase,
+/**
+ * The numbers of all responses, and one page of those with this status, the newest one first. Needs
+ * `atOneMoment`.
+ */
+export async function readGuests(
+  tx: NodePgDatabase,
   eventId: string,
   { status, page }: { status?: ResponseStatus; page: number }
 ) {
-  return atOneMoment(db, async (tx) => {
-    const numbers = await readNumbers(tx, eventId);
-    const part = partOf(numbers.responses[status ?? 'all'], page);
-    const guests = await tx
-      .select({ ...guestFields, unanswered })
-      .from(response)
-      .innerJoin(event, eq(event.id, response.eventId))
-      .where(and(eq(response.eventId, eventId), status ? eq(response.status, status) : undefined))
-      .orderBy(desc(response.guestStatusAt), asc(response.id))
-      .limit(PAGE_SIZE)
-      .offset(part.offset);
-    return { ...numbers, part, guests };
-  });
+  const numbers = await readNumbers(tx, eventId);
+  const part = partOf(numbers.responses[status ?? 'all'], page);
+  const guests = await tx
+    .select({
+      ...{ ...guestFields, unanswered },
+      ...{ householdId: response.householdId, notOnList: response.notOnList }
+    })
+    .from(response)
+    .innerJoin(event, eq(event.id, response.eventId))
+    .where(and(eq(response.eventId, eventId), status ? eq(response.status, status) : undefined))
+    .orderBy(desc(response.guestStatusAt), asc(response.id))
+    .limit(PAGE_SIZE)
+    .offset(part.offset);
+  return { ...numbers, part, guests };
 }
 
 /** Responses with their answers, the oldest one first: all of them, or those with these IDs. */
@@ -125,7 +126,8 @@ export const listGuests = (db: NodePgDatabase, eventId: string, ids?: string[]) 
     .where(and(eq(response.eventId, eventId), ids && inArray(response.id, ids)))
     .orderBy(asc(response.createdAt), asc(response.id));
 
-export type ListedGuest = Awaited<ReturnType<typeof listGuests>>[number];
+/** A response in a file, with the people of its household as they stand on the list. */
+export type ListedGuest = Awaited<ReturnType<typeof listGuests>>[number] & { household: Person[] };
 
 /** What the link of a host gives the right to. */
 interface Right {
@@ -134,8 +136,8 @@ interface Right {
 }
 
 /**
- * What a file with all guests contains: their order, and the questions. Undefined when the host may
- * not manage the event any more.
+ * What a file with all guests contains: their order, the questions, and whether the host has a list
+ * of expected guests. Undefined when the host may not manage the event any more.
  */
 export const readOrder = (db: NodePgDatabase, { publicId, token }: Right) =>
   atOneMoment(db, async (tx) => {
@@ -146,7 +148,11 @@ export const readOrder = (db: NodePgDatabase, { publicId, token }: Right) =>
       .from(response)
       .where(eq(response.eventId, hosted.id))
       .orderBy(asc(response.createdAt), asc(response.id));
-    return { ids: all.map(({ id }) => id), questions: await listQuestions(tx, hosted.id) };
+    return {
+      ids: all.map(({ id }) => id),
+      questions: await listQuestions(tx, hosted.id),
+      hasList: (await tx.$count(household, eq(household.eventId, hosted.id))) > 0
+    };
   });
 
 /**
@@ -157,7 +163,17 @@ export const readPiece = (db: NodePgDatabase, { publicId, token }: Right, ids: s
   atOneMoment(db, async (tx) => {
     const hosted = await findHostedEvent(tx, publicId, token);
     if (!hosted || ids.length === 0) return hosted && [];
-    return listGuests(tx, hosted.id, ids);
+    const people = await tx
+      .select({ id: response.id, name: invitee.name, isChild: invitee.isChild })
+      .from(response)
+      .innerJoin(invitee, eq(invitee.householdId, response.householdId))
+      .where(and(eq(response.eventId, hosted.id), inArray(response.id, ids)))
+      .orderBy(asc(invitee.position));
+    const guests = await listGuests(tx, hosted.id, ids);
+    return guests.map((guest): ListedGuest => ({
+      ...guest,
+      household: people.filter(({ id }) => id === guest.id)
+    }));
   });
 
 /** One response of this event with everything that belongs to it. */
@@ -261,14 +277,18 @@ interface Right {
  * says something else now. `closed` when the event is cancelled or a draft, `full` when it has its
  * maximum of responses, `moved` when the form was opened for another date, undefined without the
  * right to it.
+ *
+ * `to` is the household that this response belongs to. `taken` when it has one already, or when it is
+ * no longer as the host has seen it.
  */
 export async function addGuest(
   db: NodePgDatabase,
   { publicId, token }: Right,
   key: string,
   input: ResponseInput,
-  dateOf: string
-): Promise<'added' | 'closed' | 'full' | 'moved' | 'different' | undefined> {
+  dateOf: string,
+  to?: { id: string; state: string }
+): Promise<'added' | 'closed' | 'full' | 'moved' | 'different' | 'taken' | undefined> {
   if (!isPublicId(publicId)) return undefined;
   return db.transaction(async (tx) => {
     // New responses of guests wait for this lock, too. So nobody counts too few of them.
@@ -285,10 +305,16 @@ export async function addGuest(
     if (size?.full) return 'full';
     if (dateState(found.event) !== dateOf) return 'moved';
     if (stored) return 'different';
+    if (to) {
+      const chosen = (await listExpected(tx, eventId)).find(({ id }) => id === to.id);
+      if (!chosen || stateOfPeople(chosen.people) !== to.state) return 'taken';
+      const ofHousehold = and(eq(response.eventId, eventId), eq(response.householdId, to.id));
+      if ((await tx.$count(response, ofHousehold)) > 0) return 'taken';
+    }
     const [created] = await tx
       .insert(response)
       .values({
-        ...{ ...rowOf(input), eventId, addedByHost: true, entryKey: key },
+        ...{ ...rowOf(input), eventId, addedByHost: true, entryKey: key, householdId: to?.id },
         confirmedAt: rightNow
       })
       .returning({ id: response.id });

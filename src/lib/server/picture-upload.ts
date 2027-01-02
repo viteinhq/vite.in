@@ -54,7 +54,7 @@ const taken = new WeakMap<Request, Leave>();
  */
 export const leaveUpload = (request: Request): void => taken.get(request)?.();
 
-/** The only form that may be larger, see `body-limits.ts` for all others. */
+/** The form with the largest body, see `body-limits.ts` for all others. */
 const ROUTE = '/e/[public_id]/host/image';
 const ACTION = '/upload';
 

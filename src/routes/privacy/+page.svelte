@@ -64,9 +64,12 @@
     ])}
     <p>{m.privacy_guest_no()}</p>
     <p>{m.privacy_guest_by_host()}</p>
+    <p>{m.privacy_expected()} {m.privacy_guest_assigned()}</p>
+    <p>{m.privacy_expected_copied()}</p>
     <h3>{m.privacy_host()}</h3>
     {@render list([
       m.privacy_host_event(),
+      m.privacy_host_expected(),
       m.privacy_host_picture(),
       m.privacy_host_preview(),
       m.privacy_host_previous(),
@@ -82,6 +85,7 @@
     {@render list([
       m.privacy_seen_response(),
       m.privacy_seen_link(),
+      m.privacy_seen_expected(),
       m.privacy_seen_invitation(),
       m.privacy_seen_draft(),
       m.privacy_seen_operator()

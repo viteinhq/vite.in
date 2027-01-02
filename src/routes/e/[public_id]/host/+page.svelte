@@ -9,6 +9,7 @@
   import Page from '#lib/ui/Page.svelte';
   import Facts from '../Facts.svelte';
   import type { PageProps, SubmitFunction } from './$types';
+  import AfterEvent from './AfterEvent.svelte';
   import Deadline from './Deadline.svelte';
   import Numbers from './Numbers.svelte';
   import OwnLink from './OwnLink.svelte';
@@ -72,6 +73,9 @@
       </a>
     {/if}
   {/if}
+  {#if data.isOver}
+    <AfterEvent keptUntil={data.facts.keptUntil ?? ''} hasList={data.hasList} />
+  {/if}
   <Facts facts={data.facts} />
   {#if data.editable}
     <a class="standalone" href={resolve('/e/[public_id]/host/edit', params)} data-sveltekit-reload>
@@ -84,6 +88,9 @@
   {#if data.hasImagePage}
     <a class="standalone" href={resolve('/e/[public_id]/host/image', params)}>{m.image_title()}</a>
   {/if}
+  <a class="standalone" href={resolve('/e/[public_id]/host/expected', params)}>
+    {m.expected_title()}
+  </a>
   {#if data.tidings}
     <Tell
       invitation={data.invitation}
@@ -123,6 +130,14 @@
     {/if}
   </div>
   <Numbers people={data.people} unconfirmed={data.unconfirmed} />
+  {#if data.repeated > 0}
+    <div>
+      <p>{m.host_repeated({ count: data.repeated })}</p>
+      <a class="standalone" href={resolve('/e/[public_id]/host/guests', params)}>
+        {m.host_repeated_link()}
+      </a>
+    </div>
+  {/if}
   {#if data.crowded.guests.length > 0}
     <div>
       <p>{m.host_crowded({ max: data.maxCompanions })}</p>
@@ -139,11 +154,19 @@
   {#if data.responses.all === 0}
     <p>{m.host_no_responses()}</p>
   {/if}
-  <div>
+  <div class="ways">
     <Button href={resolve('/e/[public_id]/host/guests', params)}>{m.guests_open()}</Button>
+    <Button variant="secondary" href={resolve('/e/[public_id]/host/missing', params)}>
+      {m.missing_title()}
+    </Button>
   </div>
   <OwnLink address={data.link} title={data.facts.title} />
   <p>{m.event_deletion({ date: data.facts.keptUntil ?? '' })}</p>
+  {#if data.canCopy && !data.isOver}
+    <a class="standalone" href={resolve('/e/[public_id]/host/copy', params)} data-sveltekit-reload>
+      {m.copy_title()}
+    </a>
+  {/if}
   {#if data.canCancel}
     <a class="standalone" href={resolve('/e/[public_id]/host/cancel', params)}>
       {m.cancel_button()}
@@ -166,6 +189,12 @@
 
   ul {
     padding-inline-start: var(--space-5);
+  }
+
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
   }
 
   .state {
