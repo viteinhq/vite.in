@@ -31,7 +31,10 @@
     {/if}
   </div>
   {#if form?.outdated}
-    <Notice variant="error" focused>{m.expected_remove_stale()}</Notice>
+    <Notice variant="error" focused>
+      {m.expected_remove_stale()}
+      {#if data.links && form.revokes === data.household}{m.expected_link_not_yet()}{/if}
+    </Notice>
   {/if}
   <p>
     {m.expected_remove_text()}

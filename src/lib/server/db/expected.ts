@@ -10,7 +10,7 @@ import {
   type Person,
   type StoredPerson
 } from '#lib/expected.ts';
-import { may, type Action } from '#lib/event-rules.ts';
+import { may, type Action, type Phase } from '#lib/event-rules.ts';
 import { stateOfPeople } from '../expected-state.ts';
 import { checkRoom, type LineWithProblem, type ReadHousehold } from '../expected-text.ts';
 import { isPublicId, updateEvent, type Event } from './events.ts';
@@ -82,6 +82,7 @@ export const sizeOf = (households: Household[]): ListSize => ({
 interface Locked {
   tx: NodePgDatabase;
   eventId: string;
+  phase: Phase;
   households: StoredHousehold[];
 }
 export interface Outcome<Result> {
@@ -110,7 +111,8 @@ export async function changeList<Result extends string>(
     if (!found) return undefined;
     if (!may(action, found.phase)) return { result: 'closed' };
     const eventId = found.event.id;
-    const result = await act({ tx, eventId, households: await listExpected(tx, eventId) });
+    const households = await listExpected(tx, eventId);
+    const result = await act({ tx, eventId, phase: found.phase, households });
     if (result !== 'written') return { result: result };
     const isDraft = found.event.status === 'draft';
     const draft = isDraft ? await updateEvent(tx, eventId, {}, retentionDays) : undefined;
@@ -378,7 +380,10 @@ async function endAfterwards(
  * Gives somebody a household of their own, right behind the one they have left. Responses stay with
  * the household that they were assigned to. A reminder has reached both. Personal links still lead to
  * the household that was left, unless `ends` revokes them. `household` is the one that the form is
- * about. For `ended` and `elsewhere`, see `endAfterwards`.
+ * about, and no other one loses its links. For `ended` and `elsewhere`, see `endAfterwards`.
+ *
+ * Revoking is possible whatever the state of the event. Where splitting is not, `ends` does only
+ * that, and the result is `ended_only`.
  */
 export const splitPerson = (
   db: NodePgDatabase,
@@ -387,19 +392,23 @@ export const splitPerson = (
   state: string | undefined,
   ends = false
 ) =>
-  changeList<'changed' | 'ended' | 'elsewhere' | 'outdated' | 'gone' | 'full'>(
-    ...([db, right, 'expect'] as const),
+  changeList<'changed' | 'ended' | 'ended_only' | 'elsewhere' | 'outdated' | 'gone' | 'full'>(
+    ...([db, right, ends ? 'unlink' : 'expect'] as const),
     async (locked) => {
-      const { tx, eventId, households } = locked;
+      const { tx, eventId, phase, households } = locked;
+      if (!may('expect', phase)) {
+        if (!households.some(({ id }) => id === named)) return 'gone';
+        await endPersonalLinks(tx, eventId, [named]);
+        return 'ended_only';
+      }
       const left = ends && (await endAfterwards(locked, personId, named));
       if (left) return left;
       const stored = homeOf(households, personId);
       const person = stored?.people.find(({ id }) => id === personId);
-      if (!stored || !person) return 'gone';
+      if (!stored || !person || (ends && stored.id !== named)) return 'gone';
       // The same form once more, or somebody else has done it.
       if (stored.people.length === 1) {
         if (!ends) return 'changed';
-        if (stored.id !== named) return 'gone';
         // All others have left this household instead.
         await endPersonalLinks(tx, eventId, [named]);
         return 'ended';
@@ -428,8 +437,8 @@ export const splitPerson = (
  * the state of the event.
  *
  * The personal links of a household go with it. When only one person leaves, they still lead to the
- * others, unless `ends` revokes them. Then the form names the household that the person was in. For
- * `ended` and `elsewhere`, see `endAfterwards`.
+ * others, unless `ends` revokes them. Then the form names the household that the person was in, and no
+ * other one loses its links. For `ended` and `elsewhere`, see `endAfterwards`.
  */
 export const removeExpected = (
   db: NodePgDatabase,
@@ -450,6 +459,7 @@ export const removeExpected = (
           ? homeOf(households, target.person)
           : households.find(({ id }) => id === target.household);
       if (!stored) return 'gone';
+      if (ends && 'person' in target && stored.id !== target.from) return 'outdated';
       if (!isCurrent(state, stored)) return 'outdated';
       if ('person' in target && stored.people.length > 1) {
         await tx.delete(invitee).where(eq(invitee.id, target.person));

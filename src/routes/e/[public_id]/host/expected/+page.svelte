@@ -24,6 +24,7 @@
     gone: m.expected_gone,
     links_ended: m.expected_link_ended,
     links_ended_elsewhere: m.expected_link_ended_elsewhere,
+    links_ended_only: m.expected_link_ended_only,
     // Only the other lists have these.
     confirmed: m.expected_changed,
     assigned: m.expected_changed,

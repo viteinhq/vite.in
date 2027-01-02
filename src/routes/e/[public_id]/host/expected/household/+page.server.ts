@@ -65,9 +65,10 @@ const lineOf = (people: PersonValues[]) =>
 /** Leads to the list, or returns why nothing is stored. */
 function conclude<Reason extends string>(
   event: RequestEvent,
-  result: Reason | 'changed' | 'ended' | 'elsewhere' | 'gone'
+  result: Reason | 'changed' | 'ended' | 'ended_only' | 'elsewhere' | 'gone'
 ) {
   if (result === 'ended') finish(event, 'links_ended', 'expected');
+  if (result === 'ended_only') finish(event, 'links_ended_only', 'expected');
   if (result === 'elsewhere') finish(event, 'links_ended_elsewhere', 'expected');
   if (result === 'gone') finish(event, 'gone', 'expected');
   return concludeNames(event, result);
@@ -151,8 +152,9 @@ export const actions: Actions = {
   split: async (event) => {
     const { form, right, id, state } = await read(event);
     const person = form.get('person');
-    if (!isUuid(person)) error(400);
+    const part = 'split' as const;
     const revoke = readCheckbox(form, 'revoke') === true;
+    if (!isUuid(person)) return fail(400, { part, splitProblem: true, revoke });
     const reason = conclude(
       event,
       resultOf(
@@ -161,6 +163,6 @@ export const actions: Actions = {
       )
     );
     // The page asks again, with what the host has chosen.
-    return fail(409, { part: 'split' as const, reason, person, revoke });
+    return fail(409, { part, reason, person, revoke });
   }
 };

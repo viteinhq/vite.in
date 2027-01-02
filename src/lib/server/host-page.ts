@@ -41,7 +41,7 @@ export const DONE_COOKIE = 'host_done';
 /** What a host has done with an entry, or that there is nothing left to do it with. */
 const DONE = [
   ...(['added', 'changed', 'confirmed', 'removed', 'gone'] as const),
-  ...(['links_ended', 'links_ended_elsewhere'] as const),
+  ...(['links_ended', 'links_ended_elsewhere', 'links_ended_only'] as const),
   ...(['assigned', 'assigned_some', 'unassigned', 'not_listed'] as const),
   ...(['reminded', 'reminded_some'] as const)
 ] as const;

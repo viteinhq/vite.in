@@ -61,6 +61,7 @@
   {:else if refusal}
     <Notice variant="error" focused>{refusal}</Notice>
   {/if}
+  {#if form?.revoke && data.hasLinks}<p>{m.expected_link_not_yet()}</p>{/if}
   {#if !canEdit}<UnsavedNames text={form?.typed} />{/if}
   {#if !data.isGone && (isOutdated || !data.canExpect)}
     <div>
@@ -135,7 +136,12 @@
         <p>{m.expected_split_text()}</p>
         {#if data.hasLinks}
           <!-- One form with a choice, because what happens to the links counts for everybody. -->
-          <form method="POST" action="?/split&id={data.id}" autocomplete="off">
+          <form
+            method="POST"
+            action="?/split&id={data.id}"
+            autocomplete="off"
+            {@attach showProblem}
+          >
             <input type="hidden" name="state" value={data.state} />
             <Choice
               legend={m.expected_split_who()}
@@ -145,6 +151,8 @@
                 label: personLabel(person)
               }))}
               value={data.people.find(({ id }) => id === form?.person)?.id}
+              autofocus={firstProblem(['person'], { person: form?.splitProblem })('person')}
+              error={form?.splitProblem ? m.expected_split_problem() : undefined}
               required
             />
             <p>{m.expected_link_stays()}</p>

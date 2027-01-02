@@ -29,6 +29,7 @@
     // Only the list of expected guests has these.
     links_ended: m.guests_changed,
     links_ended_elsewhere: m.guests_changed,
+    links_ended_only: m.guests_changed,
     assigned: m.guests_assigned,
     assigned_some: m.guests_assigned_some,
     unassigned: m.guests_unassigned,

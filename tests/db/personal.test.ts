@@ -1041,6 +1041,8 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
       const ENDED_NOTE = 'The personal links of this household are revoked.';
       const ELSEWHERE_NOTE =
         'The personal links of the previous household are revoked. This person is in another household now, and nobody was removed.';
+      const CANCELLED_NOTE =
+        'The event is cancelled, so nobody was moved out. The personal links of this household are revoked.';
       /** Both forms, as they were opened while Ben still belonged to the household. */
       const open = async () => {
         const all = await respondBoth();
@@ -1178,6 +1180,161 @@ describe.each(POSTGRES_VERSIONS)('personal links on Postgres %i', (version) => {
           expect(await it.isValid(anna)).toBe(false);
         }
       );
+
+      describe.each(['split', 'remove'] as const)('with the choice, when refused: %s', (way) => {
+        const NOT_YET = 'The personal links of this household are not revoked yet.';
+        const isChosen = (body: string) =>
+          / checked/.test(/<input[^>]*type="checkbox"[^>]*>/.exec(body)?.[0] ?? '');
+
+        test('a page that asks again says that the links are not revoked yet', async () => {
+          const { party, anna, household, send } = await open();
+          const names = expected.peopleFields(household.people);
+          const [own] = household.people;
+          await expected.edit(party, household.id, 'people', {
+            ...{ ...names, [`name_${own?.id}`]: 'Anna Muster' }
+          });
+          const plain = await send[way]({ revoke: 'no' });
+          expect([plain.status, isChosen(plain.body)]).toEqual([409, false]);
+          expect(visibleText(plain.body)).not.toContain(NOT_YET);
+          const asked = await send[way]({ revoke: 'yes' });
+          expect([asked.status, isChosen(asked.body)]).toEqual([409, true]);
+          expect(visibleText(asked.body)).toContain(NOT_YET);
+          expect(await it.isValid(anna)).toBe(true);
+        });
+
+        test('only the household that the form names loses its links', async () => {
+          const party = await expected.inviteWith('Zoe\nAnna + Ben');
+          const { id, state, household } = await expected.person(party, 'Ben');
+          const zoe = await expected.person(party, 'Zoe');
+          const merge = { state, other: `${zoe.household.id}.${zoe.state}` };
+          expect(await statusOf(expected.edit(party, household.id, 'merge', merge))).toBe(303);
+          expect(await split(party, 'Zoe')).toBe(303);
+          // The same people with the same names, but another household.
+          const now = await expected.person(party, 'Ben');
+          expect(now.state).toBe(state);
+          expect(now.household.id).not.toBe(household.id);
+          const link = await it.create(party, 'Anna');
+          const list = await expected.list(party);
+          const fields = { state, revoke: 'yes', household: household.id };
+          const answer =
+            way === 'split'
+              ? await expected.edit(party, household.id, 'split', { ...fields, person: id })
+              : await app.post(`${expected.base(party)}/remove?person=${id}`, fields, party.cookie);
+          expect(await it.isValid(link)).toBe(true);
+          expect(await expected.list(party)).toEqual(list);
+          if (way === 'split') {
+            const text = await readAfter(party, answer);
+            expect(text).toContain('This entry no longer exists.');
+            expect(text).not.toContain('are revoked');
+          } else {
+            expect([answer.status, isChosen(answer.body)]).toEqual([409, false]);
+            expect(visibleText(answer.body)).toContain('Nothing has been removed yet.');
+            expect(visibleText(answer.body)).not.toContain('are revoked');
+          }
+        });
+
+        test.each(['cancelled', 'after the start', 'closed'] as const)(
+          'the links end also when the event is %s',
+          async (state) => {
+            for (const hasLeft of [false, true]) {
+              const { party, anna, zoe, send } = await open();
+              if (hasLeft) await readAfter(party, await send.split({ revoke: 'no' }));
+              const list = await expected.list(party);
+              await app.set(
+                party,
+                {
+                  cancelled: { status: 'cancelled' as const },
+                  'after the start': { startsAt: inDays(-HOUR) },
+                  closed: { responsesClosedAt: inDays(-HOUR) }
+                }[state]
+              );
+              const text = await readAfter(party, await send[way]({ revoke: 'yes' }));
+              expect([await it.isValid(anna), await it.isValid(zoe)]).toEqual([false, true]);
+              const isRefused = way === 'split' && state === 'cancelled';
+              expect(text.includes(CANCELLED_NOTE)).toBe(isRefused);
+              expect(text.includes(ELSEWHERE_NOTE)).toBe(hasLeft && !isRefused);
+              if (isRefused || hasLeft) expect(await expected.list(party)).toEqual(list);
+            }
+          }
+        );
+      });
+
+      test('end with a form that the cancellation has overtaken, and only with the choice', async () => {
+        const { party, anna, household, send } = await open();
+        await app.set(party, { status: 'cancelled' });
+        const plain = await send.split({ revoke: 'no' });
+        expect(plain.status).toBe(409);
+        expect(await it.isValid(anna)).toBe(true);
+        expect(await expected.list(party)).toEqual(['Anna + Ben', 'Zoe']);
+        // The household is gone, so nothing says that its links ended just now.
+        const { state } = await expected.person(party, 'Anna');
+        await expected.remove(party, `id=${household.id}`, state);
+        const late = await readAfter(party, await send.split({ revoke: 'yes' }));
+        expect(late).toContain('This entry no longer exists.');
+        expect(late).not.toContain('are revoked');
+      });
+
+      test('in a cancelled event, belong to it, or nothing says that they ended', async () => {
+        const [{ party, anna, send }, other] = [await open(), await open()];
+        await app.set(party, { status: 'cancelled' });
+        const { id, state } = await expected.person(party, 'Ben');
+        const fields = { state, person: id, revoke: 'yes' };
+        const answer = await expected.edit(party, other.household.id, 'split', fields);
+        expect(await readAfter(party, answer)).not.toContain('are revoked');
+        expect([await it.isValid(anna), await it.isValid(other.anna)]).toEqual([true, true]);
+        await readAfter(party, await send.remove({ revoke: 'yes' }));
+        expect(await it.isValid(anna)).toBe(false);
+        // Somebody who is not on the list any more.
+        const next = await open();
+        await readAfter(next.party, await next.send.remove({ revoke: 'no' }));
+        await app.set(next.party, { status: 'cancelled' });
+        const late = await readAfter(next.party, await next.send.split({ revoke: 'yes' }));
+        expect(late).toContain(CANCELLED_NOTE);
+        expect(await it.isValid(next.anna)).toBe(false);
+      });
+
+      test('stay when the list has no room for one more household, and the page says so', async () => {
+        const others = Array.from({ length: 199 }, (_, index) => `Guest ${index}`).join('\n');
+        const party = await expected.inviteWith(`Anna + Ben\n${others}`);
+        const anna = await it.create(party, 'Anna');
+        const { id, state, household } = await expected.person(party, 'Ben');
+        const send = (revoke: string) =>
+          expected.edit(party, household.id, 'split', { state, person: id, revoke });
+        const note = 'The personal links of this household are not revoked yet.';
+        const plain = await send('no');
+        expect(plain.status).toBe(409);
+        expect(visibleText(plain.body)).not.toContain(note);
+        const answer = await send('yes');
+        expect(answer.status).toBe(409);
+        expect(visibleText(answer.body)).toContain('Your list already has 200 households.');
+        expect(visibleText(answer.body)).toContain(note);
+        expect(answer.body).toMatch(/<input[^>]*name="revoke"[^>]* checked/);
+        expect(await it.isValid(anna)).toBe(true);
+      });
+
+      test.each([undefined, 'nobody'])('stay when the form names no person: %s', async (person) => {
+        const { party, anna, household } = await open();
+        const { state } = await expected.person(party, 'Ben');
+        const fields = { state, revoke: 'yes', ...(person && { person }) };
+        const answer = await expected.edit(party, household.id, 'split', fields);
+        expect(answer.status).toBe(400);
+        const text = visibleText(answer.body);
+        expect(text).toContain('Choose a person.');
+        expect(text).toContain('The personal links of this household are not revoked yet.');
+        expect(answer.body).toMatch(/<input[^>]*name="revoke"[^>]* checked/);
+        expect(await it.isValid(anna)).toBe(true);
+      });
+
+      test('end with a form that arrives once more, also those created since', async () => {
+        for (const way of ['split', 'remove'] as const) {
+          const { party, send } = await open();
+          await readAfter(party, await send[way]({ revoke: 'yes' }));
+          const next = await it.create(party, 'Anna');
+          const note = way === 'split' ? ELSEWHERE_NOTE : ENDED_NOTE;
+          expect(await readAfter(party, await send[way]({ revoke: 'yes' }))).toContain(note);
+          expect(await it.isValid(next)).toBe(false);
+        }
+      });
 
       test('belong to this event, or nothing says that they ended', async () => {
         const { party, anna, send } = await open();
